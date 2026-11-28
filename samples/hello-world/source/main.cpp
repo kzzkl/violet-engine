@@ -168,6 +168,18 @@ private:
             {
                 m_pbr_material->set_albedo({albedo[0], albedo[1], albedo[2]});
             }
+
+            static bool visibility_rendering_enabled = true;
+            if (ImGui::Checkbox("Visibility Rendering", &visibility_rendering_enabled))
+            {
+                auto& main_camera = world.get_component<camera_component>(get_camera());
+                auto* renderer = dynamic_cast<deferred_renderer*>(main_camera.renderer.get());
+
+                if (renderer)
+                {
+                    renderer->set_visibility_rendering_enabled(visibility_rendering_enabled);
+                }
+            }
         }
 
         if (ImGui::CollapsingHeader("Camera"))

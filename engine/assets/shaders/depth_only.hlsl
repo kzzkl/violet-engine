@@ -2,7 +2,7 @@
 
 struct constant_data
 {
-    uint draw_info_buffer;
+    uint draw_infos;
 };
 PushConstant(constant_data, constant);
 
@@ -16,7 +16,7 @@ struct vs_output
 
 vs_output vs_main(uint vertex_id : SV_VertexID, uint draw_id : SV_InstanceID)
 {
-    StructuredBuffer<draw_info> draw_infos = ResourceDescriptorHeap[constant.draw_info_buffer];
+    StructuredBuffer<mesh_draw_info> draw_infos = ResourceDescriptorHeap[constant.draw_infos];
     uint instance_id = draw_infos[draw_id].instance_id;
 
     mesh mesh = mesh::create(instance_id, scene);

@@ -61,7 +61,7 @@ struct material_common
         return (data.y >> 8) & 0x00FFFFFF;
     }
 
-    uint get_resolve_pipeline()
+    uint get_resolve_id()
     {
         return data.z;
     }

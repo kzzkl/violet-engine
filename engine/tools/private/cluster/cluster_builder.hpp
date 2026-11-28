@@ -19,6 +19,9 @@ public:
         };
         using external_edge_flags = std::uint8_t;
 
+        std::uint32_t vertex_offset;
+        std::uint32_t vertex_count;
+
         std::uint32_t index_offset;
         std::uint32_t index_count;
 

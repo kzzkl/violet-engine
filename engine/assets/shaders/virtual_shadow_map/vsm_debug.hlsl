@@ -11,7 +11,7 @@ struct constant_data
     uint vsm_buffer;
     uint virtual_page_table;
     uint vsm_directional_buffer;
-    uint draw_count_buffer;
+    uint draw_counts;
     uint light_id;
 };
 PushConstant(constant_data, constant);
@@ -109,7 +109,7 @@ void debug_info(uint3 dtid : SV_DispatchThreadID)
 
     if (dtid.x == 0 && dtid.y == 0)
     {
-        StructuredBuffer<uint> draw_counts = ResourceDescriptorHeap[constant.draw_count_buffer];
+        StructuredBuffer<uint> draw_counts = ResourceDescriptorHeap[constant.draw_counts];
         for (int i = 0; i < SHADOW_BATCH_COUNT * 2; ++i)
         {
             debug_infos[constant.debug_info_index].draw_calls[i] = draw_counts[i];

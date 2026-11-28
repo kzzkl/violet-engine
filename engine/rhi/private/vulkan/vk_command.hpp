@@ -44,6 +44,12 @@ public:
         std::uint32_t vertex_count,
         std::uint32_t instance_offset,
         std::uint32_t instance_count) override;
+    void draw_indirect(
+        rhi_buffer* command_buffer,
+        std::size_t command_buffer_offset,
+        rhi_buffer* count_buffer,
+        std::size_t count_buffer_offset,
+        std::uint32_t max_draw_count) override;
     void draw_indexed(
         std::uint32_t index_offset,
         std::uint32_t index_count,
@@ -148,7 +154,7 @@ public:
 
     vk_command* allocate_command();
 
-    void execute(rhi_command_batch* batchs, std::uint32_t batch_count);
+    void execute(rhi_command_batch* batches, std::uint32_t batch_count);
     void execute_sync(rhi_command* command);
 
     void begin_frame();

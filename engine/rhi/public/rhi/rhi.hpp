@@ -1041,6 +1041,12 @@ public:
         std::uint32_t vertex_count,
         std::uint32_t instance_offset = 0,
         std::uint32_t instance_count = 1) = 0;
+    virtual void draw_indirect(
+        rhi_buffer* command_buffer,
+        std::size_t command_buffer_offset,
+        rhi_buffer* count_buffer,
+        std::size_t count_buffer_offset,
+        std::uint32_t max_draw_count) = 0;
     virtual void draw_indexed(
         std::uint32_t index_offset,
         std::uint32_t index_count,

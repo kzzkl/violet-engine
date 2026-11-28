@@ -145,10 +145,10 @@ void surface_cache_renderer::render_surface(
     mat4f matrix_vp = matrix::mul(matrix_v, matrix_p);
 
     std::vector<std::wstring> defines;
-    defines.emplace_back(
-        std::format(L"-DMATERIAL_NAME={}", string_to_wstring(material->get_name())));
-    defines.emplace_back(
-        std::format(L"-DMATERIAL_SHADER=\"{}\"", string_to_wstring(material->get_shader_path())));
+    // defines.emplace_back(
+    //     std::format(L"-DMATERIAL_NAME={}", string_to_wstring(material->get_name())));
+    // defines.emplace_back(
+    //     std::format(L"-DMATERIAL_SHADER=\"{}\"", string_to_wstring(material->get_shader_path())));
 
     rdg_raster_pipeline pipeline = {
         .vertex_shader = device.get_shader<surface_cache_vs>(defines),
@@ -164,12 +164,14 @@ void surface_cache_renderer::render_surface(
         mat4f matrix_vp;
 
         std::uint32_t submesh_id;
-        const geometry::submesh* submesh;
+        const geometry_submesh* submesh;
+
+        rhi_buffer* vertex_buffer;
+        rhi_buffer* index_buffer;
 
         std::uint32_t index_offset;
 
         std::uint32_t geometry_buffer;
-        std::uint32_t vertex_buffer;
 
         std::uint32_t material_buffer;
         std::uint32_t material_address;
@@ -205,14 +207,14 @@ void surface_cache_renderer::render_surface(
 
             data.submesh = &geometry->get_submesh(submesh_index);
 
-            data.index_offset = geometry_manager->get_buffer_address(
-                                    geometry->get_geometry_id(),
-                                    GEOMETRY_BUFFER_INDEX) /
-                                4;
+            data.vertex_buffer = geometry_manager->get_vertex_buffer(geometry->get_geometry_id());
+            data.index_buffer = geometry_manager->get_index_buffer(geometry->get_geometry_id());
+
+            data.index_offset =
+                geometry_manager->get_index_buffer_offset(geometry->get_geometry_id()) / 4;
 
             data.geometry_buffer =
                 geometry_manager->get_geometry_buffer()->get_srv()->get_bindless();
-            data.vertex_buffer = geometry_manager->get_vertex_buffer()->get_srv()->get_bindless();
 
             data.material_buffer =
                 material_manager->get_material_buffer()->get_srv()->get_bindless();
@@ -230,13 +232,13 @@ void surface_cache_renderer::render_surface(
                     .matrix_vp = data.matrix_vp,
                     .submesh_id = data.submesh_id,
                     .geometry_buffer = data.geometry_buffer,
-                    .vertex_buffer = data.vertex_buffer,
+                    .vertex_buffer = data.vertex_buffer->get_srv()->get_bindless(),
                     .material_buffer = data.material_buffer,
                     .material_address = data.material_address,
                 });
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
 
-            command.set_index_buffer();
+            command.set_index_buffer(data.index_buffer, sizeof(std::uint32_t));
 
             command.set_viewport({
                 .width = static_cast<float>(width),
@@ -253,7 +255,7 @@ void surface_cache_renderer::render_surface(
             };
             command.set_scissor(std::span(&scissor_rect, 1));
 
-            if (data.submesh->has_cluster())
+            if (!data.submesh->clusters.empty())
             {
                 for (const auto& cluster : data.submesh->clusters)
                 {
@@ -262,10 +264,10 @@ void surface_cache_renderer::render_surface(
                         break;
                     }
 
-                    command.draw_indexed(
-                        cluster.index_offset + data.index_offset,
-                        cluster.index_count,
-                        0);
+                    // command.draw_indexed(
+                    //     cluster.index_offset + data.index_offset,
+                    //     cluster.index_count,
+                    //     0);
                 }
             }
             else

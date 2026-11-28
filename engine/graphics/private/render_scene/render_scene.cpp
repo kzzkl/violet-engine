@@ -48,12 +48,12 @@ void render_scene::upload(gpu_buffer_uploader* uploader)
         material_manager->get_material_buffer()->get_srv()->get_bindless();
     m_context.scene_data.geometry_buffer =
         geometry_manager->get_geometry_buffer()->get_srv()->get_bindless();
-    m_context.scene_data.vertex_buffer =
-        geometry_manager->get_vertex_buffer()->get_srv()->get_bindless();
-    m_context.scene_data.index_buffer =
-        geometry_manager->get_index_buffer()->get_srv()->get_bindless();
     m_context.scene_data.cluster_buffer =
         geometry_manager->get_cluster_buffer()->get_srv()->get_bindless();
+
+    rhi_buffer* cluster_stream = geometry_manager->get_cluster_stream();
+    m_context.scene_data.cluster_stream =
+        cluster_stream == nullptr ? 0 : cluster_stream->get_srv()->get_bindless();
 
     if (scene_data != m_context.scene_data)
     {

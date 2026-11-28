@@ -53,6 +53,9 @@ public:
 
         std::vector<cluster> clusters;
         std::vector<cluster_node> cluster_nodes;
+
+        box3f bounding_box;
+        sphere3f bounding_sphere;
     };
 
     struct geometry_data
@@ -62,6 +65,8 @@ public:
         std::vector<vec4f> tangents;
         std::vector<vec2f> uvs;
         std::vector<std::uint32_t> indexes;
+
+        std::vector<std::byte> cluster_data;
 
         std::vector<submesh_data> submeshes;
 

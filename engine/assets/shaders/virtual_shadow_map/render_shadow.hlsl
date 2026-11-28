@@ -6,7 +6,7 @@ struct constant_data
     uint vsm_buffer;
     uint virtual_page_table;
     uint physical_shadow_map;
-    uint draw_info_buffer;
+    uint draw_infos;
     float slope_scale_depth_bias;
     uint render_static_pages;
 };
@@ -22,7 +22,7 @@ struct vs_output
 
     float2 uv : TEXCOORD;
 
-#ifdef VIOLET_OPACITY_CUTOFF
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
     uint opacity_mask : OPACITY_MASK;
     uint opacity_cutoff : OPACITY_CUTOFF;
 #endif
@@ -30,7 +30,7 @@ struct vs_output
 
 vs_output vs_main(uint vertex_id : SV_VertexID, uint draw_id : SV_InstanceID)
 {
-    StructuredBuffer<vsm_draw_info> draw_infos = ResourceDescriptorHeap[constant.draw_info_buffer];
+    StructuredBuffer<vsm_draw_info> draw_infos = ResourceDescriptorHeap[constant.draw_infos];
     uint vsm_id = draw_infos[draw_id].vsm_id;
     uint instance_id = draw_infos[draw_id].instance_id;
 
@@ -49,7 +49,7 @@ vs_output vs_main(uint vertex_id : SV_VertexID, uint draw_id : SV_InstanceID)
 
     output.uv = mesh.vertex.uv;
 
-#ifdef VIOLET_OPACITY_CUTOFF
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
     material_common material = load_material<material_common>(scene.material_buffer, mesh.get_material_address());
     output.opacity_mask = material.get_opacity_mask();
     output.opacity_cutoff = material.get_opacity_cutoff();
@@ -60,7 +60,7 @@ vs_output vs_main(uint vertex_id : SV_VertexID, uint draw_id : SV_InstanceID)
 
 void fs_main(vs_output input)
 {
-#ifdef VIOLET_OPACITY_CUTOFF
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
     Texture2D<float4> opacity_mask = ResourceDescriptorHeap[input.opacity_mask];
     SamplerState point_repeat_sampler = get_point_repeat_sampler();
 

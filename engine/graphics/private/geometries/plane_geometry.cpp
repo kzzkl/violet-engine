@@ -66,12 +66,16 @@ plane_geometry::plane_geometry(
         }
     }
 
-    set_positions(positions);
-    set_normals(normals);
-    set_tangents(tangents);
-    set_uvs(uvs);
-    set_indexes(indexes);
+    geometry_builder builder;
+    builder.set_positions(positions)
+        .set_normals(normals)
+        .set_tangents(tangents)
+        .set_uvs(uvs)
+        .set_indexes(indexes)
+        .add_submesh({
+            .index_count = static_cast<std::uint32_t>(indexes.size()),
+        });
 
-    add_submesh(0, 0, static_cast<std::uint32_t>(indexes.size()));
+    initialize(builder);
 }
 } // namespace violet

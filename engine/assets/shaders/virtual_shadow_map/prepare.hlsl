@@ -12,7 +12,6 @@ struct constant_data
     uint vsm_info;
     uint lru_state;
     uint lru_curr_index;
-    uint draw_count_buffer;
     uint cluster_queue_state;
 };
 PushConstant(constant_data, constant);
@@ -49,13 +48,6 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
     RWStructuredBuffer<vsm_lru_state> lru_states = ResourceDescriptorHeap[constant.lru_state];
     lru_states[constant.lru_curr_index].head = 0;
     lru_states[constant.lru_curr_index].tail = 0;
-
-    // Reset static and dynamic draw counts.
-    RWStructuredBuffer<uint> draw_counts = ResourceDescriptorHeap[constant.draw_count_buffer];
-    for (uint i = 0; i < SHADOW_BATCH_COUNT * 2; i++)
-    {
-        draw_counts[i] = 0;
-    }
 
     RWStructuredBuffer<cluster_queue_state_data> cluster_queue_states = ResourceDescriptorHeap[constant.cluster_queue_state];
     cluster_queue_states[0] = (cluster_queue_state_data)0;

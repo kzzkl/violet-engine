@@ -26,16 +26,8 @@ static const uint MAX_CAMERA_COUNT = 16;
 static const uint MAX_SHADOW_LIGHT_COUNT = 32;
 static const uint MAX_VSM_COUNT = 256;
 
-static const uint MAX_SHADOW_DRAWS_PER_FRAME = 1024 * 100;
-
+static const uint MAX_SHADOW_DRAWS_PER_FRAME = 1024 * 1024;
 static const uint MAX_SHADOW_DRAWS_PER_BATCH = 1024 * 100;
-static const uint SHADOW_BATCH_COUNT = 6;
-
-static const uint STATIC_DRAW_COMMAND_OFFSET = 0;
-static const uint STATIC_DRAW_COUNT_OFFSET = 0;
-
-static const uint DYNAMIC_DRAW_COMMAND_OFFSET = MAX_SHADOW_DRAWS_PER_BATCH * SHADOW_BATCH_COUNT;
-static const uint DYNAMIC_DRAW_COUNT_OFFSET = SHADOW_BATCH_COUNT;
 
 struct vsm_data
 {
@@ -64,6 +56,19 @@ struct vsm_info
     uint visible_vsm_count;
     uint visible_virtual_page_count;
     uint render_virtual_page_count;
+    uint draw_count;
+};
+
+struct vsm_cull_result
+{
+    uint object_id;
+    uint draw_info_offset;
+    uint draw_info_count;
+
+    uint2 pack()
+    {
+        return uint2(object_id, draw_info_offset | (draw_info_count << 16));
+    }
 };
 
 struct vsm_bounds
@@ -159,7 +164,7 @@ struct vsm_draw_info
     uint vsm_id;
     uint instance_id;
     uint cluster_id;
-    uint padding;
+    uint batch_index;
 };
 
 struct vsm_lru_state

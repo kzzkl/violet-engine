@@ -1,12 +1,17 @@
 #pragma once
 
 #include "graphics/render_graph/render_graph.hpp"
+#include "graphics/render_scene/render_batcher.hpp"
+#include <optional>
 
 namespace violet
 {
 class mesh_pass
 {
 public:
+    using pipeline_selector =
+        std::optional<rdg_raster_pipeline> (*)(const primary_batcher::pipeline_batch&);
+
     struct attachment
     {
         rdg_texture* texture{nullptr};
@@ -17,17 +22,18 @@ public:
 
     struct parameter
     {
-        rdg_buffer* draw_buffer;
-        rdg_buffer* draw_count_buffer;
-        rdg_buffer* draw_info_buffer;
+        rdg_buffer* mesh_draw_commands;
+        rdg_buffer* mesh_draw_counts;
+        rdg_buffer* mesh_draw_infos;
+
+        rdg_buffer* cluster_draw_commands;
+        rdg_buffer* cluster_draw_counts;
+        rdg_buffer* cluster_draw_infos;
 
         std::span<attachment> render_targets;
         attachment depth_buffer;
 
-        surface_type surface_type;
-        material_path material_path;
-
-        rdg_raster_pipeline override_pipeline;
+        pipeline_selector pipeline_selector;
     };
 
     void add(render_graph& graph, const parameter& parameter);

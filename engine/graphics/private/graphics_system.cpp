@@ -58,6 +58,7 @@ bool graphics_system::initialize(const dictionary& config)
 {
     graphics_config::instance().initialize(
         config["max_draw_commands"],
+        config["max_draw_instances"],
         config["max_candidate_clusters"]);
 
     rhi_backend backend;

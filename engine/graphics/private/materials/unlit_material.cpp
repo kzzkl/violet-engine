@@ -11,7 +11,7 @@ unlit_material::unlit_material()
     set_primitive_topology(RHI_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
 
     set_shading_model<unlit_shading_model>();
-    set_surface_type(SURFACE_TYPE_OPAQUE);
+    set_surface(SURFACE_TYPE_OPAQUE);
 
     set_color({1.0f, 1.0f, 1.0f});
 }

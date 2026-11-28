@@ -165,6 +165,23 @@ void vk_command::draw(
     vkCmdDraw(m_command_buffer, vertex_count, instance_count, vertex_offset, instance_offset);
 }
 
+void vk_command::draw_indirect(
+    rhi_buffer* command_buffer,
+    std::size_t command_buffer_offset,
+    rhi_buffer* count_buffer,
+    std::size_t count_buffer_offset,
+    std::uint32_t max_draw_count)
+{
+    vkCmdDrawIndirectCount(
+        m_command_buffer,
+        static_cast<vk_buffer*>(command_buffer)->get_buffer(),
+        command_buffer_offset,
+        static_cast<vk_buffer*>(count_buffer)->get_buffer(),
+        count_buffer_offset,
+        max_draw_count,
+        sizeof(VkDrawIndirectCommand));
+}
+
 void vk_command::draw_indexed(
     std::uint32_t index_offset,
     std::uint32_t index_count,
@@ -613,7 +630,7 @@ vk_command* vk_graphics_queue::allocate_command()
     return command;
 }
 
-void vk_graphics_queue::execute(rhi_command_batch* batchs, std::uint32_t batch_count)
+void vk_graphics_queue::execute(rhi_command_batch* batches, std::uint32_t batch_count)
 {
     std::vector<VkSubmitInfo2> submit_infos(batch_count);
     std::vector<VkCommandBufferSubmitInfo> commands;
@@ -625,7 +642,7 @@ void vk_graphics_queue::execute(rhi_command_batch* batchs, std::uint32_t batch_c
     std::size_t wait_count = 0;
     for (std::uint32_t i = 0; i < batch_count; ++i)
     {
-        const auto& batch = batchs[i];
+        const auto& batch = batches[i];
         command_count += batch.command_count;
         signal_count += batch.signal_fence_count;
         wait_count += batch.wait_fence_count;
@@ -636,7 +653,7 @@ void vk_graphics_queue::execute(rhi_command_batch* batchs, std::uint32_t batch_c
 
     for (std::uint32_t i = 0; i < batch_count; ++i)
     {
-        const auto& batch = batchs[i];
+        const auto& batch = batches[i];
 
         std::size_t command_offset = commands.size();
         std::size_t signal_offset = signal_semaphores.size();

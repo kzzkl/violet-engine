@@ -29,7 +29,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
     InterlockedAdd(resolve_dispatch_commands[material_index].x, 1, worklist_offset);
 
     StructuredBuffer<uint> material_offsets = ResourceDescriptorHeap[constant.material_offset_buffer];
-    uint worklist_index =  worklist_offset + material_offsets[material_index];
+    uint worklist_index = worklist_offset + material_offsets[material_index];
 
     RWStructuredBuffer<uint> worklist = ResourceDescriptorHeap[constant.worklist_buffer];
     worklist[worklist_index] = tile_index;

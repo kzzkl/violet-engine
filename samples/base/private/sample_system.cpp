@@ -149,31 +149,49 @@ entity sample_system::load_model(std::string_view model_path, load_options optio
     for (const auto& geometry_data : scene_data.geometries)
     {
         geometry_flags flags = GEOMETRY_FLAG_NONE;
+        flags |= geometry_data.cluster_data.empty() ? 0 : GEOMETRY_FLAG_CLUSTERED;
         flags |= geometry_data.distance_field != -1 ? GEOMETRY_FLAG_SDF : 0;
         flags |= enable_ray_tracing ? GEOMETRY_FLAG_BLAS : 0;
 
-        auto model_geometry = std::make_unique<geometry>(flags);
+        geometry_builder builder;
+        builder.add_flags(flags).reserve_submeshes(geometry_data.submeshes.size());
 
-        model_geometry->set_positions(geometry_data.positions);
-        model_geometry->set_normals(geometry_data.normals);
-        model_geometry->set_tangents(geometry_data.tangents);
-        model_geometry->set_uvs(geometry_data.uvs);
-        model_geometry->set_indexes(geometry_data.indexes);
-
-        for (const auto& submesh_data : geometry_data.submeshes)
+        if (flags & GEOMETRY_FLAG_CLUSTERED)
         {
-            if (submesh_data.clusters.empty())
+            builder.set_cluster_data(geometry_data.cluster_data);
+
+            for (const auto& submesh_data : geometry_data.submeshes)
             {
-                model_geometry->add_submesh(
-                    submesh_data.vertex_offset,
-                    submesh_data.index_offset,
-                    submesh_data.index_count);
-            }
-            else
-            {
-                model_geometry->add_submesh(submesh_data.clusters, submesh_data.cluster_nodes);
+                builder.add_submesh({
+                    .clusters = submesh_data.clusters,
+                    .cluster_nodes = submesh_data.cluster_nodes,
+                    .bounding_box = submesh_data.bounding_box,
+                    .bounding_sphere = submesh_data.bounding_sphere,
+                });
             }
         }
+        else
+        {
+            builder.set_positions(geometry_data.positions)
+                .set_normals(geometry_data.normals)
+                .set_tangents(geometry_data.tangents)
+                .set_uvs(geometry_data.uvs)
+                .set_indexes(geometry_data.indexes);
+
+            for (const auto& submesh_data : geometry_data.submeshes)
+            {
+                builder.add_submesh({
+                    .vertex_offset = submesh_data.vertex_offset,
+                    .index_offset = submesh_data.index_offset,
+                    .index_count = submesh_data.index_count,
+                    .bounding_box = submesh_data.bounding_box,
+                    .bounding_sphere = submesh_data.bounding_sphere,
+                });
+            }
+        }
+
+        auto model_geometry = std::make_unique<geometry>();
+        model_geometry->initialize(builder);
 
         if (geometry_data.distance_field != -1)
         {

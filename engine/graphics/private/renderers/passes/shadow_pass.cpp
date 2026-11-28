@@ -9,34 +9,6 @@
 
 namespace violet
 {
-namespace
-{
-constexpr std::uint32_t MAX_SHADOW_DRAWS_PER_BATCH = 1024 * 100;
-constexpr std::uint32_t SHADOW_BATCH_COUNT = 6;
-constexpr std::uint32_t SHADOW_DRAW_COMMAND_OFFSET_STATIC = 0;
-constexpr std::uint32_t SHADOW_DRAW_COMMAND_OFFSET_DYNAMIC =
-    MAX_SHADOW_DRAWS_PER_BATCH * SHADOW_BATCH_COUNT;
-
-std::pair<std::uint32_t, std::uint32_t> get_command_offset(
-    bool is_static,
-    bool opacity_cutoff,
-    rhi_cull_mode cull_mode)
-{
-    std::uint32_t batch_index = 0;
-    batch_index |= opacity_cutoff ? 1 : 0;
-    batch_index |= static_cast<std::uint32_t>(cull_mode) << 1;
-
-    std::uint32_t base_command_offset =
-        is_static ? SHADOW_DRAW_COMMAND_OFFSET_STATIC : SHADOW_DRAW_COMMAND_OFFSET_DYNAMIC;
-    std::uint32_t base_count_offset = is_static ? 0 : SHADOW_BATCH_COUNT;
-
-    return {
-        base_command_offset + (batch_index * MAX_SHADOW_DRAWS_PER_BATCH),
-        base_count_offset + batch_index,
-    };
-}
-} // namespace
-
 struct vsm_prepare_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/virtual_shadow_map/prepare.hlsl";
@@ -50,7 +22,6 @@ struct vsm_prepare_cs : public shader_cs
         std::uint32_t vsm_info;
         std::uint32_t lru_state;
         std::uint32_t lru_curr_index;
-        std::uint32_t draw_count_buffer;
         std::uint32_t cluster_queue_state;
     };
 
@@ -356,9 +327,8 @@ struct vsm_instance_cull_cs : public shader_cs
         std::uint32_t vsm_bounds_buffer;
         std::uint32_t hzb;
         std::uint32_t hzb_sampler;
-        std::uint32_t draw_buffer;
-        std::uint32_t draw_count_buffer;
-        std::uint32_t draw_info_buffer;
+        std::uint32_t draw_counts;
+        std::uint32_t draw_infos;
         std::uint32_t cluster_queue;
         std::uint32_t cluster_queue_state;
     };
@@ -390,6 +360,7 @@ struct vsm_cluster_cull_cs : public shader_cs
 
     struct constant_data
     {
+        std::uint32_t vsm_info;
         std::uint32_t vsm_buffer;
         std::uint32_t vsm_bounds_buffer;
         std::uint32_t virtual_page_table;
@@ -404,13 +375,11 @@ struct vsm_cluster_cull_cs : public shader_cs
         std::uint32_t cluster_queue;
         std::uint32_t cluster_queue_state;
 
-        std::uint32_t draw_buffer;
-        std::uint32_t draw_count_buffer;
-        std::uint32_t draw_info_buffer;
+        std::uint32_t draw_counts;
+        std::uint32_t draw_infos;
 
         std::uint32_t max_cluster_count;
         std::uint32_t max_cluster_node_count;
-        std::uint32_t max_draw_command_count;
     };
 
     static constexpr parameter_layout parameters = {
@@ -446,7 +415,7 @@ struct vsm_shadow_vs : public shader_vs
         std::uint32_t vsm_buffer;
         std::uint32_t virtual_page_table;
         std::uint32_t vsm_physical_shadow_map;
-        std::uint32_t draw_info_buffer;
+        std::uint32_t draw_infos;
         float slope_scale_depth_bias;
         std::uint32_t render_static_pages;
     };
@@ -493,7 +462,7 @@ struct vsm_debug_constant_data
     std::uint32_t vsm_buffer;
     std::uint32_t virtual_page_table;
     std::uint32_t vsm_directional_buffer;
-    std::uint32_t draw_count_buffer;
+    std::uint32_t draw_counts;
     std::uint32_t light_id;
 };
 
@@ -546,7 +515,7 @@ struct vsm_debug_cull_vs : public shader_vs
 
     struct constant_data
     {
-        std::uint32_t draw_info_buffer;
+        std::uint32_t draw_infos;
     };
 
     static constexpr parameter_layout parameters = {
@@ -568,131 +537,137 @@ struct vsm_debug_cull_fs : public shader_fs
 
 void shadow_pass::add(render_graph& graph, const parameter& parameter)
 {
-    rdg_scope scope(graph, "Shadow Pass");
+    // rdg_scope scope(graph, "Shadow Pass");
 
-    if (parameter.hzb != nullptr)
-    {
-        m_hzb_sampler = render_device::instance().get_sampler({
-            .mag_filter = RHI_FILTER_LINEAR,
-            .min_filter = RHI_FILTER_LINEAR,
-            .address_mode_u = RHI_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-            .address_mode_v = RHI_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-            .address_mode_w = RHI_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-            .min_level = 0.0f,
-            .max_level = -1.0f,
-            .reduction_mode = RHI_SAMPLER_REDUCTION_MODE_MIN,
-        });
-    }
+    // if (parameter.hzb != nullptr)
+    // {
+    //     m_hzb_sampler = render_device::instance().get_sampler({
+    //         .mag_filter = RHI_FILTER_LINEAR,
+    //         .min_filter = RHI_FILTER_LINEAR,
+    //         .address_mode_u = RHI_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+    //         .address_mode_v = RHI_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+    //         .address_mode_w = RHI_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+    //         .min_level = 0.0f,
+    //         .max_level = -1.0f,
+    //         .reduction_mode = RHI_SAMPLER_REDUCTION_MODE_MIN,
+    //     });
+    // }
 
-    m_virtual_page_indirect_args = graph.add_buffer(
-        "VSM Virtual Page Table Indirect Args",
-        sizeof(shader::dispatch_command),
-        RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT);
+    // m_virtual_page_indirect_args = graph.add_buffer(
+    //     "VSM Virtual Page Table Indirect Args",
+    //     sizeof(shader::dispatch_command),
+    //     RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT);
 
-    m_visible_virtual_page_list = graph.add_buffer(
-        "VSM Visible Virtual Page List",
-        sizeof(std::uint32_t) * 8 * 1024,
-        RHI_BUFFER_STORAGE);
-    m_visible_virtual_page_indirect_args = graph.add_buffer(
-        "VSM Visible Virtual Page Indirect Args",
-        sizeof(shader::dispatch_command),
-        RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT);
-    m_visible_virtual_page_texels_indirect_args = graph.add_buffer(
-        "VSM Visible Virtual Page Texels Indirect Args",
-        sizeof(shader::dispatch_command),
-        RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT);
+    // m_visible_virtual_page_list = graph.add_buffer(
+    //     "VSM Visible Virtual Page List",
+    //     sizeof(std::uint32_t) * 8 * 1024,
+    //     RHI_BUFFER_STORAGE);
+    // m_visible_virtual_page_indirect_args = graph.add_buffer(
+    //     "VSM Visible Virtual Page Indirect Args",
+    //     sizeof(shader::dispatch_command),
+    //     RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT);
+    // m_visible_virtual_page_texels_indirect_args = graph.add_buffer(
+    //     "VSM Visible Virtual Page Texels Indirect Args",
+    //     sizeof(shader::dispatch_command),
+    //     RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT);
 
-    m_render_physical_page_list = graph.add_buffer(
-        "VSM Render Physical Page List",
-        VSM_PHYSICAL_PAGE_TABLE_PAGE_COUNT * sizeof(std::uint32_t),
-        RHI_BUFFER_STORAGE);
-    m_render_physical_page_texels_indirect_args = graph.add_buffer(
-        "VSM Render Physical Page Texels Indirect Args",
-        sizeof(shader::dispatch_command),
-        RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT);
+    // m_render_physical_page_list = graph.add_buffer(
+    //     "VSM Render Physical Page List",
+    //     VSM_PHYSICAL_PAGE_TABLE_PAGE_COUNT * sizeof(std::uint32_t),
+    //     RHI_BUFFER_STORAGE);
+    // m_render_physical_page_texels_indirect_args = graph.add_buffer(
+    //     "VSM Render Physical Page Texels Indirect Args",
+    //     sizeof(shader::dispatch_command),
+    //     RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT);
 
-    m_vsm_bounds_buffer = graph.add_buffer(
-        "VSM Projection Buffer",
-        sizeof(vec4u) * MAX_VSM_COUNT * 2,
-        RHI_BUFFER_STORAGE);
+    // m_vsm_bounds_buffer = graph.add_buffer(
+    //     "VSM Projection Buffer",
+    //     sizeof(vec4u) * MAX_VSM_COUNT * 2,
+    //     RHI_BUFFER_STORAGE);
 
-    struct vsm_info
-    {
-        std::uint32_t visible_light_count;
-        std::uint32_t visible_vsm_count;
-        std::uint32_t visible_virtual_page_count;
-        std::uint32_t render_virtual_page_count;
-    };
-    m_vsm_info = graph.add_buffer("VSM Info", sizeof(vsm_info), RHI_BUFFER_STORAGE);
-    m_visible_light_list = graph.add_buffer(
-        "VSM Visible Light IDs",
-        MAX_SHADOW_LIGHT_COUNT * sizeof(std::uint32_t), // light id.
-        RHI_BUFFER_STORAGE);
-    m_visible_vsm_list = graph.add_buffer(
-        "VSM Visible VSM IDs",
-        MAX_VSM_COUNT * sizeof(std::uint32_t), // vsm id.
-        RHI_BUFFER_STORAGE);
+    // struct vsm_info
+    // {
+    //     std::uint32_t visible_light_count;
+    //     std::uint32_t visible_vsm_count;
+    //     std::uint32_t visible_virtual_page_count;
+    //     std::uint32_t render_virtual_page_count;
+    // };
+    // m_vsm_info = graph.add_buffer("VSM Info", sizeof(vsm_info), RHI_BUFFER_STORAGE);
+    // m_visible_light_list = graph.add_buffer(
+    //     "VSM Visible Light IDs",
+    //     MAX_SHADOW_LIGHT_COUNT * sizeof(std::uint32_t), // light id.
+    //     RHI_BUFFER_STORAGE);
+    // m_visible_vsm_list = graph.add_buffer(
+    //     "VSM Visible VSM IDs",
+    //     MAX_VSM_COUNT * sizeof(std::uint32_t), // vsm id.
+    //     RHI_BUFFER_STORAGE);
 
-    // Draw buffer for static and dynamic instances.
-    std::uint32_t draw_command_count = MAX_SHADOW_DRAWS_PER_BATCH * SHADOW_BATCH_COUNT * 2;
+    // const auto& shadow_batches =
+    //     graph.get_context().get_module<render_scene_mesh>().get_shadow_batches();
 
-    m_draw_buffer = graph.add_buffer(
-        "VSM Draw Buffer",
-        sizeof(shader::draw_command) * draw_command_count,
-        RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT);
-    m_draw_count_buffer = graph.add_buffer(
-        "VSM Draw Count Buffer",
-        sizeof(std::uint32_t) * SHADOW_BATCH_COUNT * 2,
-        RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT);
-    m_draw_info_buffer = graph.add_buffer(
-        "VSM Draw Info Buffer",
-        sizeof(vec4u) * draw_command_count, // x: vsm id, y: instance id, z: cluster id, w: unused.
-        RHI_BUFFER_STORAGE);
+    // // Draw buffer for static and dynamic instances.
+    // std::uint32_t draw_command_count =
+    //     math::next_power_of_two(shadow_batches.get_max_batch_draw_call_count()) * 2;
+    // m_batch_count = math::next_power_of_two(shadow_batches.get_batch_count());
 
-    m_cluster_queue = graph.add_buffer(
-        "VSM Cluster Queue",
-        graphics_config::get_max_candidate_cluster_count() * sizeof(vec3u),
-        RHI_BUFFER_STORAGE);
-    m_cluster_queue_state =
-        graph.add_buffer("VSM Cluster Queue State", 6 * sizeof(std::uint32_t), RHI_BUFFER_STORAGE);
+    // m_draw_commands = graph.add_buffer(
+    //     "VSM Draw Buffer",
+    //     sizeof(shader::draw_command) * draw_command_count,
+    //     RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT);
+    // m_draw_counts = graph.add_buffer(
+    //     "VSM Draw Count Buffer",
+    //     sizeof(vec2u) * m_batch_count, // x: draw count, y: draw offset
+    //     RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT | RHI_BUFFER_TRANSFER_DST);
 
-    prepare(graph, parameter);
-    light_cull(graph, parameter);
-    clear_page_table(graph, parameter);
-    mark_visible_pages(graph, parameter);
+    // m_draw_infos = graph.add_buffer(
+    //     "VSM Draw Info Buffer",
+    //     sizeof(vec4u) *
+    //         VSM_MAX_SHADOW_DRAWS_PER_FRAME, // x: vsm id, y: instance id, z: cluster id, w: unused.
+    //     RHI_BUFFER_STORAGE);
 
-    if (parameter.render_coarse_page)
-    {
-        mark_coarse_pages(graph, parameter);
-    }
+    // m_cluster_queue = graph.add_buffer(
+    //     "VSM Cluster Queue",
+    //     graphics_config::get_max_candidate_cluster_count() * sizeof(vec3u),
+    //     RHI_BUFFER_STORAGE);
+    // m_cluster_queue_state =
+    //     graph.add_buffer("VSM Cluster Queue State", 6 * sizeof(std::uint32_t), RHI_BUFFER_STORAGE);
 
-    mark_cache_dirty_pages(graph, parameter);
-    mark_resident_pages(graph, parameter);
-    build_dispatch_args(graph, parameter);
-    update_lru(graph, parameter);
-    allocate_pages(graph, parameter);
+    // prepare(graph, parameter);
+    // light_cull(graph, parameter);
+    // clear_page_table(graph, parameter);
+    // mark_visible_pages(graph, parameter);
 
-    if (parameter.render_page_budget != 0)
-    {
-        mark_fallback_pages(graph, parameter);
-    }
+    // if (parameter.render_coarse_page)
+    // {
+    //     mark_coarse_pages(graph, parameter);
+    // }
 
-    clear_physical_pages(graph, parameter);
-    instance_cull(graph, parameter);
-    cluster_cull(graph, parameter);
+    // mark_cache_dirty_pages(graph, parameter);
+    // mark_resident_pages(graph, parameter);
+    // build_dispatch_args(graph, parameter);
+    // update_lru(graph, parameter);
+    // allocate_pages(graph, parameter);
 
-    const auto& mesh_module = graph.get_context().get_module<render_scene_mesh>();
-    mesh_module.each_shadow_batch(
-        [&](bool opacity_cutoff, rhi_cull_mode cull_mode)
-        {
-            render_shadow(graph, parameter, opacity_cutoff, cull_mode);
-        });
+    // if (parameter.render_page_budget != 0)
+    // {
+    //     mark_fallback_pages(graph, parameter);
+    // }
 
-    merge_physical_pages(graph, parameter);
+    // clear_physical_pages(graph, parameter);
+    // instance_cull(graph, parameter);
+    // cluster_cull(graph, parameter);
 
-    build_hzb(graph, parameter);
+    // shadow_batches.each_pipeline(
+    //     [&](bool opacity_cutoff, rhi_cull_mode cull_mode, const std::vector<render_id>& batches)
+    //     {
+    //         render_shadow(graph, parameter, opacity_cutoff, cull_mode, batches);
+    //     });
 
-    add_debug_pass(graph, parameter);
+    // merge_physical_pages(graph, parameter);
+
+    // build_hzb(graph, parameter);
+
+    // add_debug_pass(graph, parameter);
 }
 
 void shadow_pass::prepare(render_graph& graph, const parameter& parameter)
@@ -707,13 +682,12 @@ void shadow_pass::prepare(render_graph& graph, const parameter& parameter)
         rdg_buffer_uav vsm_info;
         rdg_buffer_uav lru_state;
         std::uint32_t lru_curr_index;
-        rdg_buffer_uav draw_count_buffer;
         rdg_buffer_uav cluster_queue_state;
     };
 
     graph.add_pass<pass_data>(
         "VSM Prepare",
-        RDG_PASS_TRANSFER,
+        RDG_PASS_COMPUTE,
         [&](pass_data& data, rdg_pass& pass)
         {
             data.virtual_page_indirect_args =
@@ -730,8 +704,6 @@ void shadow_pass::prepare(render_graph& graph, const parameter& parameter)
             data.vsm_info = pass.add_buffer_uav(m_vsm_info, RHI_PIPELINE_STAGE_COMPUTE);
             data.lru_state = pass.add_buffer_uav(parameter.lru_state, RHI_PIPELINE_STAGE_COMPUTE);
             data.lru_curr_index = parameter.lru_curr_index;
-            data.draw_count_buffer =
-                pass.add_buffer_uav(m_draw_count_buffer, RHI_PIPELINE_STAGE_COMPUTE);
             data.cluster_queue_state =
                 pass.add_buffer_uav(m_cluster_queue_state, RHI_PIPELINE_STAGE_COMPUTE);
         },
@@ -755,13 +727,37 @@ void shadow_pass::prepare(render_graph& graph, const parameter& parameter)
                     .vsm_info = data.vsm_info.get_bindless(),
                     .lru_state = data.lru_state.get_bindless(),
                     .lru_curr_index = data.lru_curr_index,
-                    .draw_count_buffer = data.draw_count_buffer.get_bindless(),
                     .cluster_queue_state = data.cluster_queue_state.get_bindless(),
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
 
             command.dispatch_1d(1, 1);
+        });
+
+    struct clear_pass_data
+    {
+        rdg_buffer_ref draw_counts;
+    };
+
+    graph.add_pass<clear_pass_data>(
+        "VSM Clear Draw Count Buffer",
+        RDG_PASS_TRANSFER,
+        [&](clear_pass_data& data, rdg_pass& pass)
+        {
+            data.draw_counts = pass.add_buffer(
+                m_draw_counts,
+                RHI_PIPELINE_STAGE_TRANSFER,
+                RHI_ACCESS_TRANSFER_WRITE);
+        },
+        [](const clear_pass_data& data, rdg_command& command)
+        {
+            command.fill_buffer(
+                data.draw_counts.get_rhi(),
+                {
+                    .size = data.draw_counts.get_size(),
+                },
+                0);
         });
 }
 
@@ -1528,16 +1524,15 @@ void shadow_pass::instance_cull(render_graph& graph, const parameter& parameter)
 {
     struct pass_data
     {
-        rdg_buffer_srv vsm_info;
+        rdg_buffer_uav vsm_info;
         rdg_buffer_srv visible_vsm_list;
         rdg_buffer_srv vsm_buffer;
         rdg_buffer_srv virtual_page_table;
         rdg_buffer_srv physical_page_table;
         rdg_buffer_srv vsm_bounds_buffer;
         rdg_texture_srv hzb;
-        rdg_buffer_uav draw_buffer;
-        rdg_buffer_uav draw_count_buffer;
-        rdg_buffer_uav draw_info_buffer;
+        rdg_buffer_uav draw_counts;
+        rdg_buffer_uav draw_infos;
         rdg_buffer_uav cluster_queue;
         rdg_buffer_uav cluster_queue_state;
         std::uint32_t instance_count;
@@ -1548,7 +1543,7 @@ void shadow_pass::instance_cull(render_graph& graph, const parameter& parameter)
         RDG_PASS_COMPUTE,
         [&](pass_data& data, rdg_pass& pass)
         {
-            data.vsm_info = pass.add_buffer_srv(m_vsm_info, RHI_PIPELINE_STAGE_COMPUTE);
+            data.vsm_info = pass.add_buffer_uav(m_vsm_info, RHI_PIPELINE_STAGE_COMPUTE);
             data.visible_vsm_list =
                 pass.add_buffer_srv(m_visible_vsm_list, RHI_PIPELINE_STAGE_COMPUTE);
             data.vsm_buffer = pass.add_buffer_srv(parameter.vsm_buffer, RHI_PIPELINE_STAGE_COMPUTE);
@@ -1556,11 +1551,10 @@ void shadow_pass::instance_cull(render_graph& graph, const parameter& parameter)
                 pass.add_buffer_srv(parameter.virtual_page_table, RHI_PIPELINE_STAGE_COMPUTE);
             data.vsm_bounds_buffer =
                 pass.add_buffer_srv(m_vsm_bounds_buffer, RHI_PIPELINE_STAGE_COMPUTE);
-            data.draw_buffer = pass.add_buffer_uav(m_draw_buffer, RHI_PIPELINE_STAGE_COMPUTE);
-            data.draw_count_buffer =
-                pass.add_buffer_uav(m_draw_count_buffer, RHI_PIPELINE_STAGE_COMPUTE);
-            data.draw_info_buffer =
-                pass.add_buffer_uav(m_draw_info_buffer, RHI_PIPELINE_STAGE_COMPUTE);
+            data.draw_counts =
+                pass.add_buffer_uav(m_draw_counts, RHI_PIPELINE_STAGE_COMPUTE);
+            data.draw_infos =
+                pass.add_buffer_uav(m_draw_infos, RHI_PIPELINE_STAGE_COMPUTE);
             data.cluster_queue = pass.add_buffer_uav(m_cluster_queue, RHI_PIPELINE_STAGE_COMPUTE);
             data.cluster_queue_state =
                 pass.add_buffer_uav(m_cluster_queue_state, RHI_PIPELINE_STAGE_COMPUTE);
@@ -1597,9 +1591,8 @@ void shadow_pass::instance_cull(render_graph& graph, const parameter& parameter)
                 .vsm_buffer = data.vsm_buffer.get_bindless(),
                 .virtual_page_table = data.virtual_page_table.get_bindless(),
                 .vsm_bounds_buffer = data.vsm_bounds_buffer.get_bindless(),
-                .draw_buffer = data.draw_buffer.get_bindless(),
-                .draw_count_buffer = data.draw_count_buffer.get_bindless(),
-                .draw_info_buffer = data.draw_info_buffer.get_bindless(),
+                .draw_counts = data.draw_counts.get_bindless(),
+                .draw_infos = data.draw_infos.get_bindless(),
                 .cluster_queue = data.cluster_queue.get_bindless(),
                 .cluster_queue_state = data.cluster_queue_state.get_bindless(),
             };
@@ -1674,6 +1667,7 @@ void shadow_pass::cluster_cull(render_graph& graph, const parameter& parameter)
 
     struct pass_data
     {
+        rdg_buffer_uav vsm_info;
         rdg_buffer_srv vsm_buffer;
         rdg_buffer_srv vsm_bounds_buffer;
         rdg_buffer_srv virtual_page_table;
@@ -1684,9 +1678,8 @@ void shadow_pass::cluster_cull(render_graph& graph, const parameter& parameter)
         rdg_buffer_uav cluster_queue;
         rdg_buffer_uav cluster_queue_state;
 
-        rdg_buffer_uav draw_buffer;
-        rdg_buffer_uav draw_count_buffer;
-        rdg_buffer_uav draw_info_buffer;
+        rdg_buffer_uav draw_counts;
+        rdg_buffer_uav draw_infos;
 
         rdg_buffer_ref dispatch_buffer;
     };
@@ -1722,12 +1715,11 @@ void shadow_pass::cluster_cull(render_graph& graph, const parameter& parameter)
 
                 if (cull_cluster)
                 {
-                    data.draw_buffer =
-                        pass.add_buffer_uav(m_draw_buffer, RHI_PIPELINE_STAGE_COMPUTE);
-                    data.draw_count_buffer =
-                        pass.add_buffer_uav(m_draw_count_buffer, RHI_PIPELINE_STAGE_COMPUTE);
-                    data.draw_info_buffer =
-                        pass.add_buffer_uav(m_draw_info_buffer, RHI_PIPELINE_STAGE_COMPUTE);
+                    data.vsm_info = pass.add_buffer_uav(m_vsm_info, RHI_PIPELINE_STAGE_COMPUTE);
+                    data.draw_counts =
+                        pass.add_buffer_uav(m_draw_counts, RHI_PIPELINE_STAGE_COMPUTE);
+                    data.draw_infos =
+                        pass.add_buffer_uav(m_draw_infos, RHI_PIPELINE_STAGE_COMPUTE);
                 }
 
                 if (parameter.hzb != nullptr)
@@ -1763,16 +1755,15 @@ void shadow_pass::cluster_cull(render_graph& graph, const parameter& parameter)
                     .threshold = 1.0f,
                     .cluster_queue = data.cluster_queue.get_bindless(),
                     .cluster_queue_state = data.cluster_queue_state.get_bindless(),
-                    .max_cluster_count = graphics_config::get_max_cluster_count(),
-                    .max_cluster_node_count = graphics_config::get_max_cluster_node_count(),
-                    .max_draw_command_count = graphics_config::get_max_draw_command_count(),
+                    // .max_cluster_count = graphics_config::get_max_cluster_count(),
+                    // .max_cluster_node_count = graphics_config::get_max_cluster_node_count(),
                 };
 
                 if (cull_cluster)
                 {
-                    constant.draw_buffer = data.draw_buffer.get_bindless();
-                    constant.draw_count_buffer = data.draw_count_buffer.get_bindless();
-                    constant.draw_info_buffer = data.draw_info_buffer.get_bindless();
+                    constant.vsm_info = data.vsm_info.get_bindless();
+                    constant.draw_counts = data.draw_counts.get_bindless();
+                    constant.draw_infos = data.draw_infos.get_bindless();
                 }
                 else
                 {
@@ -1801,7 +1792,8 @@ void shadow_pass::render_shadow(
     render_graph& graph,
     const parameter& parameter,
     bool opacity_cutoff,
-    rhi_cull_mode cull_mode)
+    rhi_cull_mode cull_mode,
+    std::span<const render_id> batches)
 {
     struct pass_data
     {
@@ -1809,13 +1801,16 @@ void shadow_pass::render_shadow(
         rdg_buffer_srv virtual_page_table;
         rdg_texture_uav vsm_physical_shadow_map_static;
         rdg_texture_uav vsm_physical_shadow_map_final;
-        rdg_buffer_ref draw_buffer;
-        rdg_buffer_ref draw_count_buffer;
-        rdg_buffer_srv draw_info_buffer;
+        rdg_buffer_ref draw_commands;
+        rdg_buffer_ref draw_counts;
+        rdg_buffer_srv draw_infos;
         float slope_scale_depth_bias;
         bool opacity_cutoff;
 
         rhi_cull_mode cull_mode;
+
+        std::span<const render_id> static_batches;
+        std::span<const render_id> dynamic_batches;
     };
 
     graph.add_pass<pass_data>(
@@ -1840,20 +1835,23 @@ void shadow_pass::render_shadow(
             data.vsm_physical_shadow_map_final = pass.add_texture_uav(
                 parameter.physical_shadow_map_final,
                 RHI_PIPELINE_STAGE_FRAGMENT);
-            data.draw_buffer = pass.add_buffer(
-                m_draw_buffer,
+            data.draw_commands = pass.add_buffer(
+                m_draw_commands,
                 RHI_PIPELINE_STAGE_DRAW_INDIRECT,
                 RHI_ACCESS_INDIRECT_COMMAND_READ);
-            data.draw_count_buffer = pass.add_buffer(
-                m_draw_count_buffer,
+            data.draw_counts = pass.add_buffer(
+                m_draw_counts,
                 RHI_PIPELINE_STAGE_DRAW_INDIRECT,
                 RHI_ACCESS_INDIRECT_COMMAND_READ);
-            data.draw_info_buffer =
-                pass.add_buffer_srv(m_draw_info_buffer, RHI_PIPELINE_STAGE_VERTEX);
+            data.draw_infos =
+                pass.add_buffer_srv(m_draw_infos, RHI_PIPELINE_STAGE_VERTEX);
 
             data.slope_scale_depth_bias = parameter.slope_scale_depth_bias;
             data.opacity_cutoff = opacity_cutoff;
             data.cull_mode = cull_mode;
+
+            data.static_batches = batches;
+            data.dynamic_batches = batches;
         },
         [](const pass_data& data, rdg_command& command)
         {
@@ -1876,7 +1874,7 @@ void shadow_pass::render_shadow(
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
             command.set_parameter(1, RDG_PARAMETER_SCENE);
-            command.set_index_buffer();
+            // command.set_index_buffer();
 
             command.set_viewport({
                 .width = VSM_VIRTUAL_RESOLUTION,
@@ -1891,49 +1889,49 @@ void shadow_pass::render_shadow(
             };
             command.set_scissor({&scissor, 1});
 
-            // Draw static shadow casters.
-            {
-                auto [command_offset, count_offset] =
-                    get_command_offset(true, data.opacity_cutoff, data.cull_mode);
-                command.set_constant(
-                    vsm_shadow_vs::constant_data{
-                        .vsm_buffer = data.vsm_buffer.get_bindless(),
-                        .virtual_page_table = data.virtual_page_table.get_bindless(),
-                        .vsm_physical_shadow_map =
-                            data.vsm_physical_shadow_map_static.get_bindless(),
-                        .draw_info_buffer = data.draw_info_buffer.get_bindless(),
-                        .slope_scale_depth_bias = data.slope_scale_depth_bias,
-                        .render_static_pages = 1,
-                    });
-                command.draw_indexed_indirect(
-                    data.draw_buffer.get_rhi(),
-                    command_offset * sizeof(shader::draw_command),
-                    data.draw_count_buffer.get_rhi(),
-                    count_offset * sizeof(std::uint32_t),
-                    MAX_SHADOW_DRAWS_PER_BATCH);
-            }
+            // // Draw static shadow casters.
+            // {
+            //     auto [command_offset, count_offset] =
+            //         get_command_offset(true, data.opacity_cutoff, data.cull_mode);
+            //     command.set_constant(
+            //         vsm_shadow_vs::constant_data{
+            //             .vsm_buffer = data.vsm_buffer.get_bindless(),
+            //             .virtual_page_table = data.virtual_page_table.get_bindless(),
+            //             .vsm_physical_shadow_map =
+            //                 data.vsm_physical_shadow_map_static.get_bindless(),
+            //             .draw_infos = data.draw_infos.get_bindless(),
+            //             .slope_scale_depth_bias = data.slope_scale_depth_bias,
+            //             .render_static_pages = 1,
+            //         });
+            //     command.draw_indexed_indirect(
+            //         data.draw_commands.get_rhi(),
+            //         command_offset * sizeof(shader::draw_command),
+            //         data.draw_counts.get_rhi(),
+            //         count_offset * sizeof(std::uint32_t),
+            //         MAX_SHADOW_DRAWS_PER_BATCH);
+            // }
 
-            // Draw dynamic shadow casters.
-            {
-                auto [command_offset, count_offset] =
-                    get_command_offset(false, data.opacity_cutoff, data.cull_mode);
-                command.set_constant(
-                    vsm_shadow_vs::constant_data{
-                        .vsm_buffer = data.vsm_buffer.get_bindless(),
-                        .virtual_page_table = data.virtual_page_table.get_bindless(),
-                        .vsm_physical_shadow_map =
-                            data.vsm_physical_shadow_map_final.get_bindless(),
-                        .draw_info_buffer = data.draw_info_buffer.get_bindless(),
-                        .slope_scale_depth_bias = data.slope_scale_depth_bias,
-                        .render_static_pages = 0,
-                    });
-                command.draw_indexed_indirect(
-                    data.draw_buffer.get_rhi(),
-                    command_offset * sizeof(shader::draw_command),
-                    data.draw_count_buffer.get_rhi(),
-                    count_offset * sizeof(std::uint32_t),
-                    MAX_SHADOW_DRAWS_PER_BATCH);
-            }
+            // // Draw dynamic shadow casters.
+            // {
+            //     auto [command_offset, count_offset] =
+            //         get_command_offset(false, data.opacity_cutoff, data.cull_mode);
+            //     command.set_constant(
+            //         vsm_shadow_vs::constant_data{
+            //             .vsm_buffer = data.vsm_buffer.get_bindless(),
+            //             .virtual_page_table = data.virtual_page_table.get_bindless(),
+            //             .vsm_physical_shadow_map =
+            //                 data.vsm_physical_shadow_map_final.get_bindless(),
+            //             .draw_infos = data.draw_infos.get_bindless(),
+            //             .slope_scale_depth_bias = data.slope_scale_depth_bias,
+            //             .render_static_pages = 0,
+            //         });
+            //     command.draw_indexed_indirect(
+            //         data.draw_commands.get_rhi(),
+            //         command_offset * sizeof(shader::draw_command),
+            //         data.draw_counts.get_rhi(),
+            //         count_offset * sizeof(std::uint32_t),
+            //         MAX_SHADOW_DRAWS_PER_BATCH);
+            // }
         });
 }
 
@@ -2081,7 +2079,7 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
             rdg_buffer_srv vsm_buffer;
             rdg_buffer_srv virtual_page_table;
             rdg_buffer_srv vsm_directional_buffer;
-            rdg_buffer_srv draw_count_buffer;
+            rdg_buffer_srv draw_counts;
             std::uint32_t light_id;
         };
 
@@ -2099,8 +2097,8 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
                 data.vsm_directional_buffer = pass.add_buffer_srv(
                     parameter.vsm_directional_buffer,
                     RHI_PIPELINE_STAGE_COMPUTE);
-                data.draw_count_buffer =
-                    pass.add_buffer_srv(m_draw_count_buffer, RHI_PIPELINE_STAGE_COMPUTE);
+                data.draw_counts =
+                    pass.add_buffer_srv(m_draw_counts, RHI_PIPELINE_STAGE_COMPUTE);
 
                 data.light_id = parameter.debug_light_id;
             },
@@ -2119,7 +2117,7 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
                         .vsm_buffer = data.vsm_buffer.get_bindless(),
                         .virtual_page_table = data.virtual_page_table.get_bindless(),
                         .vsm_directional_buffer = data.vsm_directional_buffer.get_bindless(),
-                        .draw_count_buffer = data.draw_count_buffer.get_bindless(),
+                        .draw_counts = data.draw_counts.get_bindless(),
                         .light_id = data.light_id,
                     });
 
@@ -2233,9 +2231,9 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
     {
         struct pass_data
         {
-            rdg_buffer_ref draw_buffer;
-            rdg_buffer_ref draw_count_buffer;
-            rdg_buffer_srv draw_info_buffer;
+            rdg_buffer_ref draw_commands;
+            rdg_buffer_ref draw_counts;
+            rdg_buffer_srv draw_infos;
         };
 
         rdg_texture* debug_depth_buffer = graph.add_texture(
@@ -2252,16 +2250,16 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
                 pass.add_render_target(parameter.debug_output, RHI_ATTACHMENT_LOAD_OP_CLEAR);
                 pass.set_depth_stencil(debug_depth_buffer, RHI_ATTACHMENT_LOAD_OP_CLEAR);
 
-                data.draw_buffer = pass.add_buffer(
-                    m_draw_buffer,
+                data.draw_commands = pass.add_buffer(
+                    m_draw_commands,
                     RHI_PIPELINE_STAGE_DRAW_INDIRECT,
                     RHI_ACCESS_INDIRECT_COMMAND_READ);
-                data.draw_count_buffer = pass.add_buffer(
-                    m_draw_count_buffer,
+                data.draw_counts = pass.add_buffer(
+                    m_draw_counts,
                     RHI_PIPELINE_STAGE_DRAW_INDIRECT,
                     RHI_ACCESS_INDIRECT_COMMAND_READ);
-                data.draw_info_buffer =
-                    pass.add_buffer_srv(m_draw_info_buffer, RHI_PIPELINE_STAGE_VERTEX);
+                data.draw_infos =
+                    pass.add_buffer_srv(m_draw_infos, RHI_PIPELINE_STAGE_VERTEX);
             },
             [](const pass_data& data, rdg_command& command)
             {
@@ -2277,26 +2275,26 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
 
                 command.set_constant(
                     vsm_debug_cull_vs::constant_data{
-                        .draw_info_buffer = data.draw_info_buffer.get_bindless(),
+                        .draw_infos = data.draw_infos.get_bindless(),
                     });
 
                 command.set_parameter(0, RDG_PARAMETER_BINDLESS);
                 command.set_parameter(1, RDG_PARAMETER_SCENE);
                 command.set_parameter(2, RDG_PARAMETER_CAMERA);
-                command.set_index_buffer();
+                // command.set_index_buffer();
 
                 command.set_viewport();
                 command.set_scissor();
 
-                for (std::uint32_t i = 0; i < SHADOW_BATCH_COUNT; ++i)
-                {
-                    command.draw_indexed_indirect(
-                        data.draw_buffer.get_rhi(),
-                        sizeof(shader::draw_command) * i * MAX_SHADOW_DRAWS_PER_BATCH,
-                        data.draw_count_buffer.get_rhi(),
-                        sizeof(std::uint32_t) * i,
-                        MAX_SHADOW_DRAWS_PER_BATCH);
-                }
+                // for (std::uint32_t i = 0; i < SHADOW_BATCH_COUNT; ++i)
+                // {
+                //     command.draw_indexed_indirect(
+                //         data.draw_commands.get_rhi(),
+                //         sizeof(shader::draw_command) * i * MAX_SHADOW_DRAWS_PER_BATCH,
+                //         data.draw_counts.get_rhi(),
+                //         sizeof(std::uint32_t) * i,
+                //         MAX_SHADOW_DRAWS_PER_BATCH);
+                // }
             });
     }
 }

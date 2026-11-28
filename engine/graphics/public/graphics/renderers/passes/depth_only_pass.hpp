@@ -9,9 +9,9 @@ class depth_only_pass
 public:
     struct parameter
     {
-        rdg_buffer* draw_buffer;
-        rdg_buffer* draw_count_buffer;
-        rdg_buffer* draw_info_buffer;
+        rdg_buffer* draw_commands;
+        rdg_buffer* draw_counts;
+        rdg_buffer* draw_infos;
 
         rdg_texture* depth_buffer;
 

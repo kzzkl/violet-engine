@@ -20,7 +20,7 @@ struct vs_output
 
     uint material_address : MATERIAL_ADDRESS;
 
-#ifdef VIOLET_OPACITY_CUTOFF
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
     uint opacity_mask : OPACITY_MASK;
     uint opacity_cutoff : OPACITY_CUTOFF;
 #endif
@@ -45,7 +45,7 @@ vs_output vs_main(uint vertex_id : SV_VertexID)
 
     material_data material = load_material<material_data>(constant.material_buffer, constant.material_address);
 
-#ifdef VIOLET_OPACITY_CUTOFF
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
     output.opacity_mask = material.common.get_opacity_mask();
     output.opacity_cutoff = material.common.get_opacity_cutoff();
 #endif
@@ -64,7 +64,7 @@ struct fs_output
 
 fs_output fs_main(vs_output input)
 {
-#ifdef VIOLET_OPACITY_CUTOFF
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
     Texture2D<float4> opacity_mask = ResourceDescriptorHeap[input.opacity_mask];
     SamplerState point_repeat_sampler = get_point_repeat_sampler();
 

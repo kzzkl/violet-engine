@@ -17,15 +17,19 @@ public:
 
     struct parameter
     {
-        rdg_buffer* draw_buffer;
-        rdg_buffer* draw_count_buffer;
-        rdg_buffer* draw_info_buffer;
+        rdg_buffer* mesh_draw_commands;
+        rdg_buffer* mesh_draw_counts;
+        rdg_buffer* mesh_draw_infos;
+
+        rdg_buffer* cluster_draw_commands;
+        rdg_buffer* cluster_draw_counts;
+        rdg_buffer* cluster_draw_infos;
 
         std::span<rdg_texture*> gbuffers;
-        rdg_texture* visibility_buffer;
         rdg_texture* depth_buffer;
 
         bool main_pass;
+        bool use_visibility_rendering{true};
 
         debug_mode debug_mode{DEBUG_MODE_NONE};
         rdg_texture* debug_output{nullptr};
@@ -43,11 +47,7 @@ private:
         const parameter& parameter,
         rhi_attachment_load_op load_op);
     void add_material_classify_pass(render_graph& graph);
-    void add_material_resolve_pass(
-        render_graph& graph,
-        const parameter& parameter,
-        std::uint32_t pipeline_id,
-        const rdg_compute_pipeline& pipeline);
+    void add_material_resolve_pass(render_graph& graph, const parameter& parameter);
 
     void add_deferred_pass(
         render_graph& graph,
@@ -63,6 +63,7 @@ private:
     rdg_buffer* m_resolve_dispatch_buffer{nullptr};
 
     std::uint32_t m_tile_count;
-    std::uint32_t m_material_count{0};
+
+    std::vector<render_id> m_resolve_ids;
 };
 } // namespace violet

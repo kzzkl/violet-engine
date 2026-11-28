@@ -2,9 +2,14 @@
 #define MESH_HLSLI
 
 #include "common.hlsli"
+#include "cluster.hlsli"
 
 #ifndef USE_RASTER_INTERPOLATION
 #define USE_RASTER_INTERPOLATION 1
+#endif
+
+#ifndef USE_CLUSTER_RENDERING
+#define USE_CLUSTER_RENDERING 0
 #endif
 
 // http://filmicworlds.com/blog/visibility-buffer-rendering-with-material-graphs/
@@ -66,94 +71,127 @@ float3 interpolate_with_deriv(barycentric_deriv deriv, float v0, float v1, float
     return ret;
 }
 
-struct mesh_vertex
-{
-    float3 position;
-    float3 normal;
-    float4 tangent;
-    float2 uv;
-};
-
 struct mesh
 {
-    geometry_data geometry;
-    instance_data instance;
     mesh_data data;
 
-    uint vertex_buffer_id;
-    mesh_vertex vertex;
+    uint attribute_offsets[GEOMETRY_ATTRIBUTE_COUNT];
+    uint attribute_buffers[GEOMETRY_ATTRIBUTE_COUNT];
+
+    uint material_address;
 
 #if USE_RASTER_INTERPOLATION
     uint vertex_id;
-
-    static mesh create(uint instance_id, scene_data scene, uint vertex_id);
 #else
     uint3 triangle_indexes;
     barycentric_deriv deriv;
 
-    static mesh create(uint instance_id, scene_data scene, uint primitive_id, float2 coord, float2 extent, float4x4 matrix_vp, out float2 ddx, out float2 ddy);
+    float3 position;
+    float2 uv;
+
+    void initialize_interpolation(
+        uint3 primitive_indexes,
+        float2 coord,
+        float2 extent,
+        float4x4 matrix_vp,
+        out float2 ddx,
+        out float2 ddy);
 #endif
+
+    float3 get_position()
+    {
+#if USE_RASTER_INTERPOLATION
+        return fetch_attribute<float3>(GEOMETRY_ATTRIBUTE_POSITION);
+#else
+        return position;
+#endif
+    }
+
+    float3 get_normal()
+    {
+        return fetch_attribute<float3>(GEOMETRY_ATTRIBUTE_NORMAL);
+    }
+
+    float4 get_tangent()
+    {
+        return fetch_attribute<float4>(GEOMETRY_ATTRIBUTE_TANGENT);
+    }
+
+    float2 get_uv()
+    {
+#if USE_RASTER_INTERPOLATION
+        return fetch_attribute<float2>(GEOMETRY_ATTRIBUTE_UV);
+#else
+        return uv;
+#endif
+    }
 
     template <typename T>
     T fetch_attribute(geometry_attribute attribute)
     {
-        if (geometry.attributes[attribute] == 0xFFFFFFFF)
+        if (!is_attribute_valid(attribute))
         {
             return (T)0;
         }
 
-        ByteAddressBuffer vertex_buffer = ResourceDescriptorHeap[vertex_buffer_id];
+        ByteAddressBuffer vertex_buffer = ResourceDescriptorHeap[get_attribute_buffer(attribute)];
+        uint attribute_offset = get_attribute_offset(attribute);
 
 #if USE_RASTER_INTERPOLATION
-        return vertex_buffer.Load<T>(geometry.attributes[attribute] + vertex_id * sizeof(T));
+        return vertex_buffer.Load<T>(attribute_offset + vertex_id * sizeof(T));
 #else
-        return vertex_buffer.Load<T>(geometry.attributes[attribute] + triangle_indexes.x * sizeof(T));
+        T p0 = vertex_buffer.Load<T>(attribute_offset + triangle_indexes.x * sizeof(T));
+        T p1 = vertex_buffer.Load<T>(attribute_offset + triangle_indexes.y * sizeof(T));
+        T p2 = vertex_buffer.Load<T>(attribute_offset + triangle_indexes.z * sizeof(T));
+        return interpolate<T>(p0, p1, p2);
 #endif
     }
 
+#if !USE_RASTER_INTERPOLATION
+    template <typename T>
+    T interpolate(T p0, T p1, T p2)
+    {
+        return p0;
+    }
+#endif
+
     uint get_material_address()
     {
-        return instance.material_address;
+        return material_address;
     }
 
     float4x4 get_model_matrix()
     {
         return data.matrix_m;
     }
-};
 
-#if !USE_RASTER_INTERPOLATION
-template <>
-float mesh::fetch_attribute<float>(geometry_attribute attribute)
-{
-    if (geometry.attributes[attribute] == 0)
+    bool is_attribute_valid(geometry_attribute attribute)
     {
-        return (float)0;
+        return attribute_buffers[attribute] != 0xFFFFFFFF;
     }
 
-    ByteAddressBuffer vertex_buffer = ResourceDescriptorHeap[vertex_buffer_id];
+    uint get_attribute_buffer(geometry_attribute attribute)
+    {
+        return attribute_buffers[attribute];
+    }
 
-    float p0 = vertex_buffer.Load<float>(geometry.attributes[attribute] + triangle_indexes.x * sizeof(float));
-    float p1 = vertex_buffer.Load<float>(geometry.attributes[attribute] + triangle_indexes.y * sizeof(float));
-    float p2 = vertex_buffer.Load<float>(geometry.attributes[attribute] + triangle_indexes.z * sizeof(float));
+    uint get_attribute_offset(geometry_attribute attribute)
+    {
+        return attribute_offsets[attribute];
+    }
+};
 
+#if USE_RASTER_INTERPOLATION
+#else
+template <>
+float mesh::interpolate<float>(float p0, float p1, float p2)
+{
     return interpolate_with_deriv(deriv, p0, p1, p2).x;
 }
 
 template <>
-float2 mesh::fetch_attribute<float2>(geometry_attribute attribute)
+float2 mesh::interpolate<float2>(float2 p0, float2 p1, float2 p2)
 {
-    if (geometry.attributes[attribute] == 0)
-    {
-        return (float2)0;
-    }
-
-    ByteAddressBuffer vertex_buffer = ResourceDescriptorHeap[vertex_buffer_id];
-
-    float2 p0 = vertex_buffer.Load<float2>(geometry.attributes[attribute] + triangle_indexes.x * sizeof(float2));
-    float2 p1 = vertex_buffer.Load<float2>(geometry.attributes[attribute] + triangle_indexes.y * sizeof(float2));
-    float2 p2 = vertex_buffer.Load<float2>(geometry.attributes[attribute] + triangle_indexes.z * sizeof(float2));
-
     float2 result;
     result.x = interpolate_with_deriv(deriv, p0.x, p1.x, p2.x).x;
     result.y = interpolate_with_deriv(deriv, p0.y, p1.y, p2.y).x;
@@ -161,136 +199,122 @@ float2 mesh::fetch_attribute<float2>(geometry_attribute attribute)
 }
 
 template <>
-float3 mesh::fetch_attribute<float3>(geometry_attribute attribute)
+float3 mesh::interpolate<float3>(float3 p0, float3 p1, float3 p2)
 {
-    if (geometry.attributes[attribute] == 0)
-    {
-        return (float3)0;
-    }
-
-    ByteAddressBuffer vertex_buffer = ResourceDescriptorHeap[vertex_buffer_id];
-
-    float3 p0 = vertex_buffer.Load<float3>(geometry.attributes[attribute] + triangle_indexes.x * sizeof(float3));
-    float3 p1 = vertex_buffer.Load<float3>(geometry.attributes[attribute] + triangle_indexes.y * sizeof(float3));
-    float3 p2 = vertex_buffer.Load<float3>(geometry.attributes[attribute] + triangle_indexes.z * sizeof(float3));
-
     float3 result;
     result.x = interpolate_with_deriv(deriv, p0.x, p1.x, p2.x).x;
     result.y = interpolate_with_deriv(deriv, p0.y, p1.y, p2.y).x;
     result.z = interpolate_with_deriv(deriv, p0.z, p1.z, p2.z).x;
-    
     return result;
 }
 
 template <>
-float4 mesh::fetch_attribute<float4>(geometry_attribute attribute)
+float4 mesh::interpolate<float4>(float4 p0, float4 p1, float4 p2)
 {
-    if (geometry.attributes[attribute] == 0)
-    {
-        return (float4)0;
-    }
-
-    ByteAddressBuffer vertex_buffer = ResourceDescriptorHeap[vertex_buffer_id];
-
-    float4 p0 = vertex_buffer.Load<float4>(geometry.attributes[attribute] + triangle_indexes.x * sizeof(float4));
-    float4 p1 = vertex_buffer.Load<float4>(geometry.attributes[attribute] + triangle_indexes.y * sizeof(float4));
-    float4 p2 = vertex_buffer.Load<float4>(geometry.attributes[attribute] + triangle_indexes.z * sizeof(float4));
-
     float4 result;
     result.x = interpolate_with_deriv(deriv, p0.x, p1.x, p2.x).x;
     result.y = interpolate_with_deriv(deriv, p0.y, p1.y, p2.y).x;
     result.z = interpolate_with_deriv(deriv, p0.z, p1.z, p2.z).x;
     result.w = interpolate_with_deriv(deriv, p0.w, p1.w, p2.w).x;
-
     return result;
 }
-#endif
 
-#if USE_RASTER_INTERPOLATION
-mesh mesh::create(uint instance_id, scene_data scene, uint vertex_id)
+void mesh::initialize_interpolation(uint3 primitive_indexes, float2 coord, float2 extent, float4x4 matrix_vp, out float2 ddx, out float2 ddy)
 {
-    mesh mesh;
+    triangle_indexes = primitive_indexes;
 
-    StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
-    mesh.instance = instances[instance_id];
+    float4x4 matrix_m = get_model_matrix();
 
-    StructuredBuffer<geometry_data> geometries = ResourceDescriptorHeap[scene.geometry_buffer];
-    mesh.geometry = geometries[mesh.instance.submesh_id];
+    ByteAddressBuffer position_buffer = ResourceDescriptorHeap[get_attribute_buffer(GEOMETRY_ATTRIBUTE_POSITION)];
+    uint position_offset = get_attribute_offset(GEOMETRY_ATTRIBUTE_POSITION);
 
-    StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
-    mesh.data = meshes[mesh.instance.mesh_id];
-
-    mesh.vertex_buffer_id = scene.vertex_buffer;
-    mesh.vertex_id = vertex_id;
-
-    mesh.vertex.position = mesh.fetch_attribute<float3>(GEOMETRY_ATTRIBUTE_POSITION);
-    mesh.vertex.normal = mesh.fetch_attribute<float3>(GEOMETRY_ATTRIBUTE_NORMAL);
-    mesh.vertex.tangent = mesh.fetch_attribute<float4>(GEOMETRY_ATTRIBUTE_TANGENT);
-    mesh.vertex.uv = mesh.fetch_attribute<float2>(GEOMETRY_ATTRIBUTE_UV);
-
-    return mesh;
-}
-#else
-mesh mesh::create(uint instance_id, scene_data scene, uint primitive_id, float2 coord, float2 extent, float4x4 matrix_vp, out float2 ddx, out float2 ddy)
-{
-    mesh mesh;
-
-    StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
-    mesh.instance = instances[instance_id];
-
-    StructuredBuffer<geometry_data> geometries = ResourceDescriptorHeap[scene.geometry_buffer];
-    mesh.geometry = geometries[mesh.instance.submesh_id];
-
-    StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
-    mesh.data = meshes[mesh.instance.mesh_id];
-
-    mesh.vertex_buffer_id = scene.vertex_buffer;
-
-    ByteAddressBuffer vertex_buffer = ResourceDescriptorHeap[scene.vertex_buffer];
-    StructuredBuffer<uint> index_buffer = ResourceDescriptorHeap[scene.index_buffer];
-
-    uint index_offset = mesh.geometry.index_offset + primitive_id * 3;
-    mesh.triangle_indexes = uint3(
-        index_buffer[index_offset],
-        index_buffer[index_offset + 1],
-        index_buffer[index_offset + 2]);
-
-    float4x4 matrix_m = mesh.get_model_matrix();
-
-    float3 p0 = vertex_buffer.Load<float3>(mesh.geometry.attributes[GEOMETRY_ATTRIBUTE_POSITION] + mesh.triangle_indexes.x * sizeof(float3));
+    float3 p0 = position_buffer.Load<float3>(position_offset + triangle_indexes.x * sizeof(float3));
     float4 p0_cs = mul(matrix_vp, mul(matrix_m, float4(p0, 1.0)));
 
-    float3 p1 = vertex_buffer.Load<float3>(mesh.geometry.attributes[GEOMETRY_ATTRIBUTE_POSITION] + mesh.triangle_indexes.y * sizeof(float3));
+    float3 p1 = position_buffer.Load<float3>(position_offset + triangle_indexes.y * sizeof(float3));
     float4 p1_cs = mul(matrix_vp, mul(matrix_m, float4(p1, 1.0)));
 
-    float3 p2 = vertex_buffer.Load<float3>(mesh.geometry.attributes[GEOMETRY_ATTRIBUTE_POSITION] + mesh.triangle_indexes.z * sizeof(float3));
+    float3 p2 = position_buffer.Load<float3>(position_offset + triangle_indexes.z * sizeof(float3));
     float4 p2_cs = mul(matrix_vp, mul(matrix_m, float4(p2, 1.0)));
 
     float2 pixel_ndc = (coord + 0.5) / extent * float2(2.0, -2.0) + float2(-1.0, 1.0);
-    mesh.deriv = calculate_full_bary(p0_cs, p1_cs, p2_cs, pixel_ndc, extent);
+    deriv = calculate_full_bary(p0_cs, p1_cs, p2_cs, pixel_ndc, extent);
 
-    mesh.vertex.position.x = interpolate_with_deriv(mesh.deriv, p0.x, p1.x, p2.x).x;
-    mesh.vertex.position.y = interpolate_with_deriv(mesh.deriv, p0.y, p1.y, p2.y).x;
-    mesh.vertex.position.z = interpolate_with_deriv(mesh.deriv, p0.z, p1.z, p2.z).x;
+    position = interpolate<float3>(p0, p1, p2);
 
-    mesh.vertex.normal = mesh.fetch_attribute<float3>(GEOMETRY_ATTRIBUTE_NORMAL);
-    mesh.vertex.tangent = mesh.fetch_attribute<float4>(GEOMETRY_ATTRIBUTE_TANGENT);
-
-    if (mesh.geometry.attributes[GEOMETRY_ATTRIBUTE_UV] != 0)
+    if (is_attribute_valid(GEOMETRY_ATTRIBUTE_UV))
     {
-        float2 p0_uv = vertex_buffer.Load<float2>(mesh.geometry.attributes[GEOMETRY_ATTRIBUTE_UV] + mesh.triangle_indexes.x * sizeof(float2));
-        float2 p1_uv = vertex_buffer.Load<float2>(mesh.geometry.attributes[GEOMETRY_ATTRIBUTE_UV] + mesh.triangle_indexes.y * sizeof(float2));
-        float2 p2_uv = vertex_buffer.Load<float2>(mesh.geometry.attributes[GEOMETRY_ATTRIBUTE_UV] + mesh.triangle_indexes.z * sizeof(float2));
+        ByteAddressBuffer uv_buffer = ResourceDescriptorHeap[get_attribute_buffer(GEOMETRY_ATTRIBUTE_UV)];
+        uint uv_offset = get_attribute_offset(GEOMETRY_ATTRIBUTE_UV);
 
-        float3 interpolate_x = interpolate_with_deriv(mesh.deriv, p0_uv.x, p1_uv.x, p2_uv.x);
-        float3 interpolate_y = interpolate_with_deriv(mesh.deriv, p0_uv.y, p1_uv.y, p2_uv.y);
+        float2 p0_uv = uv_buffer.Load<float2>(uv_offset + triangle_indexes.x * sizeof(float2));
+        float2 p1_uv = uv_buffer.Load<float2>(uv_offset + triangle_indexes.y * sizeof(float2));
+        float2 p2_uv = uv_buffer.Load<float2>(uv_offset + triangle_indexes.z * sizeof(float2));
 
-        mesh.vertex.uv.x = interpolate_x.x;
-        mesh.vertex.uv.y = interpolate_y.x;
+        float3 interpolate_x = interpolate_with_deriv(deriv, p0_uv.x, p1_uv.x, p2_uv.x);
+        float3 interpolate_y = interpolate_with_deriv(deriv, p0_uv.y, p1_uv.y, p2_uv.y);
+
+        uv.x = interpolate_x.x;
+        uv.y = interpolate_y.x;
 
         ddx = float2(interpolate_x.y, interpolate_y.y);
         ddy = float2(interpolate_x.z, interpolate_y.z);
     }
+    else
+    {
+        uv = 0;
+    }
+}
+#endif
+
+#if USE_RASTER_INTERPOLATION
+mesh load_mesh(mesh_draw_info draw_info, uint vertex_id, uint mesh_buffer, uint geometry_buffer)
+{
+    mesh mesh;
+
+    mesh.material_address = draw_info.material_address;
+
+    StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[mesh_buffer];
+    mesh.data = meshes[draw_info.mesh_id];
+
+    StructuredBuffer<geometry_data> geometries = ResourceDescriptorHeap[geometry_buffer];
+    geometry_data geometry = geometries[draw_info.geometry_id];
+
+    [unroll]
+    for (uint i = 0; i < GEOMETRY_ATTRIBUTE_COUNT; ++i)
+    {
+        mesh.attribute_offsets[i] = geometry.get_attribute_offset(i);
+        mesh.attribute_buffers[i] = geometry.is_attribute_valid(i) ? geometry.get_attribute_buffer(i) : 0xFFFFFFFF;
+    }
+
+    mesh.vertex_id = vertex_id;
+
+    return mesh;
+}
+
+mesh load_mesh(cluster_draw_info draw_info, uint vertex_id, uint mesh_buffer, uint cluster_stream_buffer, out bool is_degenerate)
+{
+    mesh mesh;
+
+    mesh.material_address = draw_info.material_address;
+
+    StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[mesh_buffer];
+    mesh.data = meshes[draw_info.mesh_id];
+
+    ByteAddressBuffer cluster_stream = ResourceDescriptorHeap[cluster_stream_buffer];
+    cluster_stream_header cluster_header = cluster_stream.Load<cluster_stream_header>(draw_info.stream_offset);
+
+    [unroll]
+    for (uint i = 0; i < GEOMETRY_ATTRIBUTE_COUNT; ++i)
+    {
+        uint attribute_offset = cluster_header.get_attribute_offset((geometry_attribute)i);
+        mesh.attribute_offsets[i] = attribute_offset + draw_info.stream_offset;
+        mesh.attribute_buffers[i] = attribute_offset == 0xFFFF ? 0xFFFFFFFF : cluster_stream_buffer;
+    }
+
+    mesh.vertex_id = cluster_stream.Load<uint>(cluster_header.get_index_offset() + draw_info.stream_offset + vertex_id * sizeof(uint));
+
+    is_degenerate = vertex_id >= cluster_header.index_count;
 
     return mesh;
 }

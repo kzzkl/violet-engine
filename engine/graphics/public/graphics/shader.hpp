@@ -2,6 +2,7 @@
 
 #include "math/types.hpp"
 #include "rhi/rhi.hpp"
+#include <array>
 #include <cassert>
 #include <initializer_list>
 #include <string_view>
@@ -54,11 +55,19 @@ struct shader
 
     struct draw_command
     {
+        uint32_t vertex_count;
+        uint32_t instance_count;
+        uint32_t vertex_offset;
+        uint32_t instance_offset;
+    };
+
+    struct draw_indexed_command
+    {
         std::uint32_t index_count;
         std::uint32_t instance_count;
         std::uint32_t index_offset;
         std::int32_t vertex_offset;
-        std::uint32_t instance;
+        std::uint32_t instance_offset;
     };
 
     struct dispatch_command
@@ -68,30 +77,35 @@ struct shader
         std::uint32_t z;
     };
 
-    struct draw_info
+    struct mesh_draw_info
     {
         std::uint32_t instance_id;
+        std::uint32_t mesh_id;
+        std::uint32_t material_address;
+        std::uint32_t geometry_id;
+    };
+
+    struct cluster_draw_info
+    {
+        std::uint32_t instance_id;
+        std::uint32_t mesh_id;
+        std::uint32_t material_address;
         std::uint32_t cluster_id;
+        std::uint32_t stream_offset;
     };
 
     struct geometry_data
     {
-        std::uint32_t position_address;
-        std::uint32_t normal_address;
-        std::uint32_t tangent_address;
-        std::uint32_t uv_address;
-        std::uint32_t custom0_address;
-        std::uint32_t custom1_address;
-        std::uint32_t custom2_address;
-        std::uint32_t custom3_address;
+        std::array<std::uint32_t, 8> attributes; // bit 0: is shared attribute, bits 1-32: offset
+
         std::uint32_t index_offset;
         std::uint32_t index_count;
         std::uint32_t cluster_root;
-        std::uint32_t padding0;
+        std::uint32_t vertex_buffer;
         vec3f bounding_box_min;
-        std::uint32_t padding1;
+        std::uint32_t source_buffer;
         vec3f bounding_box_max;
-        std::uint32_t padding2;
+        std::uint32_t index_buffer;
         vec4f bounding_sphere;
     };
 
@@ -110,7 +124,7 @@ struct shader
     {
         std::uint32_t mesh_id;
         std::uint32_t submesh_id;
-        std::uint32_t batch_index;
+        std::uint32_t batches;
         std::uint32_t material_address;
     };
 
@@ -132,12 +146,10 @@ struct shader
         std::uint32_t instance_count;
         std::uint32_t light_buffer;
         std::uint32_t light_count;
-        std::uint32_t batch_buffer;
         std::uint32_t material_buffer;
         std::uint32_t geometry_buffer;
         std::uint32_t cluster_buffer;
-        std::uint32_t vertex_buffer;
-        std::uint32_t index_buffer;
+        std::uint32_t cluster_stream;
 
         bool operator==(const scene_data& other) const = default;
     };
@@ -268,7 +280,7 @@ struct mesh_vs : public shader_vs
 {
     struct constant_data
     {
-        std::uint32_t draw_info_buffer;
+        std::uint32_t draw_infos;
     };
 
     static constexpr parameter_layout parameters = {
@@ -280,28 +292,6 @@ struct mesh_vs : public shader_vs
 
 struct mesh_fs : public shader_fs
 {
-};
-
-struct material_resolve_cs : public shader_cs
-{
-    static constexpr std::string_view path = "assets/shaders/visibility/material_resolve.hlsl";
-
-    struct constant_data
-    {
-        std::uint32_t gbuffers[8];
-
-        std::uint32_t visibility_buffer;
-        std::uint32_t worklist_buffer;
-        std::uint32_t material_offset_buffer;
-
-        std::uint32_t resolve_pipeline;
-    };
-
-    static constexpr parameter_layout parameters = {
-        {.space = 0, .desc = bindless},
-        {.space = 1, .desc = scene},
-        {.space = 2, .desc = camera},
-    };
 };
 
 struct skinning_cs : public shader_cs

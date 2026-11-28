@@ -104,12 +104,22 @@ sphere_geometry::sphere_geometry(
         }
     }
 
-    set_positions(positions);
-    set_normals(normals);
-    set_tangents(tangents);
-    set_uvs(uvs);
-    set_indexes(indexes);
+    box3f bounding_box;
+    bounding_box.min = vec3f{-radius, -radius, -radius};
+    bounding_box.max = vec3f{radius, radius, radius};
 
-    add_submesh(0, 0, static_cast<std::uint32_t>(indexes.size()));
+    geometry_builder builder;
+    builder.set_positions(positions)
+        .set_normals(normals)
+        .set_tangents(tangents)
+        .set_uvs(uvs)
+        .set_indexes(indexes)
+        .add_submesh({
+            .index_count = static_cast<std::uint32_t>(indexes.size()),
+            .bounding_box = bounding_box,
+            .bounding_sphere = sphere3f{vec3f{0.0f, 0.0f, 0.0f}, radius},
+        });
+
+    initialize(builder);
 }
 } // namespace violet

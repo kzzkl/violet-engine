@@ -11,6 +11,7 @@ add_library(violet-graphics STATIC
     private/render_graph/rdg_pass.cpp
     private/render_graph/rdg_profiling.cpp
     private/render_graph/render_graph.cpp
+    private/render_scene/render_batcher.cpp
     private/render_scene/render_scene_camera.cpp
     private/render_scene/render_scene_environment.cpp
     private/render_scene/render_scene_light.cpp
@@ -63,6 +64,7 @@ add_library(violet-graphics STATIC
     private/dds.cpp
     private/debug_drawer.cpp
     private/environment_system.cpp
+    private/geometry_arena.cpp
     private/geometry_manager.cpp
     private/geometry.cpp
     private/gpu_buffer_uploader.cpp

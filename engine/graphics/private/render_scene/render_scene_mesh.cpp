@@ -1,12 +1,49 @@
 #include "graphics/render_scene/render_scene_mesh.hpp"
 #include "components/mesh_component.hpp"
 #include "gpu_buffer_uploader.hpp"
-#include "graphics/graphics_config.hpp"
-#include "graphics/material_manager.hpp"
-#include <algorithm>
+#include "graphics/geometry_manager.hpp"
 
 namespace violet
 {
+render_scene_mesh::material_snapshot::material_snapshot(material* material)
+    : id(material->get_material_id()),
+      source(material),
+      surface(material->get_surface()),
+      shading_model(material->get_shading_model_id()),
+      shadow_batch(material->get_shadow_batch()),
+      opacity_cutoff(material->get_opacity_cutoff())
+{
+}
+
+render_scene_mesh::geometry_snapshot::geometry_snapshot(geometry* geometry)
+    : source(geometry)
+{
+    id = geometry != nullptr ? geometry->get_geometry_id() : INVALID_GEOMETRY_ID;
+    submeshes.clear();
+
+    if (geometry == nullptr)
+    {
+        return;
+    }
+
+    submeshes.reserve(geometry->get_submesh_count());
+
+    for (std::uint32_t i = 0; i < geometry->get_submesh_count(); ++i)
+    {
+        const auto& submesh = geometry->get_submesh(i);
+
+        submeshes.push_back({
+            .bounding_sphere = submesh.bounding_sphere,
+        });
+    }
+}
+
+render_scene_mesh::render_scene_mesh()
+{
+    m_geometries.resize(128);
+    m_materials.resize(128);
+}
+
 render_id render_scene_mesh::add_mesh()
 {
     return m_meshes.add();
@@ -55,26 +92,36 @@ void render_scene_mesh::set_mesh_geometry(render_id mesh_id, geometry* geometry)
 {
     auto& mesh = m_meshes[mesh_id];
 
-    if (mesh.geometry_id == geometry->get_geometry_id())
+    geometry_id new_geometry_id =
+        geometry == nullptr ? INVALID_GEOMETRY_ID : geometry->get_geometry_id();
+    geometry_id old_geometry_id =
+        mesh.geometry == UINT32_MAX ? INVALID_GEOMETRY_ID : m_geometries[mesh.geometry].id;
+
+    if (new_geometry_id == old_geometry_id)
     {
         return;
     }
 
-    if (m_geometries.size() <= geometry->get_geometry_id())
+    for (render_id instance_id : mesh.instances)
     {
-        m_geometries.resize(geometry->get_geometry_id() + 1);
+        mark_batch_dirty(instance_id);
     }
-    m_geometries[geometry->get_geometry_id()] = geometry;
 
-    mesh.geometry_id = geometry->get_geometry_id();
+    auto* snapshot = get_geometry_snapshot(geometry);
+    mesh.geometry = snapshot->id.get_index();
 
-    for (auto instance_id : mesh.instances)
+    for (render_id instance_id : mesh.instances)
     {
-        if (m_instances[instance_id].submesh_index >= geometry->get_submeshes().size())
+        auto& instance = m_instances[instance_id];
+
+        if (instance.submesh_index >= geometry->get_submesh_count())
         {
-            m_instances[instance_id].submesh_index = 0xFFFFFFFF;
-            m_instances.mark_dirty(instance_id);
+            instance.submesh_index = UINT32_MAX;
         }
+
+        m_instances.mark_dirty(instance_id);
+
+        mark_batch_dirty(instance_id);
     }
 }
 
@@ -82,9 +129,14 @@ render_id render_scene_mesh::add_instance(render_id mesh_id)
 {
     render_id instance_id = m_instances.add();
 
+    if (m_instance_flags.size() <= instance_id)
+    {
+        m_instance_flags.resize(math::next_power_of_two(instance_id + 1), INSTANCE_FLAG_NONE);
+    }
+    m_instance_flags[instance_id] |= INSTANCE_FLAG_VALID;
+
     m_instances[instance_id] = {
         .mesh_id = mesh_id,
-        .batch_id = INVALID_RENDER_ID,
     };
 
     auto& mesh = m_meshes[mesh_id];
@@ -98,21 +150,30 @@ void render_scene_mesh::remove_instance(render_id instance_id)
     auto& instance = m_instances[instance_id];
     auto& mesh = m_meshes[instance.mesh_id];
 
-    if (mesh.flags & MESH_STATIC)
+    m_instance_flags[instance_id] &= ~INSTANCE_FLAG_VALID;
+
+    if ((mesh.flags & MESH_STATIC) && mesh.geometry != UINT32_MAX)
     {
-        m_invalidation_regions.push_back(
-            sphere::transform(
-                m_geometries[mesh.geometry_id].submeshes[instance.submesh_index].bounding_sphere,
-                mesh.matrix_m,
-                mesh.scale.w));
+        auto& geometry = m_geometries[mesh.geometry];
+
+        if (instance.submesh_index < geometry.submeshes.size())
+        {
+            m_invalidation_regions.push_back(
+                sphere::transform(
+                    geometry.submeshes[instance.submesh_index].bounding_sphere,
+                    mesh.matrix_m,
+                    mesh.scale.w));
+        }
     }
 
-    mesh.instances.erase(std::ranges::find(mesh.instances, instance_id));
-
-    remove_instance_from_batch(instance_id);
+    auto iter = std::ranges::find(mesh.instances, instance_id);
+    *iter = mesh.instances.back();
+    mesh.instances.pop_back();
 
     instance = {};
     m_instances.remove(instance_id);
+
+    mark_batch_dirty(instance_id);
 }
 
 void render_scene_mesh::set_instance_geometry(render_id instance_id, std::uint32_t submesh_index)
@@ -125,11 +186,19 @@ void render_scene_mesh::set_instance_geometry(render_id instance_id, std::uint32
     }
 
     const auto& mesh = m_meshes[instance.mesh_id];
-    const auto& geometry = m_geometries[mesh.geometry_id];
+
+    if (mesh.geometry == UINT32_MAX)
+    {
+        instance.submesh_index = submesh_index;
+        m_instances.mark_dirty(instance_id);
+        return;
+    }
+
+    const auto& geometry = m_geometries[mesh.geometry];
 
     if (mesh.flags & MESH_STATIC)
     {
-        if (instance.submesh_index != 0xFFFFFFFF)
+        if (instance.submesh_index < geometry.submeshes.size())
         {
             m_invalidation_regions.push_back(
                 sphere::transform(
@@ -138,152 +207,92 @@ void render_scene_mesh::set_instance_geometry(render_id instance_id, std::uint32
                     mesh.scale.w));
         }
 
-        m_invalidation_regions.push_back(
-            sphere::transform(
-                geometry.submeshes[submesh_index].bounding_sphere,
-                mesh.matrix_m,
-                mesh.scale.w));
+        if (submesh_index < geometry.submeshes.size())
+        {
+            m_invalidation_regions.push_back(
+                sphere::transform(
+                    geometry.submeshes[submesh_index].bounding_sphere,
+                    mesh.matrix_m,
+                    mesh.scale.w));
+        }
     }
 
-    if (instance.submesh_index != 0xFFFFFFFF &&
-        geometry.submeshes[instance.submesh_index].draw_call_count !=
-            geometry.submeshes[submesh_index].draw_call_count)
-    {
-        remove_instance_from_batch(instance_id);
-        instance.submesh_index = submesh_index;
-        add_instance_to_batch(instance_id);
-    }
-    else
-    {
-        instance.submesh_index = submesh_index;
-    }
+    instance.submesh_index = submesh_index;
 
     m_instances.mark_dirty(instance_id);
+
+    mark_batch_dirty(instance_id);
 }
 
 void render_scene_mesh::set_instance_material(render_id instance_id, material* material)
 {
     assert(material != nullptr);
 
-    if (m_materials.size() <= material->get_material_id())
-    {
-        m_materials.resize(material->get_material_id() + 1);
-    }
-    m_materials[material->get_material_id()] = material;
-
     auto& instance = m_instances[instance_id];
-    if (instance.material_id == material->get_material_id())
+
+    material_id new_material_id = material->get_material_id();
+    material_id old_material_id =
+        instance.material == UINT32_MAX ? INVALID_MATERIAL_ID : m_materials[instance.material].id;
+
+    if (new_material_id == old_material_id)
     {
         return;
     }
 
-    instance.material_id = material->get_material_id();
-
-    remove_instance_from_batch(instance_id);
-    add_instance_to_batch(instance_id);
+    auto* snapshot = get_material_snapshot(material);
+    instance.material = snapshot->id.get_index();
 
     m_instances.mark_dirty(instance_id);
+
+    mark_batch_dirty(instance_id);
 }
 
 void render_scene_mesh::upload(render_scene_context& context, gpu_buffer_uploader& uploader)
 {
     update_material();
+    update_batch(uploader);
     update_meshes(context, uploader);
     update_instances(context, uploader);
-    update_batch(context, uploader);
-
-    m_dirty_flags = 0;
 }
 
-void render_scene_mesh::add_instance_to_batch(render_id instance_id)
+render_scene_mesh::geometry_snapshot* render_scene_mesh::get_geometry_snapshot(geometry* geometry)
 {
-    auto& instance = m_instances[instance_id];
-    const auto& material = m_materials[instance.material_id];
+    assert(geometry != nullptr);
 
-    render_id batch_id = 0;
+    std::uint32_t geometry_index = geometry->get_geometry_id().get_index();
 
-    auto batch_iter = m_pipeline_to_batch.find(material.raster_pipeline);
-    if (batch_iter == m_pipeline_to_batch.end())
+    if (m_geometries.size() <= geometry_index)
     {
-        batch_id = m_batches.add();
-        m_pipeline_to_batch[material.raster_pipeline] = batch_id;
-
-        auto& batch = m_batches[batch_id];
-        batch.raster_pipeline_id = material.raster_pipeline;
-        batch.surface_type = material.surface_type;
-        batch.material_path = material.material_path;
-    }
-    else
-    {
-        batch_id = batch_iter->second;
+        m_geometries.resize(math::next_power_of_two(geometry_index + 1));
     }
 
-    instance.batch_id = batch_id;
-
-    auto& batch = m_batches[batch_id];
-    batch.flags |= material.opacity_cutoff ? BATCH_FLAG_OPACITY_CUTOFF : BATCH_FLAG_NONE;
-
-    const auto& mesh = m_meshes[instance.mesh_id];
-    batch.draw_call_count +=
-        m_geometries[mesh.geometry_id].submeshes[instance.submesh_index].draw_call_count;
-
-    render_id shading_model_id = material.shading_model;
-    if (m_shading_model_reference_counts.size() <= shading_model_id)
+    auto& snapshot = m_geometries[geometry_index];
+    if (snapshot.id != geometry->get_geometry_id())
     {
-        m_shading_model_reference_counts.resize(shading_model_id + 1);
+        snapshot = geometry_snapshot(geometry);
     }
-    ++m_shading_model_reference_counts[shading_model_id];
 
-    render_id resolve_pipeline_id = material.resolve_pipeline;
-    if (m_resolve_pipeline_reference_counts.size() <= resolve_pipeline_id)
-    {
-        m_resolve_pipeline_reference_counts.resize(resolve_pipeline_id + 1);
-    }
-    ++m_resolve_pipeline_reference_counts[resolve_pipeline_id];
-
-    ++m_draw_call_info.shadow_batch_instance_counts[material.shadow_batch];
-
-    auto& material_instances = m_material_to_instances[instance.material_id];
-    material_instances.push_back(instance_id);
-
-    m_dirty_flags |= DIRTY_FLAG_BATCH;
+    return &snapshot;
 }
 
-void render_scene_mesh::remove_instance_from_batch(render_id instance_id)
+render_scene_mesh::material_snapshot* render_scene_mesh::get_material_snapshot(material* material)
 {
-    const auto& instance = m_instances[instance_id];
+    assert(material != nullptr);
 
-    if (instance.batch_id == INVALID_RENDER_ID)
+    std::uint32_t material_index = material->get_material_id().get_index();
+
+    if (m_materials.size() <= material_index)
     {
-        return;
+        m_materials.resize(math::next_power_of_two(material_index + 1));
     }
 
-    auto& batch = m_batches[instance.batch_id];
-
-    const auto& mesh = m_meshes[instance.mesh_id];
-    batch.draw_call_count -=
-        m_geometries[mesh.geometry_id].submeshes[instance.submesh_index].draw_call_count;
-
-    if (batch.draw_call_count == 0)
+    auto& snapshot = m_materials[material_index];
+    if (snapshot.id != material->get_material_id())
     {
-        m_pipeline_to_batch.erase(batch.raster_pipeline_id);
-        m_batches.remove(instance.batch_id);
+        snapshot = material_snapshot(material);
     }
 
-    const auto& material = m_materials[instance.material_id];
-
-    --m_shading_model_reference_counts[material.shading_model];
-    --m_resolve_pipeline_reference_counts[material.resolve_pipeline];
-    --m_draw_call_info.shadow_batch_instance_counts[material.shadow_batch];
-
-    auto iter = m_material_to_instances.find(instance.material_id);
-    iter->second.erase(std::ranges::find(iter->second, instance_id));
-    if (iter->second.empty())
-    {
-        m_material_to_instances.erase(iter);
-    }
-
-    m_dirty_flags |= DIRTY_FLAG_BATCH;
+    return &snapshot;
 }
 
 void render_scene_mesh::update_material()
@@ -293,26 +302,24 @@ void render_scene_mesh::update_material()
     material_manager->each_dirty_material(
         [&](material* material, material::dirty_flags dirty_flags)
         {
-            auto iter = m_material_to_instances.find(material->get_material_id());
-            if (iter == m_material_to_instances.end())
+            auto& snapshot = m_materials[material->get_material_id().get_index()];
+            if (!snapshot.id)
+            {
+                return;
+            }
+
+            assert(snapshot.id == material->get_material_id());
+
+            if (snapshot.instances.empty())
             {
                 return;
             }
 
             if (dirty_flags & material::DIRTY_FLAG_PIPELINE)
             {
-                auto instances = iter->second;
-
-                for (render_id instance_id : instances)
+                for (render_id instance_id : snapshot.instances)
                 {
-                    remove_instance_from_batch(instance_id);
-                }
-
-                m_materials[material->get_material_id()] = material;
-
-                for (render_id instance_id : instances)
-                {
-                    add_instance_to_batch(instance_id);
+                    mark_batch_dirty(instance_id);
                 }
             }
         });
@@ -321,7 +328,7 @@ void render_scene_mesh::update_material()
 void render_scene_mesh::update_meshes(render_scene_context& context, gpu_buffer_uploader& uploader)
 {
     m_meshes.update(
-        [](const mesh_data& mesh) -> shader::mesh_data
+        [](const mesh& mesh) -> shader::mesh_data
         {
             return {
                 .matrix_m = mesh.matrix_m,
@@ -365,18 +372,20 @@ void render_scene_mesh::update_instances(
     material_manager* material_manager = render_device::instance().get_material_manager();
 
     m_instances.update(
-        [&](const instance_data& instance) -> shader::instance_data
+        [&](const instance& instance) -> shader::instance_data
         {
             const auto& mesh = m_meshes[instance.mesh_id];
-            const auto& geometry = m_geometries[mesh.geometry_id];
+            const auto* geometry = m_geometries[mesh.geometry].source;
+            const auto* material = m_materials[instance.material].source;
 
             return {
                 .mesh_id = instance.mesh_id,
-                .submesh_id = static_cast<std::uint32_t>(
-                    geometry.submeshes[instance.submesh_index].submesh_id),
-                .batch_index = static_cast<std::uint32_t>(instance.batch_id),
+                .submesh_id = instance.submesh_index == UINT32_MAX ?
+                                  UINT32_MAX :
+                                  geometry->get_submesh_id(instance.submesh_index),
+                .batches = instance.render_batch_id << 16 | instance.shadow_batch_id,
                 .material_address =
-                    material_manager->get_material_constant_address(instance.material_id),
+                    material_manager->get_material_constant_address(material->get_material_id()),
             };
         },
         [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
@@ -399,58 +408,55 @@ void render_scene_mesh::update_instances(
     context.scene_data.instance_count = m_instances.get_size();
 }
 
-void render_scene_mesh::update_batch(render_scene_context& context, gpu_buffer_uploader& uploader)
+void render_scene_mesh::update_batch(gpu_buffer_uploader& uploader)
 {
-    if ((m_dirty_flags & DIRTY_FLAG_BATCH) == 0)
+    if (m_pending_batch_instances.empty())
     {
         return;
     }
 
-    m_draw_call_info.draw_call_count = 0;
-    m_material_path_mask = 0;
+    m_primary_batcher.remove_instances(m_pending_batch_instances);
 
-    m_batches.each(
-        [&](render_id batch_id, batch_data& batch)
-        {
-            batch.draw_call_offset = m_draw_call_info.draw_call_count;
-            m_draw_call_info.draw_call_count += batch.draw_call_count;
+    std::vector<render_batcher::instance_change> added_instances;
+    added_instances.reserve(m_pending_batch_instances.size());
 
-            m_material_path_mask |= (1 << batch.material_path);
-
-            m_batches.mark_dirty(batch_id);
-        });
-
-    // Align to 1024 to prevent frequent allocation of draw command buffers during cull pass.
-    if (m_draw_call_info.draw_call_capacity < m_draw_call_info.draw_call_count)
+    for (auto instance_id : m_pending_batch_instances)
     {
-        m_draw_call_info.draw_call_capacity = (m_draw_call_info.draw_call_count + 1023) & ~1023;
+        if (m_instance_flags[instance_id] & INSTANCE_FLAG_VALID)
+        {
+            const auto& instance = m_instances[instance_id];
+
+            geometry_id geometry_id = m_geometries[m_meshes[instance.mesh_id].geometry].id;
+            material_id material_id = m_materials[instance.material].id;
+
+            added_instances.push_back({
+                .instance_id = instance_id,
+                .geometry_id = geometry_id,
+                .material_id = material_id,
+            });
+        }
     }
-    m_draw_call_info.draw_call_capacity = std::min(
-        m_draw_call_info.draw_call_capacity,
-        graphics_config::get_max_draw_command_count());
 
-    m_batches.update(
-        [](const batch_data& batch) -> std::uint32_t
-        {
-            return batch.draw_call_offset;
-        },
-        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-        {
-            rhi_buffer_region region = {
-                .offset = offset,
-                .size = size,
-            };
+    auto render_batch_ids = m_primary_batcher.add_instances(added_instances);
+    for (std::size_t i = 0; i < added_instances.size(); ++i)
+    {
+        m_instances[added_instances[i].instance_id].render_batch_id = render_batch_ids[i];
+    }
 
-            uploader.upload(
-                buffer,
-                data,
-                size,
-                region,
-                RHI_PIPELINE_STAGE_COMPUTE,
-                RHI_ACCESS_SHADER_READ);
-        },
-        true);
+    m_primary_batcher.update(uploader);
 
-    context.scene_data.batch_buffer = m_batches.get_buffer()->get_srv()->get_bindless();
+    m_pending_batch_instances.clear();
+}
+
+void render_scene_mesh::mark_batch_dirty(render_id instance_id)
+{
+    if (m_instance_flags[instance_id] & INSTANCE_FLAG_BATCH_DIRTY)
+    {
+        return;
+    }
+
+    m_instance_flags[instance_id] |= INSTANCE_FLAG_BATCH_DIRTY;
+
+    m_pending_batch_instances.push_back(instance_id);
 }
 } // namespace violet

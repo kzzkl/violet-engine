@@ -402,7 +402,8 @@ void shading_pass::add_tile_shading_pass(
 
             data.mesh_module = &context.get_module<render_scene_mesh>();
         },
-        [tile_count = m_tile_count](const pass_data& data, rdg_command& command)
+        [tile_count = m_tile_count,
+         shading_model_count = m_shading_model_count](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -439,37 +440,40 @@ void shading_pass::add_tile_shading_pass(
             constant.ao_buffer = data.ao_buffer ? data.ao_buffer.get_bindless() : 0;
             constant.depth_buffer = data.depth_buffer.get_bindless();
 
-            data.mesh_module->each_shading_model(
-                [&](std::uint32_t shading_model_id, shading_model* shading_model)
+            for (std::uint32_t shading_model_id = 1; shading_model_id < shading_model_count;
+                 ++shading_model_id)
+            {
+                shading_model* shading_model =
+                    device.get_material_manager()->get_shading_model(shading_model_id);
+
+                rdg_compute_pipeline pipeline = {
+                    .compute_shader = device.get_shader<shading_model_cs>(
+                        shading_model->get_defines(),
+                        shading_model->get_constant_size()),
+                };
+
+                constant.shading_model = shading_model_id;
+                constant.worklist_offset = shading_model_id * tile_count;
+
+                command.set_pipeline(pipeline);
+                command.set_constant(constant);
+
+                if (shading_model->get_constant_size() != 0)
                 {
-                    rdg_compute_pipeline pipeline = {
-                        .compute_shader = device.get_shader<shading_model_cs>(
-                            shading_model->get_defines(),
-                            shading_model->get_constant_size()),
-                    };
+                    command.set_constant(
+                        shading_model->get_constant_data(),
+                        shading_model->get_constant_size(),
+                        sizeof(shading_model_cs::constant_data));
+                }
 
-                    constant.shading_model = shading_model_id;
-                    constant.worklist_offset = shading_model_id * tile_count;
+                command.set_parameter(0, RDG_PARAMETER_BINDLESS);
+                command.set_parameter(1, RDG_PARAMETER_SCENE);
+                command.set_parameter(2, RDG_PARAMETER_CAMERA);
 
-                    command.set_pipeline(pipeline);
-                    command.set_constant(constant);
-
-                    if (shading_model->get_constant_size() != 0)
-                    {
-                        command.set_constant(
-                            shading_model->get_constant_data(),
-                            shading_model->get_constant_size(),
-                            sizeof(shading_model_cs::constant_data));
-                    }
-
-                    command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-                    command.set_parameter(1, RDG_PARAMETER_SCENE);
-                    command.set_parameter(2, RDG_PARAMETER_CAMERA);
-
-                    command.dispatch_indirect(
-                        data.shading_dispatch_buffer.get_rhi(),
-                        shading_model_id * sizeof(shader::dispatch_command));
-                });
+                command.dispatch_indirect(
+                    data.shading_dispatch_buffer.get_rhi(),
+                    shading_model_id * sizeof(shader::dispatch_command));
+            }
         });
 }
 

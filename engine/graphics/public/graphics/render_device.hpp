@@ -12,9 +12,6 @@
 
 namespace violet
 {
-using render_id = std::uint32_t;
-static constexpr render_id INVALID_RENDER_ID = std::numeric_limits<render_id>::max();
-
 class rhi_deleter
 {
 public:

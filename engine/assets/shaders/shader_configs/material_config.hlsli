@@ -20,5 +20,4 @@ struct material_data
     material_common common;
     material data;
 };
-
 #endif

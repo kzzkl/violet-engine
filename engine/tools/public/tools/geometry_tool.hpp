@@ -68,11 +68,7 @@ public:
             std::vector<cluster_node> cluster_nodes;
         };
 
-        std::vector<vec3f> positions;
-        std::vector<vec3f> normals;
-        std::vector<vec4f> tangents;
-        std::vector<vec2f> uvs;
-        std::vector<std::uint32_t> indexes;
+        std::vector<std::byte> data;
         std::vector<submesh> submeshes;
     };
 

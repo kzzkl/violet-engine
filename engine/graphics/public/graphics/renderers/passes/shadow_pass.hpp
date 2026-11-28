@@ -70,7 +70,8 @@ private:
         render_graph& graph,
         const parameter& parameter,
         bool opacity_cutoff,
-        rhi_cull_mode cull_mode);
+        rhi_cull_mode cull_mode,
+        std::span<const render_id> batches);
     void merge_physical_pages(render_graph& graph, const parameter& parameter);
 
     void build_hzb(render_graph& graph, const parameter& parameter);
@@ -92,13 +93,17 @@ private:
 
     rdg_buffer* m_vsm_bounds_buffer{nullptr};
 
-    rdg_buffer* m_draw_buffer{nullptr};
-    rdg_buffer* m_draw_count_buffer{nullptr};
-    rdg_buffer* m_draw_info_buffer{nullptr};
+    rdg_buffer* m_draw_commands{nullptr};
+    rdg_buffer* m_draw_counts{nullptr};
+    rdg_buffer* m_draw_infos{nullptr};
+
+    rdg_buffer* m_cull_result{nullptr};
 
     rdg_buffer* m_cluster_queue{nullptr};
     rdg_buffer* m_cluster_queue_state{nullptr};
 
     rhi_sampler* m_hzb_sampler{nullptr};
+
+    std::uint32_t m_batch_count{0};
 };
 } // namespace violet

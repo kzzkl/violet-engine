@@ -12,10 +12,17 @@ debug_drawer::debug_drawer(world& world)
     : m_world(world)
 {
     m_geometry = std::make_unique<geometry>();
-    m_geometry->set_positions(std::vector<vec3f>(DEBUG_DRAW_MAX_LINES * 2));
-    m_geometry->set_custom(0, std::vector<vec3f>(DEBUG_DRAW_MAX_LINES * 2)); // color
-    m_geometry->set_indexes(std::vector<std::uint32_t>(DEBUG_DRAW_MAX_LINES * 2));
-    m_geometry->add_submesh(0, 0, DEBUG_DRAW_MAX_LINES * 2);
+
+    geometry_builder builder;
+    builder.set_vertex_count(DEBUG_DRAW_MAX_LINES * 2)
+        .set_index_count(DEBUG_DRAW_MAX_LINES * 2)
+        .set_position_stride(sizeof(vec3f))
+        .set_index_stride(sizeof(std::uint32_t))
+        .add_submesh({
+            .index_count = DEBUG_DRAW_MAX_LINES * 2,
+        });
+
+    m_geometry->initialize(builder);
 
     m_material = std::make_unique<unlit_material>();
     m_material->set_primitive_topology(RHI_PRIMITIVE_TOPOLOGY_LINE_LIST);

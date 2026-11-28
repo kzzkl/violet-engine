@@ -1,6 +1,6 @@
 add_subdirectory(base)
 add_subdirectory(hello-world)
-add_subdirectory(mesh-simplifier)
+# add_subdirectory(mesh-simplifier)
 # add_subdirectory(mmd-viewer)
 # add_subdirectory(physics)
 add_subdirectory(sdf)

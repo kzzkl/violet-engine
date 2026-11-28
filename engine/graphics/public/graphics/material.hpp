@@ -1,49 +1,63 @@
 #pragma once
 
-#include "graphics/render_device.hpp"
-#include "graphics/render_graph/rdg_pipeline.hpp"
+#include "common/type_index.hpp"
+#include "graphics/graphics_commom.hpp"
 #include "graphics/shading_model.hpp"
+#include "math/types.hpp"
+#include "rhi/rhi.hpp"
 #include <algorithm>
 #include <cassert>
 #include <functional>
+#include <memory>
 
 namespace violet
 {
+using material_id = render_version_id;
+static constexpr material_id INVALID_MATERIAL_ID = {};
+
 using surface_type = std::uint8_t;
 
-enum buildin_surface_type : std::uint8_t
+enum buildin_surface_type : surface_type
 {
     SURFACE_TYPE_OPAQUE,
     SURFACE_TYPE_TRANSPARENT,
     SURFACE_TYPE_CUSTOM,
 };
 
-enum material_path : std::uint8_t
-{
-    MATERIAL_PATH_AUTO,
-    MATERIAL_PATH_FORWARD,
-    MATERIAL_PATH_DEFERRED,
-    MATERIAL_PATH_VISIBILITY,
-};
+using shader_variant_flags = std::uint32_t;
 
-enum material_flag : std::uint8_t
+enum buildin_shader_variant_flags : shader_variant_flags
 {
-    MATERIAL_FLAG_NONE = 0,
-    MATERIAL_FLAG_OPACITY_CUTOFF = 1 << 0,
-    MATERIAL_FLAG_WORLD_POSITION_OFFSET = 1 << 1,
+    SHADER_VARIANT_NONE = 0,
+    SHADER_VARIANT_OPACITY_CUTOFF = 1 << 0,
+    SHADER_VARIANT_WORLD_POSITION_OFFSET = 1 << 1,
 };
-using material_flags = std::uint8_t;
-
-enum shadow_cull_mode : std::uint8_t
-{
-    SHADOW_CULL_MODE_AUTO,
-    SHADOW_CULL_MODE_NONE,
-    SHADOW_CULL_MODE_BACK,
-    SHADOW_CULL_MODE_FRONT,
-};
+static constexpr std::uint32_t SHADER_VARIANT_BUILTIN_FLAG_BITS = 2;
+constexpr shader_variant_flags SHADER_VARIANT_BUILTIN_FLAG_MASK =
+    (1u << SHADER_VARIANT_BUILTIN_FLAG_BITS) - 1;
 
 struct shading_model_index : public type_index<shading_model_index, std::uint32_t, 1>
 {
+};
+
+struct material_shader
+{
+    std::vector<std::wstring> defines;
+    shader_variant_flags variant_flags{SHADER_VARIANT_NONE};
+
+    bool operator==(const material_shader& rhs) const
+    {
+        return defines == rhs.defines && variant_flags == rhs.variant_flags;
+    }
+};
+
+struct material_render_state
+{
+    rhi_cull_mode cull_mode;
+    rhi_polygon_mode polygon_mode;
+    rhi_primitive_topology primitive_topology;
+
+    bool operator==(const material_render_state& rhs) const = default;
 };
 
 class material
@@ -97,12 +111,12 @@ public:
             return (m_data.y & opacity_mask_mask) >> opacity_mask_shift;
         }
 
-        void set_resolve_pipeline(render_id resolve_pipeline_id)
+        void set_resolve_id(render_id resolve_id)
         {
-            m_data.z = resolve_pipeline_id;
+            m_data.z = resolve_id;
         }
 
-        render_id get_resolve_pipeline() const
+        render_id get_resolve_id() const
         {
             return m_data.z;
         }
@@ -120,9 +134,9 @@ public:
 
     enum dirty_flag : std::uint8_t
     {
+        DIRTY_FLAG_NONE = 0,
         DIRTY_FLAG_CONSTANT = 1 << 0,
         DIRTY_FLAG_PIPELINE = 1 << 1,
-        DIRTY_FLAG_SHADOW_CULL_MODE = 1 << 2,
         DIRTY_FLAG_ALL = 0xFF,
     };
     using dirty_flags = std::uint8_t;
@@ -134,39 +148,14 @@ public:
 
     material& operator=(const material& other) = delete;
 
-    material_path get_material_path() const
+    surface_type get_surface() const noexcept
     {
-        if (m_material_path != MATERIAL_PATH_AUTO)
-        {
-            return m_material_path;
-        }
-
-        return MATERIAL_PATH_VISIBILITY;
+        return m_surface;
     }
 
-    surface_type get_surface_type() const noexcept
-    {
-        return m_surface_type;
-    }
-
-    const rdg_raster_pipeline& get_raster_pipeline() const noexcept
-    {
-        return m_raster_pipeline;
-    }
-
-    render_id get_material_id() const
+    material_id get_material_id() const
     {
         return m_material_id;
-    }
-
-    render_id get_raster_pipeline_id() const
-    {
-        return m_raster_pipeline_id;
-    }
-
-    render_id get_resolve_pipeline_id() const
-    {
-        return get_header().get_resolve_pipeline();
     }
 
     render_id get_shading_model_id() const
@@ -181,24 +170,24 @@ public:
 
     void set_opacity_cutoff(float opacity_cutoff)
     {
-        get_header().set_opacity_cutoff(opacity_cutoff);
+        get_header_mutable().set_opacity_cutoff(opacity_cutoff);
     }
 
     void set_opacity_mask(std::uint32_t opacity_mask)
     {
-        get_header().set_opacity_mask(opacity_mask);
+        get_header_mutable().set_opacity_mask(opacity_mask);
     }
 
     void set_cull_mode(rhi_cull_mode cull_mode);
     void set_polygon_mode(rhi_polygon_mode polygon_mode);
     void set_primitive_topology(rhi_primitive_topology primitive_topology);
 
-    void set_blend_state(const rhi_blend_state* blend_state);
+    void set_shadow_cull_mode(rhi_cull_mode cull_mode);
+    void set_shadow_cull_mode_auto();
 
-    void set_shadow_cull_mode(shadow_cull_mode cull_mode);
-    shadow_cull_mode get_shadow_cull_mode() const noexcept
+    rhi_cull_mode get_shadow_cull_mode() const noexcept
     {
-        return m_shadow_cull_mode;
+        return m_shadow_cull_mode_auto ? m_render_state.cull_mode : m_shadow_cull_mode;
     }
 
     std::uint32_t get_shadow_batch() const noexcept
@@ -214,25 +203,20 @@ public:
         return m_dirty_flags;
     }
 
-    const std::string& get_name() const noexcept
+    render_id get_shader_id() const noexcept
     {
-        return m_name;
+        return m_shader_id;
     }
 
-    const std::string& get_shader_path() const noexcept
+    render_id get_render_state_id() const noexcept
     {
-        return m_shader_path;
+        return m_render_state_id;
     }
 
 protected:
-    void set_material_path(material_path path)
+    void set_surface(surface_type surface) noexcept
     {
-        m_material_path = path;
-    }
-
-    void set_surface_type(surface_type surface_type) noexcept
-    {
-        m_surface_type = surface_type;
+        m_surface = surface;
     }
 
     template <typename ShadingModel>
@@ -252,15 +236,15 @@ protected:
 
     using material_header = header;
 
-    material_header& get_header()
-    {
-        material::mark_dirty(material::DIRTY_FLAG_CONSTANT);
-        return *reinterpret_cast<material_header*>(m_constant.data());
-    }
-
     const material_header& get_header() const
     {
         return *reinterpret_cast<const material_header*>(m_constant.data());
+    }
+
+    material_header& get_header_mutable()
+    {
+        material::mark_dirty(material::DIRTY_FLAG_CONSTANT);
+        return *reinterpret_cast<material_header*>(m_constant.data());
     }
 
     template <typename T>
@@ -281,25 +265,24 @@ protected:
     void mark_dirty(dirty_flags dirty_flags);
 
 private:
-    surface_type m_surface_type;
+    surface_type m_surface;
 
-    render_id m_material_id{INVALID_RENDER_ID};
+    material_id m_material_id;
 
-    material_path m_material_path{MATERIAL_PATH_AUTO};
+    render_id m_shader_id{INVALID_RENDER_ID};
+    render_id m_render_state_id{INVALID_RENDER_ID};
 
-    rdg_raster_pipeline m_raster_pipeline{};
-    render_id m_raster_pipeline_id{0};
+    material_render_state m_render_state;
 
-    rdg_compute_pipeline m_resolve_pipeline{};
-
-    shadow_cull_mode m_shadow_cull_mode{SHADOW_CULL_MODE_AUTO};
-
-    std::string m_name;
-    std::string m_shader_path;
+    bool m_shadow_cull_mode_auto{true};
+    rhi_cull_mode m_shadow_cull_mode;
 
     std::vector<std::uint8_t> m_constant;
 
     dirty_flags m_dirty_flags{0};
+
+    std::string m_name;
+    std::string m_shader_path;
 };
 
 using material_header = material::header;

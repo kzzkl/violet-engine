@@ -98,13 +98,4 @@ bool vsm_cull(
 
     return false;
 }
-
-void get_shadow_draw_offset(bool is_static, uint shadow_batch, out uint command_offset, out uint count_offset)
-{
-    command_offset = is_static ? STATIC_DRAW_COMMAND_OFFSET : DYNAMIC_DRAW_COMMAND_OFFSET;
-    command_offset += shadow_batch * MAX_SHADOW_DRAWS_PER_BATCH;
-    count_offset = is_static ? STATIC_DRAW_COUNT_OFFSET : DYNAMIC_DRAW_COUNT_OFFSET;
-    count_offset += shadow_batch;
-}
-
 #endif

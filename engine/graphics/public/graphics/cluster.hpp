@@ -2,13 +2,14 @@
 
 #include "math/box.hpp"
 #include "math/sphere.hpp"
+#include <array>
 
 namespace violet
 {
 struct cluster
 {
-    std::uint32_t index_offset;
-    std::uint32_t index_count;
+    std::uint32_t data_offset;
+    std::uint32_t data_size;
 
     box3f bounding_box;
     sphere3f bounding_sphere;
@@ -20,6 +21,15 @@ struct cluster
     float parent_lod_error;
 
     std::uint32_t lod;
+};
+
+struct cluster_header
+{
+    std::array<std::uint16_t, 8> attribute_offsets;
+    std::uint32_t index_offset;
+
+    std::uint32_t vertex_count;
+    std::uint32_t index_count;
 };
 
 struct cluster_node

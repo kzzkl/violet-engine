@@ -1,6 +1,6 @@
 #pragma once
 
-#include "graphics/distance_field./sdf_common.hpp"
+#include "graphics/distance_field/sdf_common.hpp"
 #include "math/box.hpp"
 #include <vector>
 

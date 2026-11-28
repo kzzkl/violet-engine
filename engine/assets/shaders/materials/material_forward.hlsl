@@ -4,7 +4,7 @@
 
 struct constant_data
 {
-    uint draw_info_buffer;
+    uint draw_infos;
 };
 PushConstant(constant_data, constant);
 
@@ -17,7 +17,7 @@ struct vs_output
 
     uint material_address : MATERIAL_ADDRESS;
 
-#ifdef VIOLET_OPACITY_CUTOFF
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
     uint opacity_mask : OPACITY_MASK;
     uint opacity_cutoff : OPACITY_CUTOFF;
 #endif
@@ -25,7 +25,7 @@ struct vs_output
 
 vs_output vs_main(uint vertex_id : SV_VertexID, uint draw_id : SV_InstanceID)
 {
-    StructuredBuffer<draw_info> draw_infos = ResourceDescriptorHeap[constant.draw_info_buffer];
+    StructuredBuffer<draw_info> draw_infos = ResourceDescriptorHeap[constant.draw_infos];
     uint instance_id = draw_infos[draw_id].instance_id;
 
     mesh mesh = mesh::create(instance_id, scene, vertex_id);
@@ -35,7 +35,7 @@ vs_output vs_main(uint vertex_id : SV_VertexID, uint draw_id : SV_InstanceID)
 
     material_data material = load_material<material_data>(scene.material_buffer, output.material_address);
 
-#ifdef VIOLET_OPACITY_CUTOFF
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
     output.opacity_mask = material.common.get_opacity_mask();
     output.opacity_cutoff = material.common.get_opacity_cutoff();
 #endif
@@ -51,7 +51,7 @@ vs_output vs_main(uint vertex_id : SV_VertexID, uint draw_id : SV_InstanceID)
 
 float4 fs_main(vs_output input) : SV_Target
 {
-#ifdef VIOLET_OPACITY_CUTOFF
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
     Texture2D<float4> opacity_mask = ResourceDescriptorHeap[input.opacity_mask];
     SamplerState point_repeat_sampler = get_point_repeat_sampler();
 

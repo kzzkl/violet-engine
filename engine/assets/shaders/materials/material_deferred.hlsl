@@ -3,7 +3,7 @@
 
 struct constant_data
 {
-    uint draw_info_buffer;
+    uint draw_infos;
 };
 PushConstant(constant_data, constant);
 
@@ -17,7 +17,7 @@ struct vs_output
     uint material_address : MATERIAL_ADDRESS;
     uint shading_model : SHADING_MODEL;
 
-#ifdef VIOLET_OPACITY_CUTOFF
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
     uint opacity_mask : OPACITY_MASK;
     uint opacity_cutoff : OPACITY_CUTOFF;
 #endif
@@ -25,18 +25,33 @@ struct vs_output
 
 vs_output vs_main(uint vertex_id : SV_VertexID, uint draw_id : SV_InstanceID)
 {
-    StructuredBuffer<draw_info> draw_infos = ResourceDescriptorHeap[constant.draw_info_buffer];
-    uint instance_id = draw_infos[draw_id].instance_id;
-
-    mesh mesh = mesh::create(instance_id, scene, vertex_id);
-
     vs_output output;
+
+#ifndef SHADER_VARIANT_CLUSTER
+    StructuredBuffer<mesh_draw_info> mesh_draw_infos = ResourceDescriptorHeap[constant.draw_infos];
+    mesh_draw_info draw_info = mesh_draw_infos[draw_id];
+
+    mesh mesh = load_mesh(draw_info, vertex_id, scene.mesh_buffer, scene.geometry_buffer);
+#else
+    StructuredBuffer<cluster_draw_info> cluster_draw_infos = ResourceDescriptorHeap[constant.draw_infos];
+    cluster_draw_info draw_info = cluster_draw_infos[draw_id];
+
+    bool is_degenerate;
+    mesh mesh = load_mesh(draw_info, vertex_id, scene.mesh_buffer, scene.cluster_stream, is_degenerate);
+
+    if (is_degenerate)
+    {
+        output.varying.position_cs = float4(0.0, 0.0, 0.0, 1.0);
+        return output;
+    }
+#endif
+
     output.material_address = mesh.get_material_address();
 
     material_data material = load_material<material_data>(scene.material_buffer, output.material_address);
     output.shading_model = material.common.get_shading_model();
 
-#ifdef VIOLET_OPACITY_CUTOFF
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
     output.opacity_mask = material.common.get_opacity_mask();
     output.opacity_cutoff = material.common.get_opacity_cutoff();
 #endif
@@ -59,7 +74,7 @@ struct fs_output
 
 fs_output fs_main(vs_output input)
 {
-#ifdef VIOLET_OPACITY_CUTOFF
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
     Texture2D<float4> opacity_mask = ResourceDescriptorHeap[input.opacity_mask];
     SamplerState point_repeat_sampler = get_point_repeat_sampler();
 
