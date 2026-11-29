@@ -46,6 +46,11 @@ public:
         return m_primary_batcher;
     }
 
+    const shadow_batcher& get_shadow_batcher() const noexcept
+    {
+        return m_shadow_batcher;
+    }
+
 private:
     struct mesh
     {
@@ -82,14 +87,6 @@ private:
 
         material_id id{INVALID_MATERIAL_ID};
         material* source{nullptr};
-
-        surface_type surface;
-
-        render_id shader;
-        render_id shading_model;
-
-        std::uint32_t shadow_batch;
-        bool opacity_cutoff;
 
         std::vector<render_id> instances;
     };
@@ -139,6 +136,7 @@ private:
     std::vector<render_id> m_pending_batch_instances;
 
     primary_batcher m_primary_batcher;
+    shadow_batcher m_shadow_batcher;
 
     std::vector<material_snapshot> m_materials;
     std::vector<geometry_snapshot> m_geometries;

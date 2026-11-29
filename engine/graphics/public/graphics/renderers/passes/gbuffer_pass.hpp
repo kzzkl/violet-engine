@@ -18,12 +18,10 @@ public:
     struct parameter
     {
         rdg_buffer* mesh_draw_commands;
-        rdg_buffer* mesh_draw_counts;
         rdg_buffer* mesh_draw_infos;
-
         rdg_buffer* cluster_draw_commands;
-        rdg_buffer* cluster_draw_counts;
         rdg_buffer* cluster_draw_infos;
+        rdg_buffer* batch_instance_counts;
 
         std::span<rdg_texture*> gbuffers;
         rdg_texture* depth_buffer;
@@ -63,7 +61,5 @@ private:
     rdg_buffer* m_resolve_dispatch_buffer{nullptr};
 
     std::uint32_t m_tile_count;
-
-    std::vector<render_id> m_resolve_ids;
 };
 } // namespace violet

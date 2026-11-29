@@ -3,7 +3,6 @@
 #include "graphics/render_scene/render_scene_mesh.hpp"
 #include "graphics/renderers/passes/mesh_pass.hpp"
 #include "graphics/renderers/passes/scan_pass.hpp"
-#include <bitset>
 #include <format>
 
 namespace violet
@@ -320,25 +319,6 @@ void gbuffer_pass::add_visibility_pass(
 {
     rdg_scope scope(graph, "Visibility Pass");
 
-    const auto& primary_batcher =
-        graph.get_context().get_module<render_scene_mesh>().get_primary_batcher();
-
-    std::bitset<256> resolve_bits;
-    m_resolve_ids.reserve(primary_batcher.get_pipeline_batches().size());
-
-    for (const auto& pipeline_batch : primary_batcher.get_pipeline_batches())
-    {
-        if (pipeline_batch.surface == SURFACE_TYPE_OPAQUE &&
-            !pipeline_batch.geometry_batches.empty())
-        {
-            if (!resolve_bits.test(pipeline_batch.resolve_id))
-            {
-                resolve_bits.set(pipeline_batch.resolve_id);
-                m_resolve_ids.push_back(pipeline_batch.resolve_id);
-            }
-        }
-    }
-
     auto extent = parameter.gbuffers[0]->get_extent();
     m_tile_count = ((extent.width + tile_size - 1) / tile_size) *
                    ((extent.height + tile_size - 1) / tile_size);
@@ -351,11 +331,10 @@ void gbuffer_pass::add_visibility_pass(
 
     mesh_pass::parameter mesh_parameter = {
         .mesh_draw_commands = parameter.mesh_draw_commands,
-        .mesh_draw_counts = parameter.mesh_draw_counts,
         .mesh_draw_infos = parameter.mesh_draw_infos,
         .cluster_draw_commands = parameter.cluster_draw_commands,
-        .cluster_draw_counts = parameter.cluster_draw_counts,
         .cluster_draw_infos = parameter.cluster_draw_infos,
+        .batch_instance_counts = parameter.batch_instance_counts,
     };
 
     mesh_pass::attachment render_target = {
@@ -370,24 +349,24 @@ void gbuffer_pass::add_visibility_pass(
         .load_op = load_op,
     };
 
-    mesh_parameter.pipeline_selector = [](const primary_batcher::pipeline_batch& pipeline_batch)
-        -> std::optional<rdg_raster_pipeline>
+    mesh_parameter.pipeline_selector =
+        [](const primary_batch_key& key) -> std::optional<rdg_raster_pipeline>
     {
-        if (pipeline_batch.surface != SURFACE_TYPE_OPAQUE)
+        if (key.surface != SURFACE_TYPE_OPAQUE)
         {
             return std::nullopt;
         }
 
         shader_variant_flags flags = SHADER_VARIANT_NONE;
-        if (pipeline_batch.is_cluster())
+        if (key.domain == GEOMETRY_BATCH_DOMAIN_CLUSTER)
         {
             flags |= SHADER_VARIANT_CLUSTER;
         }
 
         auto* material_manager = render_device::instance().get_material_manager();
         return material_manager->get_raster_pipeline<material_pipeline_visibility>(
-            pipeline_batch.shader_id,
-            pipeline_batch.render_state_id,
+            key.shader_id,
+            key.render_state_id,
             flags);
     };
 
@@ -588,7 +567,10 @@ void gbuffer_pass::add_material_resolve_pass(render_graph& graph, const paramete
         rdg_buffer_ref dispatch_buffer;
     };
 
-    for (render_id resolve_id : m_resolve_ids)
+    const auto& primary_batcher =
+        graph.get_context().get_module<render_scene_mesh>().get_primary_batcher();
+
+    for (render_id resolve_id : primary_batcher.get_resolve_ids())
     {
         graph.add_pass<pass_data>(
             std::format("Material Resolve: {}", resolve_id),
@@ -654,11 +636,10 @@ void gbuffer_pass::add_deferred_pass(
 
     mesh_pass::parameter mesh_parameter = {
         .mesh_draw_commands = parameter.mesh_draw_commands,
-        .mesh_draw_counts = parameter.mesh_draw_counts,
         .mesh_draw_infos = parameter.mesh_draw_infos,
         .cluster_draw_commands = parameter.cluster_draw_commands,
-        .cluster_draw_counts = parameter.cluster_draw_counts,
         .cluster_draw_infos = parameter.cluster_draw_infos,
+        .batch_instance_counts = parameter.batch_instance_counts,
     };
 
     std::vector<mesh_pass::attachment> render_targets;
@@ -678,24 +659,24 @@ void gbuffer_pass::add_deferred_pass(
         .load_op = load_op,
     };
 
-    mesh_parameter.pipeline_selector = [](const primary_batcher::pipeline_batch& pipeline_batch)
-        -> std::optional<rdg_raster_pipeline>
+    mesh_parameter.pipeline_selector =
+        [](const primary_batch_key& key) -> std::optional<rdg_raster_pipeline>
     {
-        if (pipeline_batch.surface != SURFACE_TYPE_OPAQUE)
+        if (key.surface != SURFACE_TYPE_OPAQUE)
         {
             return std::nullopt;
         }
 
         shader_variant_flags flags = SHADER_VARIANT_NONE;
-        if (pipeline_batch.is_cluster())
+        if (key.domain == GEOMETRY_BATCH_DOMAIN_CLUSTER)
         {
             flags |= SHADER_VARIANT_CLUSTER;
         }
 
         auto* material_manager = render_device::instance().get_material_manager();
         return material_manager->get_raster_pipeline<material_pipeline_deferred>(
-            pipeline_batch.shader_id,
-            pipeline_batch.render_state_id,
+            key.shader_id,
+            key.render_state_id,
             flags);
     };
 
@@ -708,11 +689,10 @@ void gbuffer_pass::add_debug_pass(render_graph& graph, const parameter& paramete
 
     mesh_pass::parameter mesh_parameter = {
         .mesh_draw_commands = parameter.mesh_draw_commands,
-        .mesh_draw_counts = parameter.mesh_draw_counts,
         .mesh_draw_infos = parameter.mesh_draw_infos,
         .cluster_draw_commands = parameter.cluster_draw_commands,
-        .cluster_draw_counts = parameter.cluster_draw_counts,
         .cluster_draw_infos = parameter.cluster_draw_infos,
+        .batch_instance_counts = parameter.batch_instance_counts,
     };
 
     mesh_pass::attachment render_target = {
@@ -731,10 +711,10 @@ void gbuffer_pass::add_debug_pass(render_graph& graph, const parameter& paramete
     switch (parameter.debug_mode)
     {
     case DEBUG_MODE_CLUSTER: {
-        mesh_parameter.pipeline_selector = [](const primary_batcher::pipeline_batch& pipeline_batch)
-            -> std::optional<rdg_raster_pipeline>
+        mesh_parameter.pipeline_selector =
+            [](const primary_batch_key& key) -> std::optional<rdg_raster_pipeline>
         {
-            if (pipeline_batch.surface != SURFACE_TYPE_OPAQUE || !pipeline_batch.is_cluster())
+            if (key.surface != SURFACE_TYPE_OPAQUE || key.domain != GEOMETRY_BATCH_DOMAIN_CLUSTER)
             {
                 return std::nullopt;
             }
@@ -742,17 +722,17 @@ void gbuffer_pass::add_debug_pass(render_graph& graph, const parameter& paramete
             auto* material_manager = render_device::instance().get_material_manager();
             return material_manager
                 ->get_raster_pipeline<material_pipeline_debug<DEBUG_MODE_CLUSTER>>(
-                    pipeline_batch.shader_id,
-                    pipeline_batch.render_state_id,
+                    key.shader_id,
+                    key.render_state_id,
                     SHADER_VARIANT_CLUSTER);
         };
         break;
     }
     case DEBUG_MODE_CLUSTER_NODE: {
-        mesh_parameter.pipeline_selector = [](const primary_batcher::pipeline_batch& pipeline_batch)
-            -> std::optional<rdg_raster_pipeline>
+        mesh_parameter.pipeline_selector =
+            [](const primary_batch_key& key) -> std::optional<rdg_raster_pipeline>
         {
-            if (pipeline_batch.surface != SURFACE_TYPE_OPAQUE || !pipeline_batch.is_cluster())
+            if (key.surface != SURFACE_TYPE_OPAQUE || key.domain != GEOMETRY_BATCH_DOMAIN_CLUSTER)
             {
                 return std::nullopt;
             }
@@ -760,23 +740,23 @@ void gbuffer_pass::add_debug_pass(render_graph& graph, const parameter& paramete
             auto* material_manager = render_device::instance().get_material_manager();
             return material_manager
                 ->get_raster_pipeline<material_pipeline_debug<DEBUG_MODE_CLUSTER_NODE>>(
-                    pipeline_batch.shader_id,
-                    pipeline_batch.render_state_id,
+                    key.shader_id,
+                    key.render_state_id,
                     SHADER_VARIANT_CLUSTER);
         };
         break;
     }
     case DEBUG_MODE_TRIANGLE: {
-        mesh_parameter.pipeline_selector = [](const primary_batcher::pipeline_batch& pipeline_batch)
-            -> std::optional<rdg_raster_pipeline>
+        mesh_parameter.pipeline_selector =
+            [](const primary_batch_key& key) -> std::optional<rdg_raster_pipeline>
         {
-            if (pipeline_batch.surface != SURFACE_TYPE_OPAQUE)
+            if (key.surface != SURFACE_TYPE_OPAQUE)
             {
                 return std::nullopt;
             }
 
             shader_variant_flags flags = SHADER_VARIANT_NONE;
-            if (pipeline_batch.is_cluster())
+            if (key.domain == GEOMETRY_BATCH_DOMAIN_CLUSTER)
             {
                 flags |= SHADER_VARIANT_CLUSTER;
             }
@@ -784,8 +764,8 @@ void gbuffer_pass::add_debug_pass(render_graph& graph, const parameter& paramete
             auto* material_manager = render_device::instance().get_material_manager();
             return material_manager
                 ->get_raster_pipeline<material_pipeline_debug<DEBUG_MODE_TRIANGLE>>(
-                    pipeline_batch.shader_id,
-                    pipeline_batch.render_state_id,
+                    key.shader_id,
+                    key.render_state_id,
                     flags);
         };
         break;

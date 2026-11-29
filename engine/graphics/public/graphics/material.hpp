@@ -190,27 +190,11 @@ public:
         return m_shadow_cull_mode_auto ? m_render_state.cull_mode : m_shadow_cull_mode;
     }
 
-    std::uint32_t get_shadow_batch() const noexcept
-    {
-        const auto& header = get_header();
-        return header.get_shadow_cull_mode() << 1 | (header.get_opacity_cutoff() == 0.0f ? 0 : 1);
-    }
-
     void update();
 
     dirty_flags get_dirty_flags() const noexcept
     {
         return m_dirty_flags;
-    }
-
-    render_id get_shader_id() const noexcept
-    {
-        return m_shader_id;
-    }
-
-    render_id get_render_state_id() const noexcept
-    {
-        return m_render_state_id;
     }
 
 protected:
@@ -268,9 +252,6 @@ private:
     surface_type m_surface;
 
     material_id m_material_id;
-
-    render_id m_shader_id{INVALID_RENDER_ID};
-    render_id m_render_state_id{INVALID_RENDER_ID};
 
     material_render_state m_render_state;
 

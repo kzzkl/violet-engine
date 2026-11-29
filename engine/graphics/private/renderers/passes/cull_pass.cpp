@@ -32,8 +32,7 @@ struct instance_cull_cs : public shader_cs
         std::uint32_t hzb;
         std::uint32_t hzb_sampler;
 
-        std::uint32_t mesh_draw_counts;
-        std::uint32_t cluster_draw_counts;
+        std::uint32_t batch_instance_counts;
 
         std::uint32_t cluster_queue;
         std::uint32_t cluster_queue_state;
@@ -109,10 +108,8 @@ struct build_draw_commands_cs : public shader_cs
     {
         std::uint32_t mesh_draw_commands;
         std::uint32_t mesh_draw_infos;
-        std::uint32_t mesh_batches;
-
         std::uint32_t cluster_draw_commands;
-        std::uint32_t cluster_batches;
+        std::uint32_t batch_instance_offsets;
 
         std::uint32_t visible_instances;
         std::uint32_t instance_command_infos;
@@ -211,12 +208,12 @@ void cull_pass::add(render_graph& graph, const parameter& parameter)
     m_cluster_queue_state = parameter.cluster_queue_state;
 
     m_mesh_draw_commands = parameter.mesh_draw_commands;
-    m_mesh_draw_counts = parameter.mesh_draw_counts;
     m_mesh_draw_infos = parameter.mesh_draw_infos;
 
     m_cluster_draw_commands = parameter.cluster_draw_commands;
-    m_cluster_draw_counts = parameter.cluster_draw_counts;
     m_cluster_draw_infos = parameter.cluster_draw_infos;
+
+    m_batch_instance_counts = parameter.batch_instance_counts;
 
     m_cull_state = parameter.cull_state;
 
@@ -225,14 +222,14 @@ void cull_pass::add(render_graph& graph, const parameter& parameter)
 
     m_stage = parameter.stage;
 
-    add_prepare_pass(graph);
+    prepare(graph);
 
-    add_instance_cull_pass(graph);
+    instance_cull(graph);
 
     if (parameter.cluster_draw_commands != nullptr)
     {
         rdg_scope cluster_scope(graph, "Cluster Cull");
-        add_cluster_cull_pass(graph, parameter);
+        cluster_cull(graph, parameter);
     }
 
     build_draw_commands(graph);
@@ -243,14 +240,13 @@ void cull_pass::add(render_graph& graph, const parameter& parameter)
     }
 }
 
-void cull_pass::add_prepare_pass(render_graph& graph)
+void cull_pass::prepare(render_graph& graph)
 {
     rdg_scope scope(graph, "Prepare");
 
     struct reset_data
     {
-        rdg_buffer_ref mesh_draw_counts;
-        rdg_buffer_ref cluster_draw_counts;
+        rdg_buffer_ref batch_instance_counts;
         rdg_buffer_ref cluster_queue_state;
     };
 
@@ -259,21 +255,10 @@ void cull_pass::add_prepare_pass(render_graph& graph)
         RDG_PASS_TRANSFER,
         [&](reset_data& data, rdg_pass& pass)
         {
-            if (m_mesh_draw_counts != nullptr)
-            {
-                data.mesh_draw_counts = pass.add_buffer(
-                    m_mesh_draw_counts,
-                    RHI_PIPELINE_STAGE_TRANSFER,
-                    RHI_ACCESS_TRANSFER_WRITE);
-            }
-
-            if (m_cluster_draw_counts != nullptr)
-            {
-                data.cluster_draw_counts = pass.add_buffer(
-                    m_cluster_draw_counts,
-                    RHI_PIPELINE_STAGE_TRANSFER,
-                    RHI_ACCESS_TRANSFER_WRITE);
-            }
+            data.batch_instance_counts = pass.add_buffer(
+                m_batch_instance_counts,
+                RHI_PIPELINE_STAGE_TRANSFER,
+                RHI_ACCESS_TRANSFER_WRITE);
 
             if (m_cluster_queue_state != nullptr && m_stage == CULL_STAGE_MAIN_PASS)
             {
@@ -289,27 +274,13 @@ void cull_pass::add_prepare_pass(render_graph& graph)
         },
         [](const reset_data& data, rdg_command& command)
         {
-            if (data.mesh_draw_counts)
-            {
-                command.fill_buffer(
-                    data.mesh_draw_counts.get_rhi(),
-                    {
-                        .offset = 0,
-                        .size = data.mesh_draw_counts.get_size(),
-                    },
-                    0);
-            }
-
-            if (data.cluster_draw_counts)
-            {
-                command.fill_buffer(
-                    data.cluster_draw_counts.get_rhi(),
-                    {
-                        .offset = 0,
-                        .size = data.cluster_draw_counts.get_size(),
-                    },
-                    0);
-            }
+            command.fill_buffer(
+                data.batch_instance_counts.get_rhi(),
+                {
+                    .offset = 0,
+                    .size = data.batch_instance_counts.get_size(),
+                },
+                0);
 
             if (data.cluster_queue_state)
             {
@@ -385,15 +356,14 @@ void cull_pass::add_prepare_pass(render_graph& graph)
         });
 }
 
-void cull_pass::add_instance_cull_pass(render_graph& graph)
+void cull_pass::instance_cull(render_graph& graph)
 {
     struct pass_data
     {
         rdg_texture_srv hzb;
         rhi_sampler* hzb_sampler;
 
-        rdg_buffer_uav mesh_draw_counts;
-        rdg_buffer_uav cluster_draw_counts;
+        rdg_buffer_uav batch_instance_counts;
 
         rdg_buffer_uav cluster_queue;
         rdg_buffer_uav cluster_queue_state;
@@ -422,25 +392,8 @@ void cull_pass::add_instance_cull_pass(render_graph& graph)
             data.hzb = pass.add_texture_srv(m_hzb, RHI_PIPELINE_STAGE_COMPUTE);
             data.hzb_sampler = m_hzb_sampler;
 
-            if (m_mesh_draw_commands != nullptr)
-            {
-                data.mesh_draw_counts =
-                    pass.add_buffer_uav(m_mesh_draw_counts, RHI_PIPELINE_STAGE_COMPUTE);
-            }
-            else
-            {
-                data.mesh_draw_counts.reset();
-            }
-
-            if (m_cluster_draw_commands != nullptr)
-            {
-                data.cluster_draw_counts =
-                    pass.add_buffer_uav(m_cluster_draw_counts, RHI_PIPELINE_STAGE_COMPUTE);
-            }
-            else
-            {
-                data.cluster_draw_counts.reset();
-            }
+            data.batch_instance_counts =
+                pass.add_buffer_uav(m_batch_instance_counts, RHI_PIPELINE_STAGE_COMPUTE);
 
             if (m_cluster_queue != nullptr && m_cluster_queue_state != nullptr)
             {
@@ -501,10 +454,7 @@ void cull_pass::add_instance_cull_pass(render_graph& graph)
             instance_cull_cs::constant_data constant = {
                 .hzb = data.hzb.get_bindless(),
                 .hzb_sampler = data.hzb_sampler->get_bindless(),
-                .mesh_draw_counts =
-                    data.mesh_draw_counts ? data.mesh_draw_counts.get_bindless() : 0,
-                .cluster_draw_counts =
-                    data.cluster_draw_counts ? data.cluster_draw_counts.get_bindless() : 0,
+                .batch_instance_counts = data.batch_instance_counts.get_bindless(),
                 .cluster_queue = data.cluster_queue ? data.cluster_queue.get_bindless() : 0,
                 .cluster_queue_state =
                     data.cluster_queue_state ? data.cluster_queue_state.get_bindless() : 0,
@@ -594,7 +544,7 @@ void cull_pass::prepare_cluster_cull(
         });
 }
 
-void cull_pass::add_cluster_cull_pass(render_graph& graph, const parameter& parameter)
+void cull_pass::cluster_cull(render_graph& graph, const parameter& parameter)
 {
     rdg_buffer* dispatch_buffer = graph.add_buffer(
         "Dispatch Buffer",
@@ -722,8 +672,7 @@ void cull_pass::build_draw_commands(render_graph& graph)
 
         rdg_buffer_uav cluster_draw_commands;
 
-        rhi_buffer_srv* mesh_batches;
-        rhi_buffer_srv* cluster_batches;
+        rhi_buffer_srv* batch_instance_offsets;
 
         rdg_buffer_srv visible_instances;
         rdg_buffer_uav instance_command_infos;
@@ -743,26 +692,25 @@ void cull_pass::build_draw_commands(render_graph& graph)
             const auto& mesh_module = graph.get_context().get_module<render_scene_mesh>();
             const auto& primary_batcher = mesh_module.get_primary_batcher();
 
+            data.batch_instance_offsets = primary_batcher.get_instance_offset_buffer()->get_srv();
+
             if (m_mesh_draw_commands != nullptr)
             {
                 data.mesh_draw_commands =
                     pass.add_buffer_uav(m_mesh_draw_commands, RHI_PIPELINE_STAGE_COMPUTE);
                 data.mesh_draw_infos =
                     pass.add_buffer_uav(m_mesh_draw_infos, RHI_PIPELINE_STAGE_COMPUTE);
-                data.mesh_batches = primary_batcher.get_mesh_batch_buffer()->get_srv();
             }
             else
             {
                 data.mesh_draw_commands.reset();
                 data.mesh_draw_infos.reset();
-                data.mesh_batches = nullptr;
             }
 
             if (m_cluster_draw_commands != nullptr)
             {
                 data.cluster_draw_commands =
                     pass.add_buffer_uav(m_cluster_draw_commands, RHI_PIPELINE_STAGE_COMPUTE);
-                data.cluster_batches = primary_batcher.get_cluster_batch_buffer()->get_srv();
                 data.visible_cluster_indirect_args = pass.add_buffer_uav(
                     m_visible_cluster_indirect_args,
                     RHI_PIPELINE_STAGE_COMPUTE);
@@ -770,7 +718,6 @@ void cull_pass::build_draw_commands(render_graph& graph)
             else
             {
                 data.cluster_draw_commands.reset();
-                data.cluster_batches = nullptr;
                 data.visible_cluster_indirect_args.reset();
             }
 
@@ -794,6 +741,7 @@ void cull_pass::build_draw_commands(render_graph& graph)
             });
 
             build_draw_commands_cs::constant_data constant = {
+                .batch_instance_offsets = data.batch_instance_offsets->get_bindless(),
                 .visible_instances = data.visible_instances.get_bindless(),
                 .instance_command_infos = data.instance_command_infos.get_bindless(),
                 .cull_state = data.cull_state.get_bindless(),
@@ -804,13 +752,11 @@ void cull_pass::build_draw_commands(render_graph& graph)
             {
                 constant.mesh_draw_commands = data.mesh_draw_commands.get_bindless();
                 constant.mesh_draw_infos = data.mesh_draw_infos.get_bindless();
-                constant.mesh_batches = data.mesh_batches->get_bindless();
             }
 
             if (data.cluster_draw_commands)
             {
                 constant.cluster_draw_commands = data.cluster_draw_commands.get_bindless();
-                constant.cluster_batches = data.cluster_batches->get_bindless();
                 constant.visible_cluster_indirect_args =
                     data.visible_cluster_indirect_args.get_bindless();
             }

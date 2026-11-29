@@ -93,9 +93,13 @@ private:
 
     rdg_buffer* m_vsm_bounds_buffer{nullptr};
 
-    rdg_buffer* m_draw_commands{nullptr};
-    rdg_buffer* m_draw_counts{nullptr};
-    rdg_buffer* m_draw_infos{nullptr};
+    rdg_buffer* m_mesh_draw_commands{nullptr};
+    rdg_buffer* m_mesh_draw_infos{nullptr};
+
+    rdg_buffer* m_cluster_draw_commands{nullptr};
+    rdg_buffer* m_cluster_draw_infos{nullptr};
+
+    rdg_buffer* m_batch_instance_counts{nullptr};
 
     rdg_buffer* m_cull_result{nullptr};
 

@@ -7,11 +7,7 @@ namespace violet
 {
 render_scene_mesh::material_snapshot::material_snapshot(material* material)
     : id(material->get_material_id()),
-      source(material),
-      surface(material->get_surface()),
-      shading_model(material->get_shading_model_id()),
-      shadow_batch(material->get_shadow_batch()),
-      opacity_cutoff(material->get_opacity_cutoff())
+      source(material)
 {
 }
 
@@ -416,8 +412,9 @@ void render_scene_mesh::update_batch(gpu_buffer_uploader& uploader)
     }
 
     m_primary_batcher.remove_instances(m_pending_batch_instances);
+    m_shadow_batcher.remove_instances(m_pending_batch_instances);
 
-    std::vector<render_batcher::instance_change> added_instances;
+    std::vector<render_batcher::instance_info> added_instances;
     added_instances.reserve(m_pending_batch_instances.size());
 
     for (auto instance_id : m_pending_batch_instances)
@@ -438,12 +435,17 @@ void render_scene_mesh::update_batch(gpu_buffer_uploader& uploader)
     }
 
     auto render_batch_ids = m_primary_batcher.add_instances(added_instances);
+    auto shadow_batch_ids = m_shadow_batcher.add_instances(added_instances);
+
     for (std::size_t i = 0; i < added_instances.size(); ++i)
     {
-        m_instances[added_instances[i].instance_id].render_batch_id = render_batch_ids[i];
+        auto& instance = m_instances[added_instances[i].instance_id];
+        instance.render_batch_id = render_batch_ids[i];
+        instance.shadow_batch_id = shadow_batch_ids[i];
     }
 
     m_primary_batcher.update(uploader);
+    m_shadow_batcher.update(uploader);
 
     m_pending_batch_instances.clear();
 }

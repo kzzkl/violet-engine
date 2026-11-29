@@ -6,10 +6,8 @@ struct constant_data
 {
     uint mesh_draw_commands;
     uint mesh_draw_infos;
-    uint mesh_batches;
-
     uint cluster_draw_commands;
-    uint cluster_batches;
+    uint batch_instance_offsets;
 
     uint visible_instances;
     uint instance_command_infos;
@@ -43,7 +41,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
     }
 
     GroupMemoryBarrierWithGroupSync();
-    
+
     RWStructuredBuffer<instance_command_info> command_infos = ResourceDescriptorHeap[constant.instance_command_infos];
 
     instance_data instance;
@@ -94,43 +92,35 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 
     if (instance_id != 0xFFFFFFFF)
     {
-        if (geometry.is_clustered())
+        StructuredBuffer<uint> batch_instance_offsets = ResourceDescriptorHeap[constant.batch_instance_offsets];
+        uint command_index = command_info.batch_offset + batch_instance_offsets[instance.get_render_batch()];
+
+        command_info.draw_offset += geometry.is_clustered() ? gs_cluster_draw_offset : gs_mesh_draw_offset;
+
+        if (command_info.draw_offset < constant.max_draw_instances)
         {
-            StructuredBuffer<uint> cluster_batches = ResourceDescriptorHeap[constant.cluster_batches];
-            RWStructuredBuffer<draw_command> cluster_draw_commands = ResourceDescriptorHeap[constant.cluster_draw_commands];
-
-            command_info.draw_offset += gs_cluster_draw_offset;
-
-            draw_command command;
-            command.vertex_count = CLUSTER_VERTEX_COUNT;
-            command.instance_count = command_info.draw_count;
-            command.vertex_offset = 0;
-            command.instance_offset = command_info.draw_offset;
-
-            if (command.instance_offset < constant.max_draw_instances)
+            if (geometry.is_clustered())
             {
-                uint command_index = command_info.batch_offset + cluster_batches[instance.get_render_batch()];
+                RWStructuredBuffer<draw_command> cluster_draw_commands = ResourceDescriptorHeap[constant.cluster_draw_commands];
+
+                draw_command command;
+                command.vertex_count = CLUSTER_VERTEX_COUNT;
+                command.instance_count = command_info.draw_count;
+                command.vertex_offset = 0;
+                command.instance_offset = command_info.draw_offset;
                 cluster_draw_commands[command_index] = command;
             }
-        }
-        else
-        {
-            StructuredBuffer<uint> mesh_batches = ResourceDescriptorHeap[constant.mesh_batches];
-            RWStructuredBuffer<draw_indexed_command> mesh_draw_commands = ResourceDescriptorHeap[constant.mesh_draw_commands];
-            RWStructuredBuffer<mesh_draw_info> mesh_draw_infos = ResourceDescriptorHeap[constant.mesh_draw_infos];
-
-            command_info.draw_offset += gs_mesh_draw_offset;
-
-            draw_indexed_command command;
-            command.index_count = geometry.index_count;
-            command.instance_count = 1;
-            command.index_offset = geometry.index_offset;
-            command.vertex_offset = 0;
-            command.instance_offset = command_info.draw_offset;
-
-            if (command.instance_offset < constant.max_draw_instances)
+            else
             {
-                uint command_index = command_info.batch_offset + mesh_batches[instance.get_render_batch()];
+                RWStructuredBuffer<draw_indexed_command> mesh_draw_commands = ResourceDescriptorHeap[constant.mesh_draw_commands];
+                RWStructuredBuffer<mesh_draw_info> mesh_draw_infos = ResourceDescriptorHeap[constant.mesh_draw_infos];
+
+                draw_indexed_command command;
+                command.index_count = geometry.index_count;
+                command.instance_count = 1;
+                command.index_offset = geometry.index_offset;
+                command.vertex_offset = 0;
+                command.instance_offset = command_info.draw_offset;
                 mesh_draw_commands[command_index] = command;
 
                 mesh_draw_info draw_info;

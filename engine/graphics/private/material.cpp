@@ -100,9 +100,8 @@ void material::update()
         shader.defines.emplace_back(
             std::format(L"-DMATERIAL_SHADER=\"{}\"", string_to_wstring(m_shader_path)));
 
-        m_shader_id = material_manager->set_material_shader(m_material_id, shader);
-        m_render_state_id =
-            material_manager->set_material_render_state(m_material_id, m_render_state);
+        material_manager->set_material_shader(m_material_id, shader);
+        material_manager->set_material_render_state(m_material_id, m_render_state);
 
         m_dirty_flags |= DIRTY_FLAG_CONSTANT;
     }
@@ -110,7 +109,7 @@ void material::update()
     if (m_dirty_flags & DIRTY_FLAG_CONSTANT)
     {
         auto& header = get_header_mutable();
-        header.set_resolve_id(material_manager->get_resolve_id(m_shader_id));
+        header.set_resolve_id(material_manager->get_resolve_id(m_material_id));
         header.set_shadow_cull_mode(get_shadow_cull_mode());
 
         material_manager->update_constant(m_material_id, m_constant.data(), m_constant.size());

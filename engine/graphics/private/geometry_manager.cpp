@@ -79,11 +79,6 @@ void geometry_manager::remove_geometry(geometry_id geometry_id)
     m_free_geometry_ids.emplace_back(geometry_id.recycle());
 }
 
-bool geometry_manager::is_clustered(geometry_id geometry_id) const noexcept
-{
-    return m_geometries[geometry_id.get_index()].geometry->is_clustered();
-}
-
 submesh_id geometry_manager::add_submesh(geometry_id geometry_id, std::uint32_t submesh_index)
 {
     submesh_id submesh_id = m_submeshes.add();

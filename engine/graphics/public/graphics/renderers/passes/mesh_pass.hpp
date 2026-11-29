@@ -9,8 +9,7 @@ namespace violet
 class mesh_pass
 {
 public:
-    using pipeline_selector =
-        std::optional<rdg_raster_pipeline> (*)(const primary_batcher::pipeline_batch&);
+    using pipeline_selector = std::optional<rdg_raster_pipeline> (*)(const primary_batch_key&);
 
     struct attachment
     {
@@ -23,12 +22,12 @@ public:
     struct parameter
     {
         rdg_buffer* mesh_draw_commands;
-        rdg_buffer* mesh_draw_counts;
         rdg_buffer* mesh_draw_infos;
 
         rdg_buffer* cluster_draw_commands;
-        rdg_buffer* cluster_draw_counts;
         rdg_buffer* cluster_draw_infos;
+
+        rdg_buffer* batch_instance_counts;
 
         std::span<attachment> render_targets;
         attachment depth_buffer;

@@ -61,12 +61,12 @@ public:
     material_id add_material(material* material);
     void remove_material(material_id material_id);
 
-    render_id set_material_shader(material_id material_id, const material_shader& shader);
-
-    const material_shader& get_material_shader(render_id shader_id) const
+    const material* get_material(material_id material_id) const
     {
-        return m_shaders[shader_id].shader;
+        return m_materials[material_id.get_index()].material;
     }
+
+    render_id set_material_shader(material_id material_id, const material_shader& shader);
 
     render_id get_material_shader_id(material_id material_id) const
     {
@@ -77,24 +77,9 @@ public:
         material_id material_id,
         const material_render_state& render_state);
 
-    const material_render_state& get_material_render_state(render_id render_state_id) const
-    {
-        return m_render_states[render_state_id];
-    }
-
     render_id get_material_render_state_id(material_id material_id) const
     {
         return m_materials[material_id.get_index()].render_state_id;
-    }
-
-    surface_type get_material_surface(material_id material_id) const
-    {
-        return m_materials[material_id.get_index()].material->get_surface();
-    }
-
-    render_id get_material_shading_model_id(material_id material_id) const
-    {
-        return m_materials[material_id.get_index()].material->get_shading_model_id();
     }
 
     void set_shading_model(
@@ -105,6 +90,11 @@ public:
     render_id get_max_shading_model_id() const noexcept
     {
         return m_shading_models.empty() ? 0 : static_cast<render_id>(m_shading_models.size() - 1);
+    }
+
+    render_id get_resolve_id(material_id material_id) const
+    {
+        return get_resolve_id(m_materials[material_id.get_index()].shader_id);
     }
 
     render_id get_resolve_id(render_id shader_id) const

@@ -7,8 +7,7 @@ struct constant_data
     uint hzb;
     uint hzb_sampler;
 
-    uint mesh_draw_counts;
-    uint cluster_draw_counts;
+    uint batch_instance_counts;
 
     uint cluster_queue;
     uint cluster_queue_state;
@@ -200,27 +199,23 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 
         instance_command_info command_info;
         command_info.draw_offset = 0;
-        
+
         uint batch_index = instance.get_render_batch();
+
+        RWStructuredBuffer<uint> batch_instance_counts = ResourceDescriptorHeap[constant.batch_instance_counts];
+        InterlockedAdd(batch_instance_counts[batch_index], 1, command_info.batch_offset);
 
         if (geometry.is_clustered())
         {
             RWStructuredBuffer<uint2> cluster_queue = ResourceDescriptorHeap[constant.cluster_queue];
             cluster_queue[gs_visible_cluster_offset + visible_cluster_offset] = uint2(geometry.cluster_root, instance_id);
-
-            RWStructuredBuffer<uint> cluster_draw_counts = ResourceDescriptorHeap[constant.cluster_draw_counts];
-            InterlockedAdd(cluster_draw_counts[batch_index], 1, command_info.batch_offset);
-
             command_info.draw_count = 0;
         }
         else
         {
-            RWStructuredBuffer<uint> mesh_draw_counts = ResourceDescriptorHeap[constant.mesh_draw_counts];
-            InterlockedAdd(mesh_draw_counts[batch_index], 1, command_info.batch_offset);
-
             command_info.draw_count = 1;
         }
-        
+
         RWStructuredBuffer<instance_command_info> command_infos = ResourceDescriptorHeap[constant.instance_command_infos];
         command_infos[instance_id] = command_info;
     }

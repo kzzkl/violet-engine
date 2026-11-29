@@ -29,7 +29,10 @@ public:
     geometry_id add_geometry(geometry* geometry);
     void remove_geometry(geometry_id geometry_id);
 
-    bool is_clustered(geometry_id geometry_id) const noexcept;
+    const geometry* get_geometry(geometry_id geometry_id) const
+    {
+        return m_geometries[geometry_id.get_index()].geometry;
+    }
 
     submesh_id add_submesh(geometry_id geometry_id, std::uint32_t submesh_index);
     void remove_submesh(submesh_id submesh_id);

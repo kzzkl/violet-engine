@@ -24,12 +24,12 @@ public:
         float cluster_threshold;
 
         rdg_buffer* mesh_draw_commands;
-        rdg_buffer* mesh_draw_counts;
         rdg_buffer* mesh_draw_infos;
 
         rdg_buffer* cluster_draw_commands;
-        rdg_buffer* cluster_draw_counts;
         rdg_buffer* cluster_draw_infos;
+
+        rdg_buffer* batch_instance_counts;
 
         rdg_buffer* cull_state;
 
@@ -40,16 +40,16 @@ public:
     void add(render_graph& graph, const parameter& parameter);
 
 private:
-    void add_prepare_pass(render_graph& graph);
+    void prepare(render_graph& graph);
 
-    void add_instance_cull_pass(render_graph& graph);
+    void instance_cull(render_graph& graph);
 
     void prepare_cluster_cull(
         render_graph& graph,
         rdg_buffer* dispatch_buffer,
         bool cull_cluster_node,
         bool recheck);
-    void add_cluster_cull_pass(render_graph& graph, const parameter& parameter);
+    void cluster_cull(render_graph& graph, const parameter& parameter);
 
     void build_draw_commands(render_graph& graph);
     void fill_cluster_draw_infos(render_graph& graph);
@@ -68,12 +68,10 @@ private:
     rdg_buffer* m_visible_cluster_indirect_args;
 
     rdg_buffer* m_mesh_draw_commands;
-    rdg_buffer* m_mesh_draw_counts;
     rdg_buffer* m_mesh_draw_infos;
-
     rdg_buffer* m_cluster_draw_commands;
-    rdg_buffer* m_cluster_draw_counts;
     rdg_buffer* m_cluster_draw_infos;
+    rdg_buffer* m_batch_instance_counts;
 
     rdg_buffer* m_cluster_queue{nullptr};
     rdg_buffer* m_cluster_queue_state{nullptr};

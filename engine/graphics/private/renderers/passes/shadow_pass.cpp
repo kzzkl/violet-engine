@@ -622,7 +622,8 @@ void shadow_pass::add(render_graph& graph, const parameter& parameter)
     // m_draw_infos = graph.add_buffer(
     //     "VSM Draw Info Buffer",
     //     sizeof(vec4u) *
-    //         VSM_MAX_SHADOW_DRAWS_PER_FRAME, // x: vsm id, y: instance id, z: cluster id, w: unused.
+    //         VSM_MAX_SHADOW_DRAWS_PER_FRAME, // x: vsm id, y: instance id, z: cluster id, w:
+    //         unused.
     //     RHI_BUFFER_STORAGE);
 
     // m_cluster_queue = graph.add_buffer(
@@ -630,7 +631,8 @@ void shadow_pass::add(render_graph& graph, const parameter& parameter)
     //     graphics_config::get_max_candidate_cluster_count() * sizeof(vec3u),
     //     RHI_BUFFER_STORAGE);
     // m_cluster_queue_state =
-    //     graph.add_buffer("VSM Cluster Queue State", 6 * sizeof(std::uint32_t), RHI_BUFFER_STORAGE);
+    //     graph.add_buffer("VSM Cluster Queue State", 6 * sizeof(std::uint32_t),
+    //     RHI_BUFFER_STORAGE);
 
     // prepare(graph, parameter);
     // light_cull(graph, parameter);
@@ -737,25 +739,25 @@ void shadow_pass::prepare(render_graph& graph, const parameter& parameter)
 
     struct clear_pass_data
     {
-        rdg_buffer_ref draw_counts;
+        rdg_buffer_ref batch_instance_counts;
     };
 
     graph.add_pass<clear_pass_data>(
-        "VSM Clear Draw Count Buffer",
+        "VSM Clear Batch Instance Count Buffer",
         RDG_PASS_TRANSFER,
         [&](clear_pass_data& data, rdg_pass& pass)
         {
-            data.draw_counts = pass.add_buffer(
-                m_draw_counts,
+            data.batch_instance_counts = pass.add_buffer(
+                m_batch_instance_counts,
                 RHI_PIPELINE_STAGE_TRANSFER,
                 RHI_ACCESS_TRANSFER_WRITE);
         },
         [](const clear_pass_data& data, rdg_command& command)
         {
             command.fill_buffer(
-                data.draw_counts.get_rhi(),
+                data.batch_instance_counts.get_rhi(),
                 {
-                    .size = data.draw_counts.get_size(),
+                    .size = data.batch_instance_counts.get_size(),
                 },
                 0);
         });
@@ -1551,10 +1553,8 @@ void shadow_pass::instance_cull(render_graph& graph, const parameter& parameter)
                 pass.add_buffer_srv(parameter.virtual_page_table, RHI_PIPELINE_STAGE_COMPUTE);
             data.vsm_bounds_buffer =
                 pass.add_buffer_srv(m_vsm_bounds_buffer, RHI_PIPELINE_STAGE_COMPUTE);
-            data.draw_counts =
-                pass.add_buffer_uav(m_draw_counts, RHI_PIPELINE_STAGE_COMPUTE);
-            data.draw_infos =
-                pass.add_buffer_uav(m_draw_infos, RHI_PIPELINE_STAGE_COMPUTE);
+            // data.draw_counts = pass.add_buffer_uav(m_draw_counts, RHI_PIPELINE_STAGE_COMPUTE);
+            // data.draw_infos = pass.add_buffer_uav(m_draw_infos, RHI_PIPELINE_STAGE_COMPUTE);
             data.cluster_queue = pass.add_buffer_uav(m_cluster_queue, RHI_PIPELINE_STAGE_COMPUTE);
             data.cluster_queue_state =
                 pass.add_buffer_uav(m_cluster_queue_state, RHI_PIPELINE_STAGE_COMPUTE);
@@ -1716,10 +1716,9 @@ void shadow_pass::cluster_cull(render_graph& graph, const parameter& parameter)
                 if (cull_cluster)
                 {
                     data.vsm_info = pass.add_buffer_uav(m_vsm_info, RHI_PIPELINE_STAGE_COMPUTE);
-                    data.draw_counts =
-                        pass.add_buffer_uav(m_draw_counts, RHI_PIPELINE_STAGE_COMPUTE);
-                    data.draw_infos =
-                        pass.add_buffer_uav(m_draw_infos, RHI_PIPELINE_STAGE_COMPUTE);
+                    // data.draw_counts =
+                    //     pass.add_buffer_uav(m_draw_counts, RHI_PIPELINE_STAGE_COMPUTE);
+                    // data.draw_infos = pass.add_buffer_uav(m_draw_infos, RHI_PIPELINE_STAGE_COMPUTE);
                 }
 
                 if (parameter.hzb != nullptr)
@@ -1835,16 +1834,15 @@ void shadow_pass::render_shadow(
             data.vsm_physical_shadow_map_final = pass.add_texture_uav(
                 parameter.physical_shadow_map_final,
                 RHI_PIPELINE_STAGE_FRAGMENT);
-            data.draw_commands = pass.add_buffer(
-                m_draw_commands,
-                RHI_PIPELINE_STAGE_DRAW_INDIRECT,
-                RHI_ACCESS_INDIRECT_COMMAND_READ);
-            data.draw_counts = pass.add_buffer(
-                m_draw_counts,
-                RHI_PIPELINE_STAGE_DRAW_INDIRECT,
-                RHI_ACCESS_INDIRECT_COMMAND_READ);
-            data.draw_infos =
-                pass.add_buffer_srv(m_draw_infos, RHI_PIPELINE_STAGE_VERTEX);
+            // data.draw_commands = pass.add_buffer(
+            //     m_draw_commands,
+            //     RHI_PIPELINE_STAGE_DRAW_INDIRECT,
+            //     RHI_ACCESS_INDIRECT_COMMAND_READ);
+            // data.draw_counts = pass.add_buffer(
+            //     m_draw_counts,
+            //     RHI_PIPELINE_STAGE_DRAW_INDIRECT,
+            //     RHI_ACCESS_INDIRECT_COMMAND_READ);
+            // data.draw_infos = pass.add_buffer_srv(m_draw_infos, RHI_PIPELINE_STAGE_VERTEX);
 
             data.slope_scale_depth_bias = parameter.slope_scale_depth_bias;
             data.opacity_cutoff = opacity_cutoff;
@@ -2097,8 +2095,7 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
                 data.vsm_directional_buffer = pass.add_buffer_srv(
                     parameter.vsm_directional_buffer,
                     RHI_PIPELINE_STAGE_COMPUTE);
-                data.draw_counts =
-                    pass.add_buffer_srv(m_draw_counts, RHI_PIPELINE_STAGE_COMPUTE);
+                // data.draw_counts = pass.add_buffer_srv(m_draw_counts, RHI_PIPELINE_STAGE_COMPUTE);
 
                 data.light_id = parameter.debug_light_id;
             },
@@ -2250,16 +2247,15 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
                 pass.add_render_target(parameter.debug_output, RHI_ATTACHMENT_LOAD_OP_CLEAR);
                 pass.set_depth_stencil(debug_depth_buffer, RHI_ATTACHMENT_LOAD_OP_CLEAR);
 
-                data.draw_commands = pass.add_buffer(
-                    m_draw_commands,
-                    RHI_PIPELINE_STAGE_DRAW_INDIRECT,
-                    RHI_ACCESS_INDIRECT_COMMAND_READ);
-                data.draw_counts = pass.add_buffer(
-                    m_draw_counts,
-                    RHI_PIPELINE_STAGE_DRAW_INDIRECT,
-                    RHI_ACCESS_INDIRECT_COMMAND_READ);
-                data.draw_infos =
-                    pass.add_buffer_srv(m_draw_infos, RHI_PIPELINE_STAGE_VERTEX);
+                // data.draw_commands = pass.add_buffer(
+                //     m_draw_commands,
+                //     RHI_PIPELINE_STAGE_DRAW_INDIRECT,
+                //     RHI_ACCESS_INDIRECT_COMMAND_READ);
+                // data.draw_counts = pass.add_buffer(
+                //     m_draw_counts,
+                //     RHI_PIPELINE_STAGE_DRAW_INDIRECT,
+                //     RHI_ACCESS_INDIRECT_COMMAND_READ);
+                // data.draw_infos = pass.add_buffer_srv(m_draw_infos, RHI_PIPELINE_STAGE_VERTEX);
             },
             [](const pass_data& data, rdg_command& command)
             {

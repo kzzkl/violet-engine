@@ -2,17 +2,12 @@
 #include "gpu_buffer_uploader.hpp"
 #include "graphics/geometry_manager.hpp"
 #include "graphics/material_manager.hpp"
+#include <bitset>
 
 namespace violet
 {
-primary_batcher::primary_batcher() {}
-
-std::vector<std::uint32_t> primary_batcher::add_instances(
-    std::span<const instance_change> instances)
+std::vector<std::uint32_t> render_batcher::add_instances(std::span<const instance_info> instances)
 {
-    auto* geometry_manager = render_device::instance().get_geometry_manager();
-    auto* material_manager = render_device::instance().get_material_manager();
-
     std::vector<std::uint32_t> batch_index;
     batch_index.reserve(instances.size());
 
@@ -23,46 +18,34 @@ std::vector<std::uint32_t> primary_batcher::add_instances(
             m_instances.resize(math::next_power_of_two(instance.instance_id + 1));
         }
 
+        render_id pipeline_batch_id = acquire_pipeline_batch(instance);
+        render_id geometry_batch_id = acquire_geometry_batch(instance, pipeline_batch_id);
+
         auto& instance_data = m_instances[instance.instance_id];
+        instance_data.pipeline_batch_id = pipeline_batch_id;
+        instance_data.geometry_batch_id = geometry_batch_id;
 
-        render_batch_flag batch_type = RENDER_BATCH_NONE;
-        rhi_buffer* index_buffer = nullptr;
+        auto& geometry_batch = m_geometry_batches[geometry_batch_id];
+        ++geometry_batch.instance_count;
 
-        if (geometry_manager->is_clustered(instance.geometry_id))
+        if (geometry_batch.is_clustered())
         {
-            batch_type = RENDER_BATCH_CLUSTER;
+            ++m_cluster_instance_count;
         }
         else
         {
-            index_buffer = geometry_manager->get_index_buffer(instance.geometry_id);
+            ++m_mesh_instance_count;
         }
 
-        render_id pipeline_batch_id = acquire_pipeline_batch({
-            .shader_id = material_manager->get_material_shader_id(instance.material_id),
-            .render_state_id = material_manager->get_material_render_state_id(instance.material_id),
-            .surface = material_manager->get_material_surface(instance.material_id),
-            .flags = batch_type,
-        });
+        batch_index.push_back(geometry_batch_id);
 
-        render_id geometry_batch_id = acquire_geometry_batch(
-            {
-                .index_buffer = index_buffer,
-                .pipeline_batch_id = pipeline_batch_id,
-            },
-            batch_type == RENDER_BATCH_CLUSTER ? m_cluster_batches : m_mesh_batches);
-
-        instance_data.geometry_batch_id = geometry_batch_id;
-
-        batch_index.push_back(instance_data.geometry_batch_id);
-
-        m_dirty |=
-            batch_type == RENDER_BATCH_CLUSTER ? DIRTY_FLAG_CLUSTER_BATCH : DIRTY_FLAG_MESH_BATCH;
+        m_dirty_flags |= DIRTY_FLAG_GEOMETRY_BATCH;
     }
 
     return batch_index;
 }
 
-void primary_batcher::remove_instances(std::span<const render_id> instances)
+void render_batcher::remove_instances(std::span<const render_id> instances)
 {
     for (auto instance : instances)
     {
@@ -71,174 +54,191 @@ void primary_batcher::remove_instances(std::span<const render_id> instances)
             continue;
         }
 
-        const auto& instance_data = m_instances[instance];
-
-        if (instance_data)
+        auto& instance_data = m_instances[instance];
+        if (!instance_data)
         {
-            if (m_pipeline_batches[instance_data.pipeline_batch_id].flags & RENDER_BATCH_CLUSTER)
+            continue;
+        }
+
+        auto& geometry_batch = m_geometry_batches[instance_data.geometry_batch_id];
+        if (geometry_batch.is_clustered())
+        {
+            --m_cluster_instance_count;
+        }
+        else
+        {
+            --m_mesh_instance_count;
+        }
+
+        if (--geometry_batch.instance_count == 0)
+        {
+            on_geometry_batch_released(instance_data.geometry_batch_id);
+            m_geometry_batches.release(geometry_batch.key);
+        }
+
+        instance_data = {};
+
+        m_dirty_flags |= DIRTY_FLAG_GEOMETRY_BATCH;
+    }
+}
+
+void render_batcher::update(gpu_buffer_uploader& uploader)
+{
+    if (m_dirty_flags & DIRTY_FLAG_PIPELINE_BATCH)
+    {
+        on_pipeline_batches_updated();
+    }
+
+    if (m_dirty_flags & DIRTY_FLAG_GEOMETRY_BATCH)
+    {
+        m_batch_instance_offsets.clear();
+
+        std::uint32_t mesh_instance_count = 0;
+        std::uint32_t cluster_instance_count = 0;
+        for (const auto& geometry_batch : m_geometry_batches.get_batches())
+        {
+            if (geometry_batch.is_clustered())
             {
-                release_geometry_batch(instance_data.geometry_batch_id, m_cluster_batches);
-                m_dirty |= DIRTY_FLAG_CLUSTER_BATCH;
+                m_batch_instance_offsets.push_back(cluster_instance_count);
+                cluster_instance_count += geometry_batch.instance_count;
             }
             else
             {
-                release_geometry_batch(instance_data.geometry_batch_id, m_mesh_batches);
-                m_dirty |= DIRTY_FLAG_MESH_BATCH;
+                m_batch_instance_offsets.push_back(mesh_instance_count);
+                mesh_instance_count += geometry_batch.instance_count;
             }
         }
-    }
-}
-
-void primary_batcher::update(gpu_buffer_uploader& uploader)
-{
-    if (m_dirty & DIRTY_FLAG_MESH_BATCH)
-    {
-        m_mesh_batches.update_offsets();
 
         rhi_buffer_region region = {
-            .size = m_mesh_batches.offsets.size() * sizeof(std::uint32_t),
+            .size = m_batch_instance_offsets.size() * sizeof(std::uint32_t),
         };
 
         std::uint32_t buffer_size =
             math::next_power_of_two(static_cast<std::uint32_t>(region.size));
 
-        if (m_mesh_batches.offset_buffer == nullptr ||
-            m_mesh_batches.offset_buffer->get_size() < buffer_size)
+        if (m_batch_instance_offset_buffer == nullptr ||
+            m_batch_instance_offset_buffer->get_size() < buffer_size)
         {
-            m_mesh_batches.offset_buffer = render_device::instance().create_buffer({
+            m_batch_instance_offset_buffer = render_device::instance().create_buffer({
                 .size = buffer_size,
                 .flags = RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST,
             });
         }
 
         uploader.upload(
-            m_mesh_batches.offset_buffer.get(),
-            m_mesh_batches.offsets.data(),
+            m_batch_instance_offset_buffer.get(),
+            m_batch_instance_offsets.data(),
             region.size,
             region,
             RHI_PIPELINE_STAGE_COMPUTE,
             RHI_ACCESS_SHADER_READ);
     }
 
-    if (m_dirty & DIRTY_FLAG_CLUSTER_BATCH)
-    {
-        m_cluster_batches.update_offsets();
-
-        rhi_buffer_region region = {
-            .size = m_cluster_batches.offsets.size() * sizeof(std::uint32_t),
-        };
-
-        std::uint32_t buffer_size =
-            math::next_power_of_two(static_cast<std::uint32_t>(region.size));
-
-        if (m_cluster_batches.offset_buffer == nullptr ||
-            m_cluster_batches.offset_buffer->get_size() < buffer_size)
-        {
-            m_cluster_batches.offset_buffer = render_device::instance().create_buffer({
-                .size = buffer_size,
-                .flags = RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST,
-            });
-        }
-
-        uploader.upload(
-            m_cluster_batches.offset_buffer.get(),
-            m_cluster_batches.offsets.data(),
-            region.size,
-            region,
-            RHI_PIPELINE_STAGE_COMPUTE,
-            RHI_ACCESS_SHADER_READ);
-    }
-
-    m_dirty = false;
+    m_dirty_flags = DIRTY_FLAG_NONE;
 }
 
-render_id primary_batcher::acquire_geometry_batch(
-    const geometry_batch_key& key,
-    geometry_batch_domain& domain)
+render_id render_batcher::acquire_geometry_batch(
+    const instance_info& instance,
+    render_id pipeline_batch_id)
 {
-    auto [geometry_batch_id, instance_count] = domain.acquire_geometry_batch(key);
+    auto* geometry_manager = render_device::instance().get_geometry_manager();
+    const auto* geometry = geometry_manager->get_geometry(instance.geometry_id);
 
-    if (instance_count == 1)
+    rhi_buffer* index_buffer = nullptr;
+    if (!geometry->is_clustered())
     {
-        auto& pipeline_batch = m_pipeline_batches[key.pipeline_batch_id];
-        pipeline_batch.geometry_batches.push_back(geometry_batch_id);
+        index_buffer = geometry_manager->get_index_buffer(instance.geometry_id);
+    }
+
+    render_id geometry_batch_id = m_geometry_batches.acquire(
+        geometry_batch_key{
+            .index_buffer = index_buffer,
+            .pipeline_batch_id = pipeline_batch_id,
+        });
+
+    if (m_geometry_batches[geometry_batch_id].instance_count == 0)
+    {
+        on_geometry_batch_acquired(geometry_batch_id);
     }
 
     return geometry_batch_id;
 }
 
-void primary_batcher::release_geometry_batch(
-    render_id geometry_batch_id,
-    geometry_batch_domain& domain)
+primary_batcher::primary_batcher() {}
+
+void primary_batcher::on_pipeline_batch_acquired(render_id pipeline_batch_id)
 {
-    if (domain.release_geometry_batch(geometry_batch_id) != 0)
+    const auto& pipeline_batch = get_pipeline_batch(pipeline_batch_id);
+
+    if (m_surfaces.size() <= pipeline_batch.key.surface)
     {
-        return;
+        m_surfaces.resize(math::next_power_of_two(pipeline_batch.key.surface + 1));
     }
 
-    render_id pipeline_batch_id = domain.batches[geometry_batch_id].pipeline_batch_id;
-
-    auto& pipeline_batch = m_pipeline_batches[pipeline_batch_id];
-
-    auto iter = std::ranges::find(pipeline_batch.geometry_batches, geometry_batch_id);
-    *iter = pipeline_batch.geometry_batches.back();
-    pipeline_batch.geometry_batches.pop_back();
-
-    if (pipeline_batch.is_empty())
-    {
-        release_pipeline_batch(pipeline_batch_id);
-    }
-
-    domain.free_batches.push_back(geometry_batch_id);
+    ++m_surfaces[pipeline_batch.key.surface];
 }
 
-render_id primary_batcher::acquire_pipeline_batch(const pipeline_batch_key& key)
+void primary_batcher::on_pipeline_batch_released(render_id pipeline_batch_id)
 {
-    auto iter = m_pipeline_batch_map.find(key);
-    if (iter != m_pipeline_batch_map.end())
-    {
-        return iter->second;
-    }
-
-    render_id batch_id = INVALID_RENDER_ID;
-
-    if (!m_free_pipeline_batches.empty())
-    {
-        batch_id = m_free_pipeline_batches.back();
-        m_free_pipeline_batches.pop_back();
-
-        m_pipeline_batches[batch_id] = {};
-    }
-    else
-    {
-        batch_id = static_cast<render_id>(m_pipeline_batches.size());
-        m_pipeline_batches.emplace_back();
-    }
-
-    m_pipeline_batches[batch_id].shader_id = key.shader_id;
-    m_pipeline_batches[batch_id].render_state_id = key.render_state_id;
-    m_pipeline_batches[batch_id].resolve_id =
-        render_device::instance().get_material_manager()->get_resolve_id(key.shader_id);
-    m_pipeline_batches[batch_id].surface = key.surface;
-    m_pipeline_batches[batch_id].flags = key.flags;
-
-    m_pipeline_batch_map.emplace(key, batch_id);
-
-    if (m_surfaces.size() <= key.surface)
-    {
-        m_surfaces.resize(math::next_power_of_two(key.surface + 1));
-    }
-    ++m_surfaces[key.surface];
-
-    return batch_id;
+    const auto& pipeline_batch = get_pipeline_batch(pipeline_batch_id);
+    --m_surfaces[pipeline_batch.key.surface];
 }
 
-void primary_batcher::release_pipeline_batch(render_id pipeline_batch_id)
+void primary_batcher::on_pipeline_batches_updated()
 {
-    const auto& pipeline_batch = m_pipeline_batches[pipeline_batch_id];
+    auto* material_manager = render_device::instance().get_material_manager();
 
-    --m_surfaces[pipeline_batch.surface];
+    std::bitset<256> resolve_bits;
+    m_resolve_ids.clear();
+    m_resolve_ids.reserve(get_pipeline_batches().size());
 
-    m_free_pipeline_batches.push_back(pipeline_batch_id);
+    for (const auto& pipeline_batch : get_pipeline_batches())
+    {
+        if (pipeline_batch.key.surface == SURFACE_TYPE_OPAQUE &&
+            !pipeline_batch.geometry_batches.empty())
+        {
+            render_id resolve_id = material_manager->get_resolve_id(pipeline_batch.key.shader_id);
+
+            if (resolve_id != INVALID_RENDER_ID && !resolve_bits.test(resolve_id))
+            {
+                resolve_bits.set(resolve_id);
+                m_resolve_ids.push_back(resolve_id);
+            }
+        }
+    }
+}
+
+primary_batch_key primary_batcher::get_pipeline_batch_key(const instance_info& instance) const
+{
+    auto* geometry_manager = render_device::instance().get_geometry_manager();
+    auto* material_manager = render_device::instance().get_material_manager();
+
+    const auto* geometry = geometry_manager->get_geometry(instance.geometry_id);
+    const auto* material = material_manager->get_material(instance.material_id);
+
+    return {
+        .shader_id = material_manager->get_material_shader_id(instance.material_id),
+        .render_state_id = material_manager->get_material_render_state_id(instance.material_id),
+        .surface = material->get_surface(),
+        .domain =
+            geometry->is_clustered() ? GEOMETRY_BATCH_DOMAIN_CLUSTER : GEOMETRY_BATCH_DOMAIN_MESH,
+    };
+}
+
+shadow_batch_key shadow_batcher::get_pipeline_batch_key(const instance_info& instance) const
+{
+    auto* geometry_manager = render_device::instance().get_geometry_manager();
+    auto* material_manager = render_device::instance().get_material_manager();
+
+    const auto* geometry = geometry_manager->get_geometry(instance.geometry_id);
+    const auto* material = material_manager->get_material(instance.material_id);
+
+    return {
+        .cull_mode = material->get_shadow_cull_mode(),
+        .opacity_cutoff = material->get_opacity_cutoff(),
+        .surface = material->get_surface(),
+        .domain =
+            geometry->is_clustered() ? GEOMETRY_BATCH_DOMAIN_CLUSTER : GEOMETRY_BATCH_DOMAIN_MESH,
+    };
 }
 } // namespace violet
