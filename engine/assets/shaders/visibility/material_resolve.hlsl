@@ -66,12 +66,12 @@ void cs_main(uint3 gtid : SV_GroupThreadID, uint3 gid : SV_GroupID)
     mesh.data = meshes[instance.mesh_id];
     mesh.material_address = instance.material_address;
 
-    StructuredBuffer<geometry_data> geometries = ResourceDescriptorHeap[scene.geometry_buffer];
-    geometry_data geometry = geometries[instance.submesh_id];
+    StructuredBuffer<section_data> sections = ResourceDescriptorHeap[scene.section_buffer];
+    section_data section = sections[instance.section_id];
 
     uint3 triangle_indexes;
 
-    if (geometry.is_clustered())
+    if (section.is_clustered())
     {
         uint cluster_id = primitive_id >> 8;
         primitive_id &= 0xFF;
@@ -97,13 +97,13 @@ void cs_main(uint3 gtid : SV_GroupThreadID, uint3 gid : SV_GroupID)
         [unroll]
         for (uint i = 0; i < GEOMETRY_ATTRIBUTE_COUNT; ++i)
         {
-            mesh.attribute_offsets[i] = geometry.get_attribute_offset(i);
-            mesh.attribute_buffers[i] = geometry.is_attribute_valid(i) ? geometry.get_attribute_buffer(i) : 0xFFFFFFFF;
+            mesh.attribute_offsets[i] = section.get_attribute_offset(i);
+            mesh.attribute_buffers[i] = section.is_attribute_valid(i) ? section.get_attribute_buffer(i) : 0xFFFFFFFF;
         }
 
-        StructuredBuffer<uint> index_buffer = ResourceDescriptorHeap[geometry.index_buffer];
+        StructuredBuffer<uint> index_buffer = ResourceDescriptorHeap[section.index_buffer];
 
-        uint index_offset = geometry.index_offset + primitive_id * 3;
+        uint index_offset = section.index_offset + primitive_id * 3;
         triangle_indexes = uint3(
             index_buffer[index_offset],
             index_buffer[index_offset + 1],

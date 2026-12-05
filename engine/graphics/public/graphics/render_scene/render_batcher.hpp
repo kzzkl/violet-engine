@@ -46,6 +46,22 @@ struct geometry_batch
     geometry_batch_key key;
     std::uint32_t instance_count;
 
+    struct section
+    {
+        render_id section_batch_id;
+        std::uint32_t instance_count;
+    };
+
+    struct
+    {
+        std::unordered_map<section_id, section> sections;
+    } mesh;
+
+    struct
+    {
+        render_id cluster_batch_id{INVALID_RENDER_ID};
+    } cluster;
+
     bool is_clustered() const noexcept
     {
         return key.index_buffer == nullptr;
@@ -110,6 +126,11 @@ public:
         m_free_batches.push_back(batch_id);
     }
 
+    std::vector<batch_type>& get_batches() noexcept
+    {
+        return m_batches;
+    }
+
     const std::vector<batch_type>& get_batches() const noexcept
     {
         return m_batches;
@@ -149,25 +170,21 @@ public:
         render_id instance_id;
 
         geometry_id geometry_id;
+        section_id section_id;
+
         material_id material_id;
     };
 
+    static constexpr std::uint32_t MAX_PIPELINE_COUNT = 2048;
+
+    render_batcher();
+
     virtual ~render_batcher() = default;
 
-    std::vector<std::uint32_t> add_instances(std::span<const instance_info> instances);
+    std::vector<render_id> add_instances(std::span<const instance_info> instances);
     void remove_instances(std::span<const render_id> instances);
 
     void update(gpu_buffer_uploader& uploader);
-
-    std::uint32_t get_instance_offset(render_id geometry_batch_id) const
-    {
-        return m_batch_instance_offsets[geometry_batch_id];
-    }
-
-    rhi_buffer* get_instance_offset_buffer() const
-    {
-        return m_batch_instance_offset_buffer.get();
-    }
 
     std::uint32_t get_instance_count() const
     {
@@ -180,14 +197,39 @@ public:
                                                       m_cluster_instance_count;
     }
 
-    const geometry_batch& get_geometry_batch(render_id geometry_batch_id) const
+    const std::vector<geometry_batch>& get_geometry_batches() const
     {
-        return m_geometry_batches[geometry_batch_id];
+        return m_geometry_batches.get_batches();
     }
 
-    std::uint32_t get_geometry_batch_count() const
+    std::uint32_t get_geometry_batch_offset(render_id geometry_batch_id) const
     {
-        return static_cast<std::uint32_t>(m_geometry_batches.get_batches().size());
+        return m_geometry_batch_offsets[geometry_batch_id];
+    }
+
+    rhi_buffer* get_geometry_batch_offset_buffer() const
+    {
+        return m_geometry_batch_offset_buffer.get();
+    }
+
+    rhi_buffer* get_section_batch_buffer() const
+    {
+        return m_section_batches.get_buffer()->get_rhi();
+    }
+
+    std::uint32_t get_section_batch_capacity() const
+    {
+        return m_section_batches.get_capacity();
+    }
+
+    rhi_buffer* get_cluster_batch_buffer() const
+    {
+        return m_cluster_batches.get_buffer()->get_rhi();
+    }
+
+    std::uint32_t get_cluster_batch_capacity() const
+    {
+        return m_cluster_batches.get_capacity();
     }
 
 protected:
@@ -215,12 +257,11 @@ private:
 
     struct instance_data
     {
-        render_id pipeline_batch_id{INVALID_RENDER_ID};
         render_id geometry_batch_id{INVALID_RENDER_ID};
 
         operator bool() const noexcept
         {
-            return pipeline_batch_id != INVALID_RENDER_ID && geometry_batch_id != INVALID_RENDER_ID;
+            return geometry_batch_id != INVALID_RENDER_ID;
         }
     };
 
@@ -228,11 +269,35 @@ private:
 
     render_batch_table<geometry_batch, geometry_batch_key> m_geometry_batches;
 
+    std::vector<std::uint32_t> m_geometry_batch_offsets;
+    rhi_ptr<rhi_buffer> m_geometry_batch_offset_buffer;
+
+    struct section_batch
+    {
+        struct gpu_type
+        {
+            std::uint32_t section_id;
+            std::uint32_t geometry_batch_id;
+        };
+
+        std::uint32_t section_id;
+        std::uint32_t geometry_batch_id;
+    };
+    gpu_sparse_array<section_batch> m_section_batches;
+
+    struct cluster_batch
+    {
+        struct gpu_type
+        {
+            std::uint32_t geometry_batch_id;
+        };
+
+        std::uint32_t geometry_batch_id;
+    };
+    gpu_sparse_array<cluster_batch> m_cluster_batches;
+
     std::uint32_t m_mesh_instance_count{0};
     std::uint32_t m_cluster_instance_count{0};
-
-    std::vector<std::uint32_t> m_batch_instance_offsets;
-    rhi_ptr<rhi_buffer> m_batch_instance_offset_buffer;
 
     dirty_flags m_dirty_flags{DIRTY_FLAG_NONE};
 };
@@ -271,14 +336,14 @@ private:
 
     void on_geometry_batch_acquired(render_id geometry_batch_id) override
     {
-        const auto& geometry_batch = get_geometry_batch(geometry_batch_id);
+        const auto& geometry_batch = get_geometry_batches()[geometry_batch_id];
         auto& pipeline_batch = m_pipeline_batches[geometry_batch.key.pipeline_batch_id];
         pipeline_batch.geometry_batches.push_back(geometry_batch_id);
     }
 
     void on_geometry_batch_released(render_id geometry_batch_id) override
     {
-        const auto& geometry_batch = get_geometry_batch(geometry_batch_id);
+        const auto& geometry_batch = get_geometry_batches()[geometry_batch_id];
         auto& pipeline_batch = m_pipeline_batches[geometry_batch.key.pipeline_batch_id];
 
         auto iter = std::ranges::find(pipeline_batch.geometry_batches, geometry_batch_id);

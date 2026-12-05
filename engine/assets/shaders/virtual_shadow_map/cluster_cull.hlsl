@@ -203,7 +203,7 @@ void process_cluster(uint3 dtid, uint group_index)
     cluster_item item;
     instance_data instance;
     mesh_data mesh;
-    geometry_data geometry;
+    section_data section;
     cluster_data cluster;
 
     if (visible)
@@ -213,13 +213,13 @@ void process_cluster(uint3 dtid, uint group_index)
 
         StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
         StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
-        StructuredBuffer<geometry_data> geometries = ResourceDescriptorHeap[scene.geometry_buffer];
+        StructuredBuffer<section_data> sections = ResourceDescriptorHeap[scene.section_buffer];
 
         item = cluster_item::unpack(cluster_queue[dtid.x + get_cluster_offset()]);
 
         instance = instances[item.instance_id];
         mesh = meshes[instance.mesh_id];
-        geometry = geometries[instance.submesh_id];
+        section = sections[instance.section_id];
 
         cluster = clusters[item.cluster_id];
 

@@ -5,7 +5,7 @@ struct constant_data
 {
     uint cull_state;
     uint recheck_instance_indirect_args;
-    uint visible_instance_indirect_args;
+    uint visible_mesh_indirect_args;
     uint visible_cluster_indirect_args;
     uint cull_stage;
 };
@@ -21,7 +21,7 @@ void cs_main()
     command.z = 1;
 
     RWStructuredBuffer<cull_state> cull_state = ResourceDescriptorHeap[constant.cull_state];
-    cull_state[0].visible_instance_count = 0;
+    cull_state[0].visible_mesh_count = 0;
     cull_state[0].visible_cluster_count = 0;
     cull_state[0].mesh_draw_count = 0;
     cull_state[0].cluster_draw_count = 0;
@@ -34,8 +34,8 @@ void cs_main()
         recheck_instance_indirect_args[0] = command;
     }
 
-    RWStructuredBuffer<dispatch_command> visible_instance_indirect_args = ResourceDescriptorHeap[constant.visible_instance_indirect_args];
-    visible_instance_indirect_args[0] = command;
+    RWStructuredBuffer<dispatch_command> visible_mesh_indirect_args = ResourceDescriptorHeap[constant.visible_mesh_indirect_args];
+    visible_mesh_indirect_args[0] = command;
 
     RWStructuredBuffer<dispatch_command> visible_cluster_indirect_args = ResourceDescriptorHeap[constant.visible_cluster_indirect_args];
     visible_cluster_indirect_args[0] = command;

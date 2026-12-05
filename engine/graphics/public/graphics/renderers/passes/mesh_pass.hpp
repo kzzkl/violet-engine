@@ -27,7 +27,7 @@ public:
         rdg_buffer* cluster_draw_commands;
         rdg_buffer* cluster_draw_infos;
 
-        rdg_buffer* batch_instance_counts;
+        rdg_buffer* draw_counts;
 
         std::span<attachment> render_targets;
         attachment depth_buffer;

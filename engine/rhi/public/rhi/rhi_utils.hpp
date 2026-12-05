@@ -2,14 +2,16 @@
 
 #include "algorithm/hash.hpp"
 #include "rhi/rhi.hpp"
+#include <cstring>
 
 namespace violet
 {
 struct rhi_parameter_hash
 {
-    std::size_t operator()(const violet::rhi_parameter_desc& desc) const noexcept
+    std::size_t operator()(const rhi_parameter_desc& desc) const noexcept
     {
-        violet::rhi_parameter_binding bindings[violet::rhi_constants::max_parameter_bindings] = {};
+        rhi_parameter_binding bindings[rhi_constants::max_parameter_bindings];
+        std::memset(&bindings, 0, sizeof(bindings));
 
         for (std::uint32_t i = 0; i < desc.binding_count; ++i)
         {
@@ -18,21 +20,21 @@ struct rhi_parameter_hash
             bindings[i].size = desc.bindings[i].size;
         }
 
-        std::uint64_t hash0 =
-            violet::hash::xx_hash(&desc.flags, sizeof(violet::rhi_parameter_flags));
-        std::uint64_t hash1 = violet::hash::xx_hash(
+        std::uint64_t hash0 = hash::xx_hash(&desc.flags, sizeof(rhi_parameter_flags));
+        std::uint64_t hash1 = hash::xx_hash(
             &bindings,
-            sizeof(violet::rhi_parameter_binding) * violet::rhi_constants::max_parameter_bindings);
+            sizeof(rhi_parameter_binding) * rhi_constants::max_parameter_bindings);
 
-        return violet::hash::combine(hash0, hash1);
+        return hash::combine(hash0, hash1);
     }
 };
 
 struct rhi_texture_hash
 {
-    std::size_t operator()(const violet::rhi_texture_desc& desc) const noexcept
+    std::size_t operator()(const rhi_texture_desc& desc) const noexcept
     {
-        violet::rhi_texture_desc copy = {};
+        rhi_texture_desc copy;
+        std::memset(&copy, 0, sizeof(rhi_texture_desc));
 
         copy.extent = desc.extent;
         copy.format = desc.format;
@@ -42,37 +44,39 @@ struct rhi_texture_hash
         copy.samples = desc.samples;
         copy.layout = desc.layout;
 
-        return violet::hash::xx_hash(&copy, sizeof(violet::rhi_texture_desc));
+        return hash::xx_hash(&copy, sizeof(rhi_texture_desc));
     }
 };
 
 struct rhi_buffer_hash
 {
-    std::size_t operator()(const violet::rhi_buffer_desc& desc) const noexcept
+    std::size_t operator()(const rhi_buffer_desc& desc) const noexcept
     {
-        violet::rhi_buffer_desc copy = {};
+        rhi_buffer_desc copy;
+        std::memset(&copy, 0, sizeof(rhi_buffer_desc));
 
         copy.data = desc.data;
         copy.size = desc.size;
         copy.flags = desc.flags;
 
-        return violet::hash::xx_hash(&copy, sizeof(violet::rhi_buffer_desc));
+        return hash::xx_hash(&copy, sizeof(rhi_buffer_desc));
     }
 };
 
 struct rhi_render_pass_hash
 {
-    std::size_t operator()(const violet::rhi_render_pass_desc& desc) const noexcept
+    std::size_t operator()(const rhi_render_pass_desc& desc) const noexcept
     {
-        return violet::hash::xx_hash(desc);
+        return hash::xx_hash(desc);
     }
 };
 
 struct rhi_raster_pipeline_hash
 {
-    std::size_t operator()(const violet::rhi_raster_pipeline_desc& desc) const noexcept
+    std::size_t operator()(const rhi_raster_pipeline_desc& desc) const noexcept
     {
-        violet::rhi_raster_pipeline_desc copy = {};
+        rhi_raster_pipeline_desc copy;
+        std::memset(&copy, 0, sizeof(rhi_raster_pipeline_desc));
 
         copy.vertex_shader = desc.vertex_shader;
         copy.geometry_shader = desc.geometry_shader;
@@ -84,23 +88,24 @@ struct rhi_raster_pipeline_hash
         copy.samples = desc.samples;
         copy.render_pass = desc.render_pass;
 
-        return violet::hash::xx_hash(&copy, sizeof(violet::rhi_raster_pipeline_desc));
+        return hash::xx_hash(&copy, sizeof(rhi_raster_pipeline_desc));
     }
 };
 
 struct rhi_compute_pipeline_hash
 {
-    std::size_t operator()(const violet::rhi_compute_pipeline_desc& desc) const noexcept
+    std::size_t operator()(const rhi_compute_pipeline_desc& desc) const noexcept
     {
-        return violet::hash::xx_hash(desc);
+        return hash::xx_hash(desc);
     }
 };
 
 struct rhi_sampler_hash
 {
-    std::size_t operator()(const violet::rhi_sampler_desc& desc) const noexcept
+    std::size_t operator()(const rhi_sampler_desc& desc) const noexcept
     {
-        violet::rhi_sampler_desc copy = {};
+        rhi_sampler_desc copy;
+        std::memset(&copy, 0, sizeof(rhi_sampler_desc));
 
         copy.mag_filter = desc.mag_filter;
         copy.min_filter = desc.min_filter;
@@ -111,7 +116,7 @@ struct rhi_sampler_hash
         copy.max_level = desc.max_level;
         copy.reduction_mode = desc.reduction_mode;
 
-        return violet::hash::xx_hash(&copy, sizeof(violet::rhi_sampler_desc));
+        return hash::xx_hash(&copy, sizeof(rhi_sampler_desc));
     }
 };
 

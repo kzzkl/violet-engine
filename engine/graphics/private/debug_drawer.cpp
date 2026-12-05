@@ -18,7 +18,7 @@ debug_drawer::debug_drawer(world& world)
         .set_index_count(DEBUG_DRAW_MAX_LINES * 2)
         .set_position_stride(sizeof(vec3f))
         .set_index_stride(sizeof(std::uint32_t))
-        .add_submesh({
+        .add_section({
             .index_count = DEBUG_DRAW_MAX_LINES * 2,
         });
 
@@ -33,7 +33,7 @@ debug_drawer::debug_drawer(world& world)
     auto& mesh = m_world.get_component<mesh_component>(m_object);
     mesh.geometry = m_geometry.get();
     mesh.flags = MESH_SKIP_FRUSTUM_CULL | MESH_SKIP_OCCLUSION_CULL;
-    mesh.submeshes.push_back({
+    mesh.sections.push_back({
         .index = 0,
         .material = m_material.get(),
     });

@@ -74,13 +74,13 @@ void skinning_system::pre_update()
                 //             RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST);
                 //     }
 
-                //     skinned_geometry->clear_submeshes();
-                //     for (const auto& submesh : original_geometry->get_submeshes())
+                //     skinned_geometry->clear_sections();
+                //     for (const auto& section : original_geometry->get_sections())
                 //     {
-                //         skinned_geometry->add_submesh(
-                //             submesh.vertex_offset,
-                //             submesh.index_offset,
-                //             submesh.index_count);
+                //         skinned_geometry->add_section(
+                //             section.vertex_offset,
+                //             section.index_offset,
+                //             section.index_count);
                 //     }
                 // }
             },
@@ -135,12 +135,12 @@ void skinning_system::update_skin()
                         mesh_meta.mesh,
                         skinned_meta.skinned_geometry.get());
 
-                    for (std::uint32_t submesh_index = 0; submesh_index < mesh.submeshes.size();
-                         ++submesh_index)
+                    for (std::uint32_t section_index = 0; section_index < mesh.sections.size();
+                         ++section_index)
                     {
                         mesh_module.set_instance_geometry(
-                            mesh_meta.instances[submesh_index],
-                            mesh.submeshes[submesh_index].index);
+                            mesh_meta.instances[section_index],
+                            mesh.sections[section_index].index);
                     }
                 }
             },

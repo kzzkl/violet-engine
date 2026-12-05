@@ -47,14 +47,33 @@ struct pbr_material
     surface evaluate_surface(material_context context, varying varying)
     {
         surface surface;
+        surface.albedo = albedo;
+        surface.opacity = 1.0;
+        surface.roughness = roughness;
+        surface.metallic = metallic;
+        surface.emissive = emissive;
 
         SamplerState linear_repeat_sampler = get_linear_repeat_sampler();
 
-        Texture2D<float3> albedo_tex = ResourceDescriptorHeap[albedo_texture];
-        Texture2D<float3> roughness_metallic_tex = ResourceDescriptorHeap[roughness_metallic_texture];
-        float3 roughness_metallic = context.sample_texture(roughness_metallic_tex, linear_repeat_sampler, varying.uv);
+        if (albedo_texture != 0)
+        {
+            Texture2D<float3> albedo_tex = ResourceDescriptorHeap[albedo_texture];
+            surface.albedo *= context.sample_texture(albedo_tex, linear_repeat_sampler, varying.uv);
+        }
 
-        Texture2D<float3> emissive_tex = ResourceDescriptorHeap[emissive_texture];
+        if (roughness_metallic_texture != 0)
+        {
+            Texture2D<float3> roughness_metallic_tex = ResourceDescriptorHeap[roughness_metallic_texture];
+            float3 roughness_metallic = context.sample_texture(roughness_metallic_tex, linear_repeat_sampler, varying.uv);
+            surface.roughness *= roughness_metallic.g;
+            surface.metallic *= roughness_metallic.b;
+        }
+
+        if (emissive_texture != 0)
+        {
+            Texture2D<float3> emissive_tex = ResourceDescriptorHeap[emissive_texture];
+            surface.emissive *= context.sample_texture(emissive_tex, linear_repeat_sampler, varying.uv);
+        }
 
         if (normal_texture != 0)
         {
@@ -71,12 +90,6 @@ struct pbr_material
         {
             surface.normal_ws = normalize(varying.normal_ws);
         }
-
-        surface.albedo = albedo * context.sample_texture(albedo_tex, linear_repeat_sampler, varying.uv);
-        surface.opacity = 1.0;
-        surface.roughness = roughness * roughness_metallic.g;
-        surface.metallic = metallic * roughness_metallic.b;
-        surface.emissive = emissive * context.sample_texture(emissive_tex, linear_repeat_sampler, varying.uv);
 
         return surface;
     }

@@ -23,7 +23,7 @@
                 "strength": 0.15
             },
             "face_bone_index": 9,
-            "submesh_material": [
+            "section_material": [
                 4,
                 5,
                 6,
@@ -101,7 +101,7 @@
                 "strength": 0.15
             },
             "face_bone_index": 9,
-            "submesh_material": [
+            "section_material": [
                 3,
                 3,
                 3,

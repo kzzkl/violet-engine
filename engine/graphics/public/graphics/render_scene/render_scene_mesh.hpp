@@ -21,7 +21,7 @@ public:
 
     render_id add_instance(render_id mesh_id);
     void remove_instance(render_id instance_id);
-    void set_instance_geometry(render_id instance_id, std::uint32_t submesh_index);
+    void set_instance_geometry(render_id instance_id, std::uint32_t section_index);
     void set_instance_material(render_id instance_id, material* material);
 
     void upload(render_scene_context& context, gpu_buffer_uploader& uploader) override;
@@ -71,12 +71,12 @@ private:
 
         std::uint32_t material{UINT32_MAX};
 
-        std::uint32_t submesh_index{UINT32_MAX};
+        std::uint32_t section_index{UINT32_MAX};
 
         render_id mesh_id{INVALID_RENDER_ID};
 
-        render_id render_batch_id{0xFFFF};
-        render_id shadow_batch_id{0xFFFF};
+        render_id render_batch_id;
+        render_id shadow_batch_id;
     };
 
     struct material_snapshot
@@ -93,8 +93,9 @@ private:
 
     struct geometry_snapshot
     {
-        struct submesh
+        struct section
         {
+            section_id id;
             sphere3f bounding_sphere;
         };
 
@@ -105,7 +106,7 @@ private:
         geometry_id id{INVALID_GEOMETRY_ID};
         geometry* source{nullptr};
 
-        std::vector<submesh> submeshes;
+        std::vector<section> sections;
     };
 
     geometry_snapshot* get_geometry_snapshot(geometry* geometry);

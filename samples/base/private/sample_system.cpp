@@ -154,19 +154,19 @@ entity sample_system::load_model(std::string_view model_path, load_options optio
         flags |= enable_ray_tracing ? GEOMETRY_FLAG_BLAS : 0;
 
         geometry_builder builder;
-        builder.add_flags(flags).reserve_submeshes(geometry_data.submeshes.size());
+        builder.add_flags(flags).reserve_sections(geometry_data.sections.size());
 
         if (flags & GEOMETRY_FLAG_CLUSTERED)
         {
             builder.set_cluster_data(geometry_data.cluster_data);
 
-            for (const auto& submesh_data : geometry_data.submeshes)
+            for (const auto& section_data : geometry_data.sections)
             {
-                builder.add_submesh({
-                    .clusters = submesh_data.clusters,
-                    .cluster_nodes = submesh_data.cluster_nodes,
-                    .bounding_box = submesh_data.bounding_box,
-                    .bounding_sphere = submesh_data.bounding_sphere,
+                builder.add_section({
+                    .clusters = section_data.clusters,
+                    .cluster_nodes = section_data.cluster_nodes,
+                    .bounding_box = section_data.bounding_box,
+                    .bounding_sphere = section_data.bounding_sphere,
                 });
             }
         }
@@ -178,14 +178,14 @@ entity sample_system::load_model(std::string_view model_path, load_options optio
                 .set_uvs(geometry_data.uvs)
                 .set_indexes(geometry_data.indexes);
 
-            for (const auto& submesh_data : geometry_data.submeshes)
+            for (const auto& section_data : geometry_data.sections)
             {
-                builder.add_submesh({
-                    .vertex_offset = submesh_data.vertex_offset,
-                    .index_offset = submesh_data.index_offset,
-                    .index_count = submesh_data.index_count,
-                    .bounding_box = submesh_data.bounding_box,
-                    .bounding_sphere = submesh_data.bounding_sphere,
+                builder.add_section({
+                    .vertex_offset = section_data.vertex_offset,
+                    .index_offset = section_data.index_offset,
+                    .index_count = section_data.index_count,
+                    .bounding_box = section_data.bounding_box,
+                    .bounding_sphere = section_data.bounding_sphere,
                 });
             }
         }
@@ -277,13 +277,13 @@ entity sample_system::load_model(std::string_view model_path, load_options optio
             entity_mesh.geometry = m_geometries[mesh_data.geometry + geometry_offset].get();
             entity_mesh.flags |= options & LOAD_OPTION_DYNAMIC_MESH ? 0 : MESH_STATIC;
 
-            for (std::size_t j = 0; j < mesh_data.submeshes.size(); ++j)
+            for (std::size_t j = 0; j < mesh_data.sections.size(); ++j)
             {
                 std::size_t material_index =
                     mesh_data.materials[j] == -1 ? 0 : mesh_data.materials[j] + material_offset;
 
-                entity_mesh.submeshes.push_back({
-                    .index = mesh_data.submeshes[j],
+                entity_mesh.sections.push_back({
+                    .index = mesh_data.sections[j],
                     .material = m_materials[material_index].get(),
                 });
             }

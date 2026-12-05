@@ -22,6 +22,9 @@ public:
         m_external = false;
         m_index = 0xFFFFFFFF;
 
+        m_first_reference = nullptr;
+        m_last_reference = nullptr;
+
         rdg_node::reset();
     }
 
@@ -47,9 +50,32 @@ public:
         return m_index;
     }
 
+    void add_reference(rdg_reference* reference)
+    {
+        if (m_first_reference == nullptr)
+        {
+            m_first_reference = reference;
+        }
+
+        m_last_reference = reference;
+    }
+
+    rdg_reference* get_first_reference() const noexcept
+    {
+        return m_first_reference;
+    }
+
+    rdg_reference* get_last_reference() const noexcept
+    {
+        return m_last_reference;
+    }
+
 private:
     bool m_external;
     std::uint32_t m_index;
+
+    rdg_reference* m_first_reference;
+    rdg_reference* m_last_reference;
 };
 
 class rdg_texture : public rdg_resource

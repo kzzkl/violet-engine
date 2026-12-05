@@ -115,7 +115,7 @@ private:
     rdg_buffer* m_mesh_draw_infos{nullptr};
     rdg_buffer* m_cluster_draw_commands{nullptr};
     rdg_buffer* m_cluster_draw_infos{nullptr};
-    rdg_buffer* m_batch_instance_counts{nullptr};
+    rdg_buffer* m_draw_counts{nullptr};
 
     rdg_buffer* m_shadow_light_buffer{nullptr};
     rdg_buffer* m_vsm_buffer{nullptr};

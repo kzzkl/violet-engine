@@ -122,7 +122,7 @@ box_geometry::box_geometry(
         .set_tangents(tangents)
         .set_uvs(uvs)
         .set_indexes(indexes)
-        .add_submesh({
+        .add_section({
             .index_count = static_cast<std::uint32_t>(indexes.size()),
         });
 

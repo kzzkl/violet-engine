@@ -34,8 +34,8 @@ public:
         return m_geometries[geometry_id.get_index()].geometry;
     }
 
-    submesh_id add_submesh(geometry_id geometry_id, std::uint32_t submesh_index);
-    void remove_submesh(submesh_id submesh_id);
+    section_id add_section(geometry_id geometry_id, std::uint32_t section_index);
+    void remove_section(section_id section_id);
 
     void add_attribute(geometry_id geometry_id, geometry_buffer_type type, std::uint32_t size);
 
@@ -61,7 +61,7 @@ public:
 
     raw_buffer* get_geometry_buffer() const noexcept
     {
-        return m_submeshes.get_buffer();
+        return m_sections.get_buffer();
     }
 
     raw_buffer* get_cluster_buffer() const noexcept
@@ -103,10 +103,10 @@ private:
     {
         using gpu_type = shader::geometry_data;
 
-        submesh_id submesh_id;
+        section_id section_id;
         geometry_id geometry_id;
 
-        std::uint32_t submesh_index;
+        std::uint32_t section_index;
 
         render_id cluster_id{INVALID_RENDER_ID};
         render_id cluster_node_id{INVALID_RENDER_ID};
@@ -166,7 +166,7 @@ private:
     };
 
     void add_clusters(
-        gpu_geometry& submesh,
+        gpu_geometry& section,
         std::span<const cluster> clusters,
         std::span<const cluster_node> cluster_nodes);
 
@@ -184,7 +184,7 @@ private:
 
     std::array<rhi_buffer_flags, GEOMETRY_BUFFER_COUNT> m_buffer_flags;
 
-    gpu_sparse_array<gpu_geometry> m_submeshes;
+    gpu_sparse_array<gpu_geometry> m_sections;
     gpu_block_sparse_array<gpu_cluster> m_clusters;
     gpu_block_sparse_array<gpu_cluster_node> m_cluster_nodes;
     std::uint32_t m_cluster_node_depth{0};

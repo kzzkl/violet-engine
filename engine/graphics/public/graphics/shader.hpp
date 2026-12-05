@@ -123,9 +123,10 @@ struct shader
     struct instance_data
     {
         std::uint32_t mesh_id;
-        std::uint32_t submesh_id;
-        std::uint32_t batches;
+        std::uint32_t section_id;
         std::uint32_t material_address;
+        std::uint32_t render_batch_id;
+        std::uint32_t shadow_batch_id;
     };
 
     struct light_data

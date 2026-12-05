@@ -739,7 +739,7 @@ void shadow_pass::prepare(render_graph& graph, const parameter& parameter)
 
     struct clear_pass_data
     {
-        rdg_buffer_ref batch_instance_counts;
+        rdg_buffer_ref draw_counts;
     };
 
     graph.add_pass<clear_pass_data>(
@@ -747,17 +747,17 @@ void shadow_pass::prepare(render_graph& graph, const parameter& parameter)
         RDG_PASS_TRANSFER,
         [&](clear_pass_data& data, rdg_pass& pass)
         {
-            data.batch_instance_counts = pass.add_buffer(
-                m_batch_instance_counts,
+            data.draw_counts = pass.add_buffer(
+                m_draw_counts,
                 RHI_PIPELINE_STAGE_TRANSFER,
                 RHI_ACCESS_TRANSFER_WRITE);
         },
         [](const clear_pass_data& data, rdg_command& command)
         {
             command.fill_buffer(
-                data.batch_instance_counts.get_rhi(),
+                data.draw_counts.get_rhi(),
                 {
-                    .size = data.batch_instance_counts.get_size(),
+                    .size = data.draw_counts.get_size(),
                 },
                 0);
         });

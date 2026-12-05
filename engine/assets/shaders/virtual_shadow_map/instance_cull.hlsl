@@ -47,7 +47,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
     StructuredBuffer<vsm_bounds> vsm_bounds = ResourceDescriptorHeap[constant.vsm_bounds_buffer];
 
     instance_data instance;
-    geometry_data geometry;
+    section_data section;
     mesh_data mesh;
 
     if (visible)
@@ -55,8 +55,8 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
         StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
         instance = instances[instance_id];
 
-        StructuredBuffer<geometry_data> geometries = ResourceDescriptorHeap[scene.geometry_buffer];
-        geometry = geometries[instance.submesh_id];
+        StructuredBuffer<section_data> sections = ResourceDescriptorHeap[scene.section_buffer];
+        section = sections[instance.section_id];
 
         StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
         mesh = meshes[instance.mesh_id];
@@ -64,7 +64,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 
     bool static_mesh = (mesh.flags & MESH_STATIC) != 0;
 
-    float sphere_vs_radius = geometry.bounding_sphere.w * mesh.scale.w;
+    float sphere_vs_radius = section.bounding_sphere.w * mesh.scale.w;
     if (sphere_vs_radius <= 0.0)
     {
         visible = false;
@@ -86,7 +86,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
                 continue;
             }
 
-            float4 sphere_vs = mul(vsm.matrix_v, mul(mesh.matrix_m, float4(geometry.bounding_sphere.xyz, 1.0)));
+            float4 sphere_vs = mul(vsm.matrix_v, mul(mesh.matrix_m, float4(section.bounding_sphere.xyz, 1.0)));
             sphere_vs.w = sphere_vs_radius;
 
             StructuredBuffer<uint> virtual_page_table = ResourceDescriptorHeap[constant.virtual_page_table];
@@ -117,7 +117,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 
     if (visible)
     {
-        if (geometry.cluster_root != 0xFFFFFFFF)
+        if (section.cluster_root != 0xFFFFFFFF)
         {
             RWStructuredBuffer<uint2> cluster_queue = ResourceDescriptorHeap[constant.cluster_queue];
             RWStructuredBuffer<cluster_queue_state_data> cluster_queue_state = ResourceDescriptorHeap[constant.cluster_queue_state];
@@ -128,7 +128,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
             for (uint i = 0; i < draw_queue_rear; ++i)
             {
                 uint2 cluster_queue_item;
-                cluster_queue_item.x = draw_queue[i] << 24 | geometry.cluster_root;
+                cluster_queue_item.x = draw_queue[i] << 24 | section.cluster_root;
                 cluster_queue_item.y = instance_id;
                 cluster_queue[cluster_node_queue_rear + i] = cluster_queue_item;
             }
@@ -148,7 +148,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 
     GroupMemoryBarrierWithGroupSync();
 
-    if (visible && geometry.cluster_root == 0xFFFFFFFF)
+    if (visible && section.cluster_root == 0xFFFFFFFF)
     {
         draw_offset += gs_draw_offset;
 
@@ -171,9 +171,9 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
             command_index += batch_buffer[batch_id];
 
             draw_indexed_command command;
-            command.index_count = geometry.index_count;
+            command.index_count = section.index_count;
             command.instance_count = draw_count;
-            command.index_offset = geometry.index_offset;
+            command.index_offset = section.index_offset;
             command.vertex_offset = 0;
             command.instance_offset = draw_offset;
             draw_commands[command_index] = command;

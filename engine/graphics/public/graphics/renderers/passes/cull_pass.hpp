@@ -29,7 +29,7 @@ public:
         rdg_buffer* cluster_draw_commands;
         rdg_buffer* cluster_draw_infos;
 
-        rdg_buffer* batch_instance_counts;
+        rdg_buffer* draw_counts;
 
         rdg_buffer* cull_state;
 
@@ -51,18 +51,19 @@ private:
         bool recheck);
     void cluster_cull(render_graph& graph, const parameter& parameter);
 
-    void build_draw_commands(render_graph& graph);
-    void fill_cluster_draw_infos(render_graph& graph);
+    void build_draw_commands(render_graph& graph, bool is_cluster);
+    void build_draw_infos(render_graph& graph, bool is_cluster);
 
     rdg_texture* m_hzb{nullptr};
     rhi_sampler* m_hzb_sampler{nullptr};
 
     rdg_buffer* m_cull_state;
 
-    rdg_buffer* m_instance_command_infos;
+    rdg_buffer* m_section_batch_ranges;
+    rdg_buffer* m_cluster_batch_ranges;
 
-    rdg_buffer* m_visible_instances;
-    rdg_buffer* m_visible_instance_indirect_args;
+    rdg_buffer* m_visible_meshes;
+    rdg_buffer* m_visible_mesh_indirect_args;
 
     rdg_buffer* m_visible_clusters;
     rdg_buffer* m_visible_cluster_indirect_args;
@@ -71,7 +72,7 @@ private:
     rdg_buffer* m_mesh_draw_infos;
     rdg_buffer* m_cluster_draw_commands;
     rdg_buffer* m_cluster_draw_infos;
-    rdg_buffer* m_batch_instance_counts;
+    rdg_buffer* m_draw_counts;
 
     rdg_buffer* m_cluster_queue{nullptr};
     rdg_buffer* m_cluster_queue_state{nullptr};

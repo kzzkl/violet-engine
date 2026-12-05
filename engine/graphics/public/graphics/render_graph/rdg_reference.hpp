@@ -108,6 +108,12 @@ public:
     {
         return next == nullptr;
     }
+
+    void reset() noexcept
+    {
+        prev = nullptr;
+        next = nullptr;
+    }
 };
 
 class rdg_reference_wrapper

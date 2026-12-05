@@ -408,9 +408,9 @@ geometry_tool::cluster_output geometry_tool::generate_clusters(const cluster_inp
 {
     cluster_output output;
 
-    for (std::size_t submesh_index = 0; submesh_index < input.submeshes.size(); ++submesh_index)
+    for (std::size_t section_index = 0; section_index < input.sections.size(); ++section_index)
     {
-        const auto& submesh = input.submeshes[submesh_index];
+        const auto& section = input.sections[section_index];
 
         std::unordered_map<std::uint32_t, std::uint32_t> vertex_remap;
 
@@ -420,12 +420,12 @@ geometry_tool::cluster_output geometry_tool::generate_clusters(const cluster_inp
         std::vector<vec2f> uvs;
 
         std::vector<std::uint32_t> indexes;
-        indexes.reserve(submesh.index_count);
+        indexes.reserve(section.index_count);
 
-        for (std::uint32_t i = 0; i < submesh.index_count; ++i)
+        for (std::uint32_t i = 0; i < section.index_count; ++i)
         {
             std::uint32_t vertex_index =
-                input.indexes[submesh.index_offset + i] + submesh.vertex_offset;
+                input.indexes[section.index_offset + i] + section.vertex_offset;
 
             auto iter = vertex_remap.find(vertex_index);
             if (iter == vertex_remap.end())
@@ -483,7 +483,7 @@ geometry_tool::cluster_output geometry_tool::generate_clusters(const cluster_inp
         const auto& groups = builder.get_groups();
         const auto& clusters = builder.get_clusters();
 
-        cluster_output::submesh submesh_output;
+        cluster_output::section section_output;
 
         std::size_t data_size = 0;
         std::size_t data_offset = output.data.size();
@@ -508,14 +508,14 @@ geometry_tool::cluster_output geometry_tool::generate_clusters(const cluster_inp
             get_cluster_data(builder, clusters[i], data);
         }
 
-        submesh_output.clusters.reserve(clusters.size());
+        section_output.clusters.reserve(clusters.size());
         for (const auto& group : groups)
         {
             for (std::uint32_t i = 0; i < group.cluster_count; ++i)
             {
                 const auto& cluster = clusters[group.cluster_offset + i];
 
-                submesh_output.clusters.push_back({
+                section_output.clusters.push_back({
                     .data_offset = static_cast<std::uint32_t>(data_offset) +
                                    cluster_data_offsets[group.cluster_offset + i],
                     .data_size = cluster_data_sizes[group.cluster_offset + i],
@@ -533,7 +533,7 @@ geometry_tool::cluster_output geometry_tool::generate_clusters(const cluster_inp
         const auto& cluster_nodes = builder.get_cluster_nodes();
         std::uint32_t bvh_node_count = 0;
 
-        submesh_output.cluster_nodes.reserve(cluster_nodes.size());
+        section_output.cluster_nodes.reserve(cluster_nodes.size());
 
         std::queue<std::uint32_t> queue;
         queue.push(static_cast<std::uint32_t>(cluster_nodes.size() - 1));
@@ -542,7 +542,7 @@ geometry_tool::cluster_output geometry_tool::generate_clusters(const cluster_inp
             const auto& cluster_node = cluster_nodes[queue.front()];
             queue.pop();
 
-            submesh_output.cluster_nodes.push_back({
+            section_output.cluster_nodes.push_back({
                 .bounding_box = cluster_node.bounding_box,
                 .bounding_sphere = cluster_node.bounding_sphere,
                 .lod_bounds = cluster_node.lod_bounds,
@@ -557,14 +557,14 @@ geometry_tool::cluster_output geometry_tool::generate_clusters(const cluster_inp
             if (cluster_node.is_leaf)
             {
                 const auto& group = groups[cluster_node.children[0]];
-                submesh_output.cluster_nodes.back().child_offset = group.cluster_offset;
-                submesh_output.cluster_nodes.back().child_count = group.cluster_count;
+                section_output.cluster_nodes.back().child_offset = group.cluster_offset;
+                section_output.cluster_nodes.back().child_count = group.cluster_count;
             }
             else
             {
-                submesh_output.cluster_nodes.back().child_offset =
+                section_output.cluster_nodes.back().child_offset =
                     static_cast<std::uint32_t>(queue.size() + bvh_node_count);
-                submesh_output.cluster_nodes.back().child_count =
+                section_output.cluster_nodes.back().child_count =
                     static_cast<std::uint32_t>(cluster_node.children.size());
 
                 for (std::uint32_t child : cluster_node.children)
@@ -574,7 +574,7 @@ geometry_tool::cluster_output geometry_tool::generate_clusters(const cluster_inp
             }
         }
 
-        output.submeshes.push_back(std::move(submesh_output));
+        output.sections.push_back(std::move(section_output));
     }
 
     return output;

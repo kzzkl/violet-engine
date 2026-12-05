@@ -36,8 +36,8 @@ struct mesh_draw_info
 {
     uint instance_id;
     uint mesh_id;
-    uint geometry_id;
     uint material_address;
+    uint section_id;
 };
 
 struct cluster_draw_info
@@ -69,7 +69,7 @@ enum geometry_attribute
     GEOMETRY_ATTRIBUTE_COUNT = 8,
 };
 
-struct geometry_data
+struct section_data
 {
     uint attributes[GEOMETRY_ATTRIBUTE_COUNT];
     uint index_offset;
@@ -127,19 +127,10 @@ struct mesh_data
 struct instance_data
 {
     uint mesh_id;
-    uint submesh_id;
-    uint batches;
+    uint section_id;
     uint material_address;
-
-    uint get_render_batch()
-    {
-        return batches >> 16;
-    }
-
-    uint get_shadow_batch()
-    {
-        return batches & 0xFFFF;
-    }
+    uint render_batch_id;
+    uint shadow_batch_id;
 };
 
 static const uint LIGHT_DIRECTIONAL = 0;
@@ -163,7 +154,7 @@ struct scene_data
     uint light_buffer;
     uint light_count;
     uint material_buffer;
-    uint geometry_buffer;
+    uint section_buffer;
     uint cluster_buffer;
     uint cluster_stream;
 };

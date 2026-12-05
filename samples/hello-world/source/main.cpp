@@ -73,7 +73,7 @@ public:
         auto& plane_mesh = world.get_component<mesh_component>(plane);
         plane_mesh.geometry = m_box_geometry.get();
         plane_mesh.flags |= MESH_STATIC;
-        plane_mesh.submeshes.push_back({
+        plane_mesh.sections.push_back({
             .index = 0,
             .material = m_pbr_material.get(),
         });
@@ -91,7 +91,7 @@ public:
         //         auto& box_mesh = world.get_component<mesh_component>(box);
         //         box_mesh.geometry = m_box_geometry.get();
         //         box_mesh.flags |= MESH_STATIC;
-        //         box_mesh.submeshes.push_back({
+        //         box_mesh.sections.push_back({
         //             .material = m_pbr_material.get(),
         //         });
 
@@ -103,8 +103,6 @@ public:
 
         //         auto& box_transform = world.get_component<transform_component>(box);
         //         box_transform.set_position(position);
-
-        //         m_box = box;
         //     }
         // }
 

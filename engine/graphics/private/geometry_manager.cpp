@@ -79,45 +79,45 @@ void geometry_manager::remove_geometry(geometry_id geometry_id)
     m_free_geometry_ids.emplace_back(geometry_id.recycle());
 }
 
-submesh_id geometry_manager::add_submesh(geometry_id geometry_id, std::uint32_t submesh_index)
+section_id geometry_manager::add_section(geometry_id geometry_id, std::uint32_t section_index)
 {
-    submesh_id submesh_id = m_submeshes.add();
+    section_id section_id = m_sections.add();
 
-    auto& submesh_data = m_submeshes[submesh_id];
-    submesh_data.submesh_id = submesh_id;
-    submesh_data.geometry_id = geometry_id;
-    submesh_data.submesh_index = submesh_index;
+    auto& section_data = m_sections[section_id];
+    section_data.section_id = section_id;
+    section_data.geometry_id = geometry_id;
+    section_data.section_index = section_index;
 
     auto* geometry = m_geometries[geometry_id.get_index()].geometry;
 
     if (geometry->is_clustered())
     {
-        const auto& submesh = geometry->get_submesh(submesh_index);
-        add_clusters(submesh_data, submesh.clusters, submesh.cluster_nodes);
+        const auto& section = geometry->get_section(section_index);
+        add_clusters(section_data, section.clusters, section.cluster_nodes);
     }
 
-    return submesh_id;
+    return section_id;
 }
 
-void geometry_manager::remove_submesh(submesh_id submesh_id)
+void geometry_manager::remove_section(section_id section_id)
 {
     std::scoped_lock lock(m_mutex);
 
-    auto& submesh = m_submeshes[submesh_id];
+    auto& section = m_sections[section_id];
 
-    if (submesh.cluster_id != INVALID_RENDER_ID)
+    if (section.cluster_id != INVALID_RENDER_ID)
     {
-        m_clusters.remove(submesh.cluster_id);
-        submesh.cluster_id = INVALID_RENDER_ID;
+        m_clusters.remove(section.cluster_id);
+        section.cluster_id = INVALID_RENDER_ID;
     }
 
-    if (submesh.cluster_node_id != INVALID_RENDER_ID)
+    if (section.cluster_node_id != INVALID_RENDER_ID)
     {
-        m_cluster_nodes.remove(submesh.cluster_node_id);
-        submesh.cluster_node_id = INVALID_RENDER_ID;
+        m_cluster_nodes.remove(section.cluster_node_id);
+        section.cluster_node_id = INVALID_RENDER_ID;
     }
 
-    m_submeshes.remove(submesh_id);
+    m_sections.remove(section_id);
 }
 
 void geometry_manager::add_attribute(
@@ -309,24 +309,24 @@ void geometry_manager::upload(gpu_buffer_uploader* uploader)
     m_attribute_upload_requests.clear();
 
     auto get_vertex_attribute_offset = [&](const geometry* geometry,
-                                           std::uint32_t submesh_index,
+                                           std::uint32_t section_index,
                                            geometry_attribute_type type) -> std::uint32_t
     {
         std::uint32_t vertex_offset = get_vertex_buffer_offset(geometry->get_geometry_id());
-        std::uint32_t attribute_offset = geometry->get_attribute_buffer_offset(type, submesh_index);
+        std::uint32_t attribute_offset = geometry->get_attribute_buffer_offset(type, section_index);
         return vertex_offset + attribute_offset;
     };
 
-    m_submeshes.update(
+    m_sections.update(
         [&](const gpu_geometry& gpu_geometry) -> shader::geometry_data
         {
             const auto* geometry = m_geometries[gpu_geometry.geometry_id.get_index()].geometry;
-            const auto& submesh = geometry->get_submesh(gpu_geometry.submesh_index);
+            const auto& section = geometry->get_section(gpu_geometry.section_index);
 
             shader::geometry_data data = {
-                .bounding_box_min = submesh.bounding_box.min,
-                .bounding_box_max = submesh.bounding_box.max,
-                .bounding_sphere = submesh.bounding_sphere,
+                .bounding_box_min = section.bounding_box.min,
+                .bounding_box_max = section.bounding_box.max,
+                .bounding_sphere = section.bounding_sphere,
             };
 
             if (geometry->is_clustered())
@@ -339,11 +339,11 @@ void geometry_manager::upload(gpu_buffer_uploader* uploader)
 
                 index_offset += geometry->get_attribute_buffer_offset(
                     GEOMETRY_ATTRIBUTE_INDEX,
-                    gpu_geometry.submesh_index);
+                    gpu_geometry.section_index);
                 index_offset /= sizeof(std::uint32_t);
 
                 data.index_offset = index_offset;
-                data.index_count = submesh.index_count;
+                data.index_count = section.index_count;
 
                 data.vertex_buffer =
                     get_vertex_buffer(geometry->get_geometry_id())->get_srv()->get_bindless();
@@ -369,7 +369,7 @@ void geometry_manager::upload(gpu_buffer_uploader* uploader)
                         {
                             attribute_offset = get_vertex_attribute_offset(
                                 geometry->get_attribute_source(),
-                                gpu_geometry.submesh_index,
+                                gpu_geometry.section_index,
                                 type);
 
                             shared = 1;
@@ -378,7 +378,7 @@ void geometry_manager::upload(gpu_buffer_uploader* uploader)
                         {
                             attribute_offset = get_vertex_attribute_offset(
                                 geometry,
-                                gpu_geometry.submesh_index,
+                                gpu_geometry.section_index,
                                 type);
                         }
 
@@ -484,7 +484,7 @@ void geometry_manager::mark_dirty(geometry_id geometry_id)
 }
 
 void geometry_manager::add_clusters(
-    gpu_geometry& submesh,
+    gpu_geometry& section,
     std::span<const cluster> clusters,
     std::span<const cluster_node> cluster_nodes)
 {
@@ -510,15 +510,15 @@ void geometry_manager::add_clusters(
     std::uint32_t cluster_offset = m_clusters.add(cluster_count);
     std::uint32_t cluster_node_offset = m_cluster_nodes.add(cluster_node_count);
 
-    submesh.cluster_id = cluster_offset;
-    submesh.cluster_node_id = cluster_node_offset;
+    section.cluster_id = cluster_offset;
+    section.cluster_node_id = cluster_node_offset;
 
     std::queue<std::pair<std::uint32_t, render_id>> queue;
     queue.emplace(0, cluster_node_offset);
     ++cluster_node_offset;
 
     std::uint32_t stream_offset_base =
-        m_geometries[submesh.geometry_id.get_index()].arenas[GEOMETRY_BUFFER_CLUSTER_STREAM].offset;
+        m_geometries[section.geometry_id.get_index()].arenas[GEOMETRY_BUFFER_CLUSTER_STREAM].offset;
 
     while (!queue.empty())
     {

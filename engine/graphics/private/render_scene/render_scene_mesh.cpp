@@ -15,21 +15,20 @@ render_scene_mesh::geometry_snapshot::geometry_snapshot(geometry* geometry)
     : source(geometry)
 {
     id = geometry != nullptr ? geometry->get_geometry_id() : INVALID_GEOMETRY_ID;
-    submeshes.clear();
+    sections.clear();
 
     if (geometry == nullptr)
     {
         return;
     }
 
-    submeshes.reserve(geometry->get_submesh_count());
+    sections.reserve(geometry->get_section_count());
 
-    for (std::uint32_t i = 0; i < geometry->get_submesh_count(); ++i)
+    for (std::uint32_t i = 0; i < geometry->get_section_count(); ++i)
     {
-        const auto& submesh = geometry->get_submesh(i);
-
-        submeshes.push_back({
-            .bounding_sphere = submesh.bounding_sphere,
+        sections.push_back({
+            .id = geometry->get_section_id(i),
+            .bounding_sphere = geometry->get_section(i).bounding_sphere,
         });
     }
 }
@@ -110,9 +109,9 @@ void render_scene_mesh::set_mesh_geometry(render_id mesh_id, geometry* geometry)
     {
         auto& instance = m_instances[instance_id];
 
-        if (instance.submesh_index >= geometry->get_submesh_count())
+        if (instance.section_index >= geometry->get_section_count())
         {
-            instance.submesh_index = UINT32_MAX;
+            instance.section_index = UINT32_MAX;
         }
 
         m_instances.mark_dirty(instance_id);
@@ -152,11 +151,11 @@ void render_scene_mesh::remove_instance(render_id instance_id)
     {
         auto& geometry = m_geometries[mesh.geometry];
 
-        if (instance.submesh_index < geometry.submeshes.size())
+        if (instance.section_index < geometry.sections.size())
         {
             m_invalidation_regions.push_back(
                 sphere::transform(
-                    geometry.submeshes[instance.submesh_index].bounding_sphere,
+                    geometry.sections[instance.section_index].bounding_sphere,
                     mesh.matrix_m,
                     mesh.scale.w));
         }
@@ -172,11 +171,11 @@ void render_scene_mesh::remove_instance(render_id instance_id)
     mark_batch_dirty(instance_id);
 }
 
-void render_scene_mesh::set_instance_geometry(render_id instance_id, std::uint32_t submesh_index)
+void render_scene_mesh::set_instance_geometry(render_id instance_id, std::uint32_t section_index)
 {
     auto& instance = m_instances[instance_id];
 
-    if (instance.submesh_index == submesh_index)
+    if (instance.section_index == section_index)
     {
         return;
     }
@@ -185,7 +184,7 @@ void render_scene_mesh::set_instance_geometry(render_id instance_id, std::uint32
 
     if (mesh.geometry == UINT32_MAX)
     {
-        instance.submesh_index = submesh_index;
+        instance.section_index = section_index;
         m_instances.mark_dirty(instance_id);
         return;
     }
@@ -194,26 +193,26 @@ void render_scene_mesh::set_instance_geometry(render_id instance_id, std::uint32
 
     if (mesh.flags & MESH_STATIC)
     {
-        if (instance.submesh_index < geometry.submeshes.size())
+        if (instance.section_index < geometry.sections.size())
         {
             m_invalidation_regions.push_back(
                 sphere::transform(
-                    geometry.submeshes[instance.submesh_index].bounding_sphere,
+                    geometry.sections[instance.section_index].bounding_sphere,
                     mesh.matrix_m,
                     mesh.scale.w));
         }
 
-        if (submesh_index < geometry.submeshes.size())
+        if (section_index < geometry.sections.size())
         {
             m_invalidation_regions.push_back(
                 sphere::transform(
-                    geometry.submeshes[submesh_index].bounding_sphere,
+                    geometry.sections[section_index].bounding_sphere,
                     mesh.matrix_m,
                     mesh.scale.w));
         }
     }
 
-    instance.submesh_index = submesh_index;
+    instance.section_index = section_index;
 
     m_instances.mark_dirty(instance_id);
 
@@ -376,12 +375,13 @@ void render_scene_mesh::update_instances(
 
             return {
                 .mesh_id = instance.mesh_id,
-                .submesh_id = instance.submesh_index == UINT32_MAX ?
+                .section_id = instance.section_index == UINT32_MAX ?
                                   UINT32_MAX :
-                                  geometry->get_submesh_id(instance.submesh_index),
-                .batches = instance.render_batch_id << 16 | instance.shadow_batch_id,
+                                  geometry->get_section_id(instance.section_index),
                 .material_address =
                     material_manager->get_material_constant_address(material->get_material_id()),
+                .render_batch_id = instance.render_batch_id,
+                .shadow_batch_id = instance.shadow_batch_id,
             };
         },
         [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
@@ -423,15 +423,18 @@ void render_scene_mesh::update_batch(gpu_buffer_uploader& uploader)
         {
             const auto& instance = m_instances[instance_id];
 
-            geometry_id geometry_id = m_geometries[m_meshes[instance.mesh_id].geometry].id;
-            material_id material_id = m_materials[instance.material].id;
+            const auto& geometry = m_geometries[m_meshes[instance.mesh_id].geometry];
+            const auto& material = m_materials[instance.material];
 
             added_instances.push_back({
                 .instance_id = instance_id,
-                .geometry_id = geometry_id,
-                .material_id = material_id,
+                .geometry_id = geometry.id,
+                .section_id = geometry.sections[instance.section_index].id,
+                .material_id = material.id,
             });
         }
+
+        m_instance_flags[instance_id] &= ~INSTANCE_FLAG_BATCH_DIRTY;
     }
 
     auto render_batch_ids = m_primary_batcher.add_instances(added_instances);

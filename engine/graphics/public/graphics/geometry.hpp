@@ -13,7 +13,7 @@ namespace violet
 using geometry_id = render_version_id;
 static constexpr geometry_id INVALID_GEOMETRY_ID = {};
 
-using submesh_id = render_id;
+using section_id = render_id;
 
 enum geometry_attribute_type
 {
@@ -41,7 +41,7 @@ enum geometry_flag
 };
 using geometry_flags = std::uint32_t;
 
-struct geometry_submesh
+struct geometry_section
 {
     std::uint32_t vertex_offset;
     std::uint32_t index_offset;
@@ -230,21 +230,21 @@ public:
         return *this;
     }
 
-    geometry_builder& add_submesh(const geometry_submesh& submesh)
+    geometry_builder& add_section(const geometry_section& section)
     {
-        m_submeshes.emplace_back(submesh);
+        m_sections.emplace_back(section);
         return *this;
     }
 
-    geometry_builder& add_submeshes(std::span<const geometry_submesh> submeshes)
+    geometry_builder& add_sections(std::span<const geometry_section> sections)
     {
-        m_submeshes.insert(m_submeshes.end(), submeshes.begin(), submeshes.end());
+        m_sections.insert(m_sections.end(), sections.begin(), sections.end());
         return *this;
     }
 
-    geometry_builder& reserve_submeshes(std::size_t capacity)
+    geometry_builder& reserve_sections(std::size_t capacity)
     {
-        m_submeshes.reserve(capacity);
+        m_sections.reserve(capacity);
         return *this;
     }
 
@@ -267,7 +267,7 @@ private:
 
     std::vector<std::byte> m_cluster_data;
 
-    std::vector<geometry_submesh> m_submeshes;
+    std::vector<geometry_section> m_sections;
 
     friend class geometry;
 };
@@ -411,19 +411,19 @@ public:
         return m_index_count;
     }
 
-    const geometry_submesh& get_submesh(std::uint32_t submesh_index) const noexcept
+    const geometry_section& get_section(std::uint32_t section_index) const noexcept
     {
-        return m_submeshes[submesh_index];
+        return m_sections[section_index];
     }
 
-    const std::vector<geometry_submesh>& get_submeshes() const noexcept
+    const std::vector<geometry_section>& get_sections() const noexcept
     {
-        return m_submeshes;
+        return m_sections;
     }
 
-    std::uint32_t get_submesh_count() const noexcept
+    std::uint32_t get_section_count() const noexcept
     {
-        return static_cast<std::uint32_t>(m_submeshes.size());
+        return static_cast<std::uint32_t>(m_sections.size());
     }
 
     void set_additional_buffer(
@@ -473,9 +473,9 @@ public:
         return m_geometry_id;
     }
 
-    submesh_id get_submesh_id(std::uint32_t submesh_index) const
+    section_id get_section_id(std::uint32_t section_index) const
     {
-        return m_submesh_ids[submesh_index];
+        return m_section_ids[section_index];
     }
 
     std::uint32_t get_attribute_buffer_offset(geometry_attribute_type type) const
@@ -485,14 +485,14 @@ public:
 
     std::uint32_t get_attribute_buffer_offset(
         geometry_attribute_type type,
-        std::uint32_t submesh_index) const
+        std::uint32_t section_index) const
     {
-        const auto& submesh = m_submeshes[submesh_index];
+        const auto& section = m_sections[section_index];
 
-        std::uint32_t submesh_offset =
-            type == GEOMETRY_ATTRIBUTE_INDEX ? submesh.index_offset : submesh.vertex_offset;
+        std::uint32_t section_offset =
+            type == GEOMETRY_ATTRIBUTE_INDEX ? section.index_offset : section.vertex_offset;
 
-        return m_attributes[type].offset + submesh_offset * m_attributes[type].stride;
+        return m_attributes[type].offset + section_offset * m_attributes[type].stride;
     }
 
     void update();
@@ -522,7 +522,7 @@ private:
     {
         DIRTY_FLAG_NONE = 0,
         DIRTY_FLAG_BUFFER = 1 << 0,
-        DIRTY_FLAG_SUBMESH = 1 << 1,
+        DIRTY_FLAG_SECTION = 1 << 1,
         DIRTY_FLAG_DISTANCE_FIELD = 1 << 2,
         DIRTY_FLAG_BLAS = 1 << 3,
     };
@@ -563,14 +563,14 @@ private:
     }
 
     void update_buffer();
-    void update_submesh();
+    void update_section();
     void update_distance_field();
     void update_blas();
 
     void mark_dirty(dirty_flags dirty_flags);
 
     std::array<geometry_attribute, GEOMETRY_ATTRIBUTE_COUNT> m_attributes;
-    std::array<std::uint8_t, GEOMETRY_ATTRIBUTE_COUNT> m_attribute_dirty_flags;
+    std::array<std::uint8_t, GEOMETRY_ATTRIBUTE_COUNT> m_attribute_dirty_flags{};
 
     geometry* m_attribute_source{nullptr};
 
@@ -584,8 +584,8 @@ private:
 
     std::vector<std::byte> m_cluster_data;
 
-    std::vector<geometry_submesh> m_submeshes;
-    std::vector<submesh_id> m_submesh_ids;
+    std::vector<geometry_section> m_sections;
+    std::vector<section_id> m_section_ids;
 
     std::unique_ptr<geometry_sdf> m_sdf;
     std::unique_ptr<geometry_blas> m_blas;

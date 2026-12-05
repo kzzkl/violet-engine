@@ -21,7 +21,7 @@ public:
         rdg_buffer* mesh_draw_infos;
         rdg_buffer* cluster_draw_commands;
         rdg_buffer* cluster_draw_infos;
-        rdg_buffer* batch_instance_counts;
+        rdg_buffer* draw_counts;
 
         std::span<rdg_texture*> gbuffers;
         rdg_texture* depth_buffer;

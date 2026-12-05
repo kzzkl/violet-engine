@@ -114,7 +114,7 @@ sphere_geometry::sphere_geometry(
         .set_tangents(tangents)
         .set_uvs(uvs)
         .set_indexes(indexes)
-        .add_submesh({
+        .add_section({
             .index_count = static_cast<std::uint32_t>(indexes.size()),
             .bounding_box = bounding_box,
             .bounding_sphere = sphere3f{vec3f{0.0f, 0.0f, 0.0f}, radius},

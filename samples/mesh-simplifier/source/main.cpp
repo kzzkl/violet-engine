@@ -58,12 +58,12 @@ private:
                 m_original_geometry->set_tangents(geometry_data.tangents);
                 m_original_geometry->set_uvs(geometry_data.uvs);
                 m_original_geometry->set_indexes(geometry_data.indexes);
-                for (const auto& submesh : geometry_data.submeshes)
+                for (const auto& section : geometry_data.sections)
                 {
-                    m_original_geometry->add_submesh(
-                        submesh.vertex_offset,
-                        submesh.index_offset,
-                        submesh.index_count);
+                    m_original_geometry->add_section(
+                        section.vertex_offset,
+                        section.index_offset,
+                        section.index_count);
                 }
 
                 std::size_t texture_offset = m_textures.size();
@@ -127,7 +127,7 @@ private:
 
         auto& mesh = world.get_component<mesh_component>(m_model);
         mesh.geometry = m_original_geometry.get();
-        mesh.submeshes.push_back({
+        mesh.sections.push_back({
             .index = 0,
             .material = m_material.get(),
         });
@@ -138,7 +138,7 @@ private:
         m_simplified_geometry->set_tangents(m_original_geometry->get_tangents());
         m_simplified_geometry->set_uvs(m_original_geometry->get_uvs());
         m_simplified_geometry->set_indexes(m_original_geometry->get_indexes());
-        m_simplified_geometry->add_submesh(0, 0, m_original_geometry->get_indexes().size());
+        m_simplified_geometry->add_section(0, 0, m_original_geometry->get_indexes().size());
 
         m_edge_material = std::make_unique<unlit_material>();
         m_edge_material->set_cull_mode(RHI_CULL_MODE_NONE);
@@ -147,14 +147,14 @@ private:
         m_edge_material->set_color({1.0f, 0.0f, 0.0f});
 
         m_edge_geometry = std::make_unique<geometry>();
-        m_edge_geometry->add_submesh(0, 0, 0);
+        m_edge_geometry->add_section(0, 0, 0);
 
         auto edge_entity = world.create();
         world.add_component<transform_component, mesh_component, scene_component>(edge_entity);
 
         auto& edge_mesh = world.get_component<mesh_component>(edge_entity);
         edge_mesh.geometry = m_edge_geometry.get();
-        edge_mesh.submeshes.push_back({
+        edge_mesh.sections.push_back({
             .index = 0,
             .material = m_edge_material.get(),
         });
@@ -213,15 +213,15 @@ private:
             m_simplified_geometry->set_tangents(tangents);
             m_simplified_geometry->set_uvs(uvs);
             m_simplified_geometry->set_indexes(indexes);
-            m_simplified_geometry->clear_submeshes();
-            m_simplified_geometry->add_submesh(0, 0, indexes.size());
+            m_simplified_geometry->clear_sections();
+            m_simplified_geometry->add_section(0, 0, indexes.size());
 
             std::vector<std::uint32_t> edge_indexes(output.edge_vertices.size());
             std::iota(edge_indexes.begin(), edge_indexes.end(), 0);
             m_edge_geometry->set_positions(output.edge_vertices);
             m_edge_geometry->set_indexes(edge_indexes);
-            m_edge_geometry->clear_submeshes();
-            m_edge_geometry->add_submesh(0, 0, edge_indexes.size());
+            m_edge_geometry->clear_sections();
+            m_edge_geometry->add_section(0, 0, edge_indexes.size());
         }
 
         static bool show_edge = false;
@@ -230,11 +230,11 @@ private:
             auto& mesh = world.get_component<mesh_component>(m_model);
             if (show_edge)
             {
-                mesh.submeshes.clear();
+                mesh.sections.clear();
             }
             else
             {
-                mesh.submeshes.push_back({
+                mesh.sections.push_back({
                     .index = 0,
                     .material = m_material.get(),
                 });
@@ -247,11 +247,11 @@ private:
             auto& mesh = world.get_component<mesh_component>(m_model);
             if (show_line)
             {
-                mesh.submeshes[0].material = m_line_material.get();
+                mesh.sections[0].material = m_line_material.get();
             }
             else
             {
-                mesh.submeshes[0].material = m_material.get();
+                mesh.sections[0].material = m_material.get();
             }
         }
     }

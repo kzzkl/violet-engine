@@ -19,9 +19,9 @@ geometry::~geometry()
 
     auto* geometry_manager = device.get_geometry_manager();
 
-    for (auto& submesh_id : m_submesh_ids)
+    for (auto& section_id : m_section_ids)
     {
-        geometry_manager->remove_submesh(submesh_id);
+        geometry_manager->remove_section(section_id);
     }
 
     geometry_manager->remove_geometry(m_geometry_id);
@@ -29,7 +29,7 @@ geometry::~geometry()
 
 void geometry::initialize(const geometry_builder& builder)
 {
-    assert(m_submeshes.empty() && !builder.m_submeshes.empty());
+    assert(m_sections.empty() && !builder.m_sections.empty());
 
     m_flags = builder.m_flags;
     m_attribute_source = builder.m_attribute_source;
@@ -48,7 +48,7 @@ void geometry::initialize(const geometry_builder& builder)
         initialize_mesh(builder);
     }
 
-    m_submeshes = builder.m_submeshes;
+    m_sections = builder.m_sections;
 
     if (!is_clustered())
     {
@@ -57,38 +57,38 @@ void geometry::initialize(const geometry_builder& builder)
 
         std::vector<vec3f> points;
 
-        for (auto& submesh : m_submeshes)
+        for (auto& section : m_sections)
         {
-            if (submesh.bounding_box && submesh.bounding_sphere)
+            if (section.bounding_box && section.bounding_sphere)
             {
                 continue;
             }
 
             points.clear();
-            points.reserve(submesh.index_count);
+            points.reserve(section.index_count);
 
-            for (std::size_t i = 0; i < submesh.index_count; ++i)
+            for (std::size_t i = 0; i < section.index_count; ++i)
             {
                 points.push_back(
-                    positions[indexes[submesh.index_offset + i] + submesh.vertex_offset]);
+                    positions[indexes[section.index_offset + i] + section.vertex_offset]);
             }
 
-            if (!submesh.bounding_box)
+            if (!section.bounding_box)
             {
-                submesh.bounding_box = box::create(points);
+                section.bounding_box = box::create(points);
             }
 
-            if (!submesh.bounding_sphere)
+            if (!section.bounding_sphere)
             {
-                submesh.bounding_sphere = sphere::create(points);
+                section.bounding_sphere = sphere::create(points);
             }
         }
     }
 
-    mark_dirty(DIRTY_FLAG_SUBMESH);
+    mark_dirty(DIRTY_FLAG_SECTION);
 
-    m_submesh_ids.clear();
-    m_submesh_ids.resize(m_submeshes.size(), INVALID_RENDER_ID);
+    m_section_ids.clear();
+    m_section_ids.resize(m_sections.size(), INVALID_RENDER_ID);
 
     if (m_flags & GEOMETRY_FLAG_SDF)
     {
@@ -186,9 +186,9 @@ void geometry::update()
         update_buffer();
     }
 
-    if (m_dirty_flags & DIRTY_FLAG_SUBMESH)
+    if (m_dirty_flags & DIRTY_FLAG_SECTION)
     {
-        update_submesh();
+        update_section();
     }
 
     if (m_dirty_flags & DIRTY_FLAG_DISTANCE_FIELD)
@@ -258,6 +258,7 @@ void geometry::initialize_mesh(const geometry_builder& builder)
             }
 
             m_attributes[i].shared = false;
+            m_attribute_dirty_flags[i] = true;
         }
         else
         {
@@ -348,15 +349,15 @@ void geometry::update_buffer()
     }
 }
 
-void geometry::update_submesh()
+void geometry::update_section()
 {
     auto* geometry_manager = render_device::instance().get_geometry_manager();
 
-    for (std::uint32_t i = 0; i < m_submeshes.size(); ++i)
+    for (std::uint32_t i = 0; i < m_sections.size(); ++i)
     {
-        if (m_submesh_ids[i] == INVALID_RENDER_ID)
+        if (m_section_ids[i] == INVALID_RENDER_ID)
         {
-            m_submesh_ids[i] = geometry_manager->add_submesh(m_geometry_id, i);
+            m_section_ids[i] = geometry_manager->add_section(m_geometry_id, i);
         }
     }
 }
@@ -380,16 +381,16 @@ void geometry::update_blas()
     // auto& device = render_device::instance();
     // auto* geometry_manager = device.get_geometry_manager();
 
-    // std::vector<rhi_acceleration_structure_desc::submesh> submeshes(m_submeshes.size());
+    // std::vector<rhi_acceleration_structure_desc::section> sections(m_sections.size());
     // std::ranges::transform(
-    //     m_submeshes,
-    //     submeshes.begin(),
-    //     [](const geometry_submesh& submesh)
+    //     m_sections,
+    //     sections.begin(),
+    //     [](const geometry_section& section)
     //     {
-    //         return rhi_acceleration_structure_desc::submesh{
-    //             .vertex_offset = submesh.vertex_offset,
-    //             .index_offset = submesh.index_offset,
-    //             .index_count = submesh.index_count,
+    //         return rhi_acceleration_structure_desc::section{
+    //             .vertex_offset = section.vertex_offset,
+    //             .index_offset = section.index_offset,
+    //             .index_count = section.index_count,
     //         };
     //     });
 
@@ -412,8 +413,8 @@ void geometry::update_blas()
     //             .index_size = sizeof(std::uint32_t),
     //             .index_buffer = geometry_manager->get_index_buffer()->get_rhi(),
     //             .index_buffer_offset = index_buffer_offset,
-    //             .submeshes = submeshes.data(),
-    //             .submesh_count = static_cast<std::uint32_t>(submeshes.size()),
+    //             .sections = sections.data(),
+    //             .section_count = static_cast<std::uint32_t>(sections.size()),
     //         },
     // });
 }

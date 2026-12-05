@@ -268,7 +268,7 @@ void mesh::initialize_interpolation(uint3 primitive_indexes, float2 coord, float
 #endif
 
 #if USE_RASTER_INTERPOLATION
-mesh load_mesh(mesh_draw_info draw_info, uint vertex_id, uint mesh_buffer, uint geometry_buffer)
+mesh load_mesh(mesh_draw_info draw_info, uint vertex_id, uint mesh_buffer, uint section_buffer)
 {
     mesh mesh;
 
@@ -277,14 +277,14 @@ mesh load_mesh(mesh_draw_info draw_info, uint vertex_id, uint mesh_buffer, uint 
     StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[mesh_buffer];
     mesh.data = meshes[draw_info.mesh_id];
 
-    StructuredBuffer<geometry_data> geometries = ResourceDescriptorHeap[geometry_buffer];
-    geometry_data geometry = geometries[draw_info.geometry_id];
+    StructuredBuffer<section_data> sections = ResourceDescriptorHeap[section_buffer];
+    section_data section = sections[draw_info.section_id];
 
     [unroll]
     for (uint i = 0; i < GEOMETRY_ATTRIBUTE_COUNT; ++i)
     {
-        mesh.attribute_offsets[i] = geometry.get_attribute_offset(i);
-        mesh.attribute_buffers[i] = geometry.is_attribute_valid(i) ? geometry.get_attribute_buffer(i) : 0xFFFFFFFF;
+        mesh.attribute_offsets[i] = section.get_attribute_offset(i);
+        mesh.attribute_buffers[i] = section.is_attribute_valid(i) ? section.get_attribute_buffer(i) : 0xFFFFFFFF;
     }
 
     mesh.vertex_id = vertex_id;

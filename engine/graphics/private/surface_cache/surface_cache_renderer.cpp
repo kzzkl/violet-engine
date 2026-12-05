@@ -29,7 +29,7 @@ struct surface_cache_vs : public shader_vs
     struct constant_data
     {
         mat4f matrix_vp;
-        std::uint32_t submesh_id;
+        std::uint32_t section_id;
         std::uint32_t geometry_buffer;
 
         std::uint32_t vertex_buffer;
@@ -98,13 +98,13 @@ void surface_cache_renderer::render(
         {
             bool clear = true;
 
-            for (const auto& [submesh_index, material] : item.materials)
+            for (const auto& [section_index, material] : item.materials)
             {
                 render_surface(
                     graph,
                     item.geometry,
                     material,
-                    submesh_index,
+                    section_index,
                     i,
                     item.faces[i].width,
                     item.faces[i].height,
@@ -121,7 +121,7 @@ void surface_cache_renderer::render_surface(
     render_graph& graph,
     geometry* geometry,
     material* material,
-    std::uint32_t submesh_index,
+    std::uint32_t section_index,
     std::uint32_t face,
     std::uint32_t width,
     std::uint32_t height,
@@ -163,8 +163,8 @@ void surface_cache_renderer::render_surface(
     {
         mat4f matrix_vp;
 
-        std::uint32_t submesh_id;
-        const geometry_submesh* submesh;
+        std::uint32_t section_id;
+        const geometry_section* section;
 
         rhi_buffer* vertex_buffer;
         rhi_buffer* index_buffer;
@@ -203,9 +203,9 @@ void surface_cache_renderer::render_surface(
 
             data.matrix_vp = matrix_vp;
 
-            data.submesh_id = geometry->get_submesh_id(submesh_index);
+            data.section_id = geometry->get_section_id(section_index);
 
-            data.submesh = &geometry->get_submesh(submesh_index);
+            data.section = &geometry->get_section(section_index);
 
             data.vertex_buffer = geometry_manager->get_vertex_buffer(geometry->get_geometry_id());
             data.index_buffer = geometry_manager->get_index_buffer(geometry->get_geometry_id());
@@ -230,7 +230,7 @@ void surface_cache_renderer::render_surface(
             command.set_constant(
                 surface_cache_vs::constant_data{
                     .matrix_vp = data.matrix_vp,
-                    .submesh_id = data.submesh_id,
+                    .section_id = data.section_id,
                     .geometry_buffer = data.geometry_buffer,
                     .vertex_buffer = data.vertex_buffer->get_srv()->get_bindless(),
                     .material_buffer = data.material_buffer,
@@ -255,9 +255,9 @@ void surface_cache_renderer::render_surface(
             };
             command.set_scissor(std::span(&scissor_rect, 1));
 
-            if (!data.submesh->clusters.empty())
+            if (!data.section->clusters.empty())
             {
-                for (const auto& cluster : data.submesh->clusters)
+                for (const auto& cluster : data.section->clusters)
                 {
                     if (cluster.lod != 0)
                     {
@@ -273,9 +273,9 @@ void surface_cache_renderer::render_surface(
             else
             {
                 command.draw_indexed(
-                    data.submesh->index_offset + data.index_offset,
-                    data.submesh->index_count,
-                    data.submesh->vertex_offset);
+                    data.section->index_offset + data.index_offset,
+                    data.section->index_count,
+                    data.section->vertex_offset);
             }
         });
 }

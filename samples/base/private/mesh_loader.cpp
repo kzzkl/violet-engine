@@ -87,15 +87,15 @@ bool read_node(std::ifstream& fin, mesh_loader::scene_data& scene_data)
     {
         read(fin, mesh.geometry);
 
-        std::uint32_t submesh_count;
-        read(fin, submesh_count);
+        std::uint32_t section_count;
+        read(fin, section_count);
 
-        mesh.submeshes.resize(submesh_count);
-        mesh.materials.resize(submesh_count);
+        mesh.sections.resize(section_count);
+        mesh.materials.resize(section_count);
 
-        for (std::uint32_t i = 0; i < submesh_count; ++i)
+        for (std::uint32_t i = 0; i < section_count; ++i)
         {
-            read(fin, mesh.submeshes[i]);
+            read(fin, mesh.sections[i]);
             read(fin, mesh.materials[i]);
         }
     }
@@ -128,12 +128,12 @@ bool write_node(std::ofstream& fout, const mesh_loader::scene_data& scene_data)
     {
         write(fout, mesh.geometry);
 
-        auto submesh_count = static_cast<std::uint32_t>(mesh.submeshes.size());
-        write(fout, submesh_count);
+        auto section_count = static_cast<std::uint32_t>(mesh.sections.size());
+        write(fout, section_count);
 
-        for (std::uint32_t i = 0; i < submesh_count; ++i)
+        for (std::uint32_t i = 0; i < section_count; ++i)
         {
-            write(fout, mesh.submeshes[i]);
+            write(fout, mesh.sections[i]);
             write(fout, mesh.materials[i]);
         }
     }
@@ -193,19 +193,19 @@ bool read_geometry(std::ifstream& fin, mesh_loader::scene_data& scene_data)
             }
         }
 
-        std::uint32_t submesh_count;
-        read(fin, submesh_count);
-        geometry.submeshes.resize(submesh_count);
+        std::uint32_t section_count;
+        read(fin, section_count);
+        geometry.sections.resize(section_count);
 
         if (flags & GEOMETRY_HAS_CLUSTER)
         {
-            for (auto& submesh : geometry.submeshes)
+            for (auto& section : geometry.sections)
             {
                 std::uint32_t cluster_count;
                 read(fin, cluster_count);
-                submesh.clusters.resize(cluster_count);
+                section.clusters.resize(cluster_count);
 
-                for (auto& cluster : submesh.clusters)
+                for (auto& cluster : section.clusters)
                 {
                     read(fin, cluster.data_offset);
                     read(fin, cluster.data_size);
@@ -220,9 +220,9 @@ bool read_geometry(std::ifstream& fin, mesh_loader::scene_data& scene_data)
 
                 std::uint32_t cluster_node_count;
                 read(fin, cluster_node_count);
-                submesh.cluster_nodes.resize(cluster_node_count);
+                section.cluster_nodes.resize(cluster_node_count);
 
-                for (auto& cluster_node : submesh.cluster_nodes)
+                for (auto& cluster_node : section.cluster_nodes)
                 {
                     read(fin, cluster_node.bounding_box);
                     read(fin, cluster_node.bounding_sphere);
@@ -239,19 +239,19 @@ bool read_geometry(std::ifstream& fin, mesh_loader::scene_data& scene_data)
                     read(fin, cluster_node.child_count);
                 }
 
-                submesh.bounding_box = submesh.cluster_nodes[0].bounding_box;
-                submesh.bounding_sphere = submesh.cluster_nodes[0].bounding_sphere;
+                section.bounding_box = section.cluster_nodes[0].bounding_box;
+                section.bounding_sphere = section.cluster_nodes[0].bounding_sphere;
             }
         }
         else
         {
-            for (auto& submesh : geometry.submeshes)
+            for (auto& section : geometry.sections)
             {
-                read(fin, submesh.vertex_offset);
-                read(fin, submesh.index_offset);
-                read(fin, submesh.index_count);
-                read(fin, submesh.bounding_box);
-                read(fin, submesh.bounding_sphere);
+                read(fin, section.vertex_offset);
+                read(fin, section.index_offset);
+                read(fin, section.index_count);
+                read(fin, section.bounding_box);
+                read(fin, section.bounding_sphere);
             }
         }
 
@@ -307,17 +307,17 @@ bool write_geometry(std::ofstream& fout, const mesh_loader::scene_data& scene_da
             }
         }
 
-        auto submesh_count = static_cast<std::uint32_t>(geometry.submeshes.size());
-        write(fout, submesh_count);
+        auto section_count = static_cast<std::uint32_t>(geometry.sections.size());
+        write(fout, section_count);
 
         if (flags & GEOMETRY_HAS_CLUSTER)
         {
-            for (const auto& submesh : geometry.submeshes)
+            for (const auto& section : geometry.sections)
             {
-                auto cluster_count = static_cast<std::uint32_t>(submesh.clusters.size());
+                auto cluster_count = static_cast<std::uint32_t>(section.clusters.size());
                 write(fout, cluster_count);
 
-                for (const auto& cluster : submesh.clusters)
+                for (const auto& cluster : section.clusters)
                 {
                     write(fout, cluster.data_offset);
                     write(fout, cluster.data_size);
@@ -330,10 +330,10 @@ bool write_geometry(std::ofstream& fout, const mesh_loader::scene_data& scene_da
                     write(fout, cluster.lod);
                 }
 
-                auto cluster_node_count = static_cast<std::uint32_t>(submesh.cluster_nodes.size());
+                auto cluster_node_count = static_cast<std::uint32_t>(section.cluster_nodes.size());
                 write(fout, cluster_node_count);
 
-                for (const auto& cluster_node : submesh.cluster_nodes)
+                for (const auto& cluster_node : section.cluster_nodes)
                 {
                     write(fout, cluster_node.bounding_box);
                     write(fout, cluster_node.bounding_sphere);
@@ -349,13 +349,13 @@ bool write_geometry(std::ofstream& fout, const mesh_loader::scene_data& scene_da
         }
         else
         {
-            for (const auto& submesh : geometry.submeshes)
+            for (const auto& section : geometry.sections)
             {
-                write(fout, submesh.vertex_offset);
-                write(fout, submesh.index_offset);
-                write(fout, submesh.index_count);
-                write(fout, submesh.bounding_box);
-                write(fout, submesh.bounding_sphere);
+                write(fout, section.vertex_offset);
+                write(fout, section.index_offset);
+                write(fout, section.index_count);
+                write(fout, section.bounding_box);
+                write(fout, section.bounding_sphere);
             }
         }
 
@@ -536,23 +536,23 @@ bool mesh_loader_generate_clusters(mesh_loader::scene_data& scene_data)
                 .indexes = geometry_data.indexes,
             };
 
-            for (const auto& submesh_data : geometry_data.submeshes)
+            for (const auto& section_data : geometry_data.sections)
             {
-                input.submeshes.push_back({
-                    .vertex_offset = submesh_data.vertex_offset,
-                    .index_offset = submesh_data.index_offset,
-                    .index_count = submesh_data.index_count,
+                input.sections.push_back({
+                    .vertex_offset = section_data.vertex_offset,
+                    .index_offset = section_data.index_offset,
+                    .index_count = section_data.index_count,
                 });
             }
 
             geometry_tool::cluster_output output = geometry_tool::generate_clusters(input);
             geometry_data.cluster_data = std::move(output.data);
 
-            for (std::size_t i = 0; i < geometry_data.submeshes.size(); ++i)
+            for (std::size_t i = 0; i < geometry_data.sections.size(); ++i)
             {
-                geometry_data.submeshes[i] = {
-                    .clusters = std::move(output.submeshes[i].clusters),
-                    .cluster_nodes = std::move(output.submeshes[i].cluster_nodes),
+                geometry_data.sections[i] = {
+                    .clusters = std::move(output.sections[i].clusters),
+                    .cluster_nodes = std::move(output.sections[i].cluster_nodes),
                 };
             }
 
@@ -634,26 +634,26 @@ bool mesh_loader_generate_distance_field(mesh_loader::scene_data& scene_data)
 
             std::vector<std::uint32_t> indexes;
             std::size_t index_count = 0;
-            for (const auto& submesh : geometry.submeshes)
+            for (const auto& section : geometry.sections)
             {
-                index_count += submesh.index_count;
+                index_count += section.index_count;
             }
             indexes.resize(index_count);
 
             std::uint32_t index_offset = 0;
-            for (std::size_t i = 0; i < geometry.submeshes.size(); ++i)
+            for (std::size_t i = 0; i < geometry.sections.size(); ++i)
             {
-                const auto& submesh = geometry.submeshes[i];
+                const auto& section = geometry.sections[i];
                 std::ranges::transform(
-                    geometry.indexes.begin() + submesh.index_offset,
-                    geometry.indexes.begin() + submesh.index_offset + submesh.index_count,
+                    geometry.indexes.begin() + section.index_offset,
+                    geometry.indexes.begin() + section.index_offset + section.index_count,
                     indexes.begin() + index_offset,
                     [&](std::uint32_t index) -> std::uint32_t
                     {
-                        return index + submesh.vertex_offset;
+                        return index + section.vertex_offset;
                     });
 
-                index_offset += submesh.index_count;
+                index_offset += section.index_count;
             }
 
             auto output = distance_field_tool::generate({
@@ -742,44 +742,44 @@ bool mesh_loader::load(
 
         for (auto& geometry : scene_data.geometries)
         {
-            for (auto& submesh : geometry.submeshes)
+            for (auto& section : geometry.sections)
             {
-                if (submesh.bounding_box && submesh.bounding_sphere)
+                if (section.bounding_box && section.bounding_sphere)
                 {
                     continue;
                 }
 
                 if (geometry.cluster_data.empty())
                 {
-                    positions.reserve(submesh.index_count);
+                    positions.reserve(section.index_count);
                     positions.clear();
 
-                    for (std::uint32_t i = 0; i < submesh.index_count; ++i)
+                    for (std::uint32_t i = 0; i < section.index_count; ++i)
                     {
-                        std::uint32_t index = geometry.indexes[submesh.index_offset + i];
-                        positions.push_back(geometry.positions[index + submesh.vertex_offset]);
+                        std::uint32_t index = geometry.indexes[section.index_offset + i];
+                        positions.push_back(geometry.positions[index + section.vertex_offset]);
                     }
 
-                    if (!submesh.bounding_box)
+                    if (!section.bounding_box)
                     {
-                        submesh.bounding_box = box::create(positions);
+                        section.bounding_box = box::create(positions);
                     }
 
-                    if (!submesh.bounding_sphere)
+                    if (!section.bounding_sphere)
                     {
-                        submesh.bounding_sphere = sphere::create(positions);
+                        section.bounding_sphere = sphere::create(positions);
                     }
                 }
                 else
                 {
-                    if (!submesh.bounding_box)
+                    if (!section.bounding_box)
                     {
-                        submesh.bounding_box = submesh.cluster_nodes[0].bounding_box;
+                        section.bounding_box = section.cluster_nodes[0].bounding_box;
                     }
 
-                    if (!submesh.bounding_sphere)
+                    if (!section.bounding_sphere)
                     {
-                        submesh.bounding_sphere = submesh.cluster_nodes[0].bounding_sphere;
+                        section.bounding_sphere = section.cluster_nodes[0].bounding_sphere;
                     }
                 }
             }

@@ -16,7 +16,6 @@ struct cluster_queue_state_data
     uint cluster_node_queue_prev_rear;
 
     uint cluster_recheck_size;
-    uint cluster_node_recheck_size;
 };
 
 float get_projected_error(camera_data camera, float error, float depth)

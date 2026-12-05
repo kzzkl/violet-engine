@@ -59,7 +59,7 @@ vs_output vs_main(uint vertex_id : SV_VertexID, uint draw_id : SV_InstanceID)
     StructuredBuffer<mesh_draw_info> mesh_draw_infos = ResourceDescriptorHeap[constant.draw_infos];
     mesh_draw_info draw_info = mesh_draw_infos[draw_id];
 
-    mesh mesh = load_mesh(draw_info, vertex_id, scene.mesh_buffer, scene.geometry_buffer);
+    mesh mesh = load_mesh(draw_info, vertex_id, scene.mesh_buffer, scene.section_buffer);
 #endif
 
     material_data material = load_material<material_data>(scene.material_buffer, mesh.get_material_address());

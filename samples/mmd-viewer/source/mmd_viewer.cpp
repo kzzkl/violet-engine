@@ -197,10 +197,10 @@ void mmd_viewer::override_material(const dictionary& info, const std::filesystem
     }
 
     auto& mesh = get_world().get_component<mesh_component>(m_model.root);
-    for (std::size_t i = 0; i < info["submesh_material"].size(); ++i)
+    for (std::size_t i = 0; i < info["section_material"].size(); ++i)
     {
-        std::size_t material_index = info["submesh_material"][i];
-        mesh.submeshes[i].material = m_model.materials[material_index + material_offset].get();
+        std::size_t material_index = info["section_material"][i];
+        mesh.sections[i].material = m_model.materials[material_index + material_offset].get();
     }
 
     if (info.find("outline") != info.end())

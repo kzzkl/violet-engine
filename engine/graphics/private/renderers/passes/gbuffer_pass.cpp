@@ -334,7 +334,7 @@ void gbuffer_pass::add_visibility_pass(
         .mesh_draw_infos = parameter.mesh_draw_infos,
         .cluster_draw_commands = parameter.cluster_draw_commands,
         .cluster_draw_infos = parameter.cluster_draw_infos,
-        .batch_instance_counts = parameter.batch_instance_counts,
+        .draw_counts = parameter.draw_counts,
     };
 
     mesh_pass::attachment render_target = {
@@ -639,7 +639,7 @@ void gbuffer_pass::add_deferred_pass(
         .mesh_draw_infos = parameter.mesh_draw_infos,
         .cluster_draw_commands = parameter.cluster_draw_commands,
         .cluster_draw_infos = parameter.cluster_draw_infos,
-        .batch_instance_counts = parameter.batch_instance_counts,
+        .draw_counts = parameter.draw_counts,
     };
 
     std::vector<mesh_pass::attachment> render_targets;
@@ -692,7 +692,7 @@ void gbuffer_pass::add_debug_pass(render_graph& graph, const parameter& paramete
         .mesh_draw_infos = parameter.mesh_draw_infos,
         .cluster_draw_commands = parameter.cluster_draw_commands,
         .cluster_draw_infos = parameter.cluster_draw_infos,
-        .batch_instance_counts = parameter.batch_instance_counts,
+        .draw_counts = parameter.draw_counts,
     };
 
     mesh_pass::attachment render_target = {

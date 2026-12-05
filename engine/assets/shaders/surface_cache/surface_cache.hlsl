@@ -4,9 +4,9 @@ struct constant_data
 {
     float4x4 matrix_vp;
 
-    uint submesh_id;
+    uint section_id;
 
-    uint geometry_buffer;
+    uint section_buffer;
     uint vertex_buffer;
 
     uint material_buffer;
@@ -28,10 +28,10 @@ struct vs_output
 
 vs_output vs_main(uint vertex_id : SV_VertexID)
 {
-    StructuredBuffer<geometry_data> geometries = ResourceDescriptorHeap[constant.geometry_buffer];
+    StructuredBuffer<section_data> sections = ResourceDescriptorHeap[constant.section_buffer];
 
     mesh mesh;
-    mesh.geometry = geometries[constant.submesh_id];
+    mesh.geometry = sections[constant.section_id];
     mesh.data.matrix_m = float4x4(
         1, 0, 0, 0,
         0, 1, 0, 0,

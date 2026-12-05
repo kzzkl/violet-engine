@@ -10,8 +10,8 @@ namespace violet
 {
 struct cluster_builder_meshopt_options
 {
-    std::uint32_t max_vertices{128};
-    std::uint32_t min_triangles{128 / 3};
+    std::uint32_t max_vertices{256};
+    std::uint32_t min_triangles{96};
     std::uint32_t max_triangles{128};
 
     bool partition_sort{false};

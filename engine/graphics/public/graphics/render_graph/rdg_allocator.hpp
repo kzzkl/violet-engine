@@ -16,6 +16,7 @@ public:
 
     template <typename T>
     T* allocate_resource()
+        requires std::is_base_of_v<rdg_resource, T>
     {
         return allocate<T>(
             [this]()
@@ -36,16 +37,11 @@ public:
 
     rdg_reference* allocate_reference()
     {
-        rdg_reference* reference = allocate<rdg_reference>(
+        return allocate<rdg_reference>(
             []()
             {
                 return std::make_unique<rdg_reference>();
             });
-
-        reference->prev = nullptr;
-        reference->next = nullptr;
-
-        return reference;
     }
 
     void tick()
@@ -84,7 +80,6 @@ private:
             }
 
             result = static_cast<T*>(pool.objects[pool.count++].get());
-            result->reset();
         }
 
         if constexpr (std::is_same_v<T, rdg_reference>)
@@ -96,6 +91,8 @@ private:
 
             result = m_edge_pool.objects[m_edge_pool.count++].get();
         }
+
+        result->reset();
 
         return result;
     }

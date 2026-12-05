@@ -34,7 +34,6 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
     uint cluster_node_queue_front = 0;
 
     cluster_queue_state[0].cluster_recheck_size = cluster_queue_state[0].cluster_queue_rear;
-    cluster_queue_state[0].cluster_node_recheck_size = cluster_node_queue_prev_rear;
 #else
     uint cluster_node_queue_front = cluster_node_queue_prev_rear;
 #endif

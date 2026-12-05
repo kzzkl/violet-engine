@@ -4,72 +4,64 @@
 
 struct constant_data
 {
-    uint mesh_draw_commands;
-    uint mesh_draw_infos;
-    uint cluster_draw_commands;
-    uint batch_instance_offsets;
-
-    uint visible_instances;
-    uint instance_command_infos;
-
     uint cull_state;
 
-    uint visible_cluster_indirect_args;
+    uint batches;
+    uint batch_ranges;
+    uint batch_count;
 
-    uint max_draw_instances;
+    uint geometry_batch_offsets;
+
+    uint draw_commands;
+    uint draw_counts;
 };
 PushConstant(constant_data, constant);
 
 ConstantBuffer<scene_data> scene : register(b0, space1);
 
-groupshared uint gs_mesh_draw_count;
-groupshared uint gs_mesh_draw_offset;
+groupshared uint gs_draw_count;
+groupshared uint gs_draw_offset;
 
-groupshared uint gs_cluster_draw_count;
-groupshared uint gs_cluster_draw_offset;
+#ifdef BUILD_CLUSTER_DRAW_COMMANDS
+using batch = cluster_batch;
+using batch_range = cluster_batch_range;
+#else
+using batch = section_batch;
+using batch_range = section_batch_range;
+#endif
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 {
+    if (group_index == 0)
+    {
+        gs_draw_count = 0;
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+
+    StructuredBuffer<batch> batches = ResourceDescriptorHeap[constant.batches];
+    RWStructuredBuffer<batch_range> batch_ranges = ResourceDescriptorHeap[constant.batch_ranges];
+
+    batch batch;
+    batch_range batch_range;
+
     RWStructuredBuffer<cull_state> cull_state = ResourceDescriptorHeap[constant.cull_state];
+    RWStructuredBuffer<uint> draw_counts = ResourceDescriptorHeap[constant.draw_counts];
 
-    if (group_index == 0)
+    uint draw_command_index = 0xFFFFFFFF;
+    uint draw_offset = 0xFFFFFFFF;
+
+    if (dtid.x < constant.batch_count)
     {
-        gs_mesh_draw_count = 0;
-        gs_cluster_draw_count = 0;
-    }
+        batch = batches[dtid.x];
+        batch_range = batch_ranges[dtid.x];
 
-    GroupMemoryBarrierWithGroupSync();
-
-    RWStructuredBuffer<instance_command_info> command_infos = ResourceDescriptorHeap[constant.instance_command_infos];
-
-    instance_data instance;
-    geometry_data geometry;
-    instance_command_info command_info;
-
-    uint instance_id = 0xFFFFFFFF;
-
-    if (dtid.x < cull_state[0].visible_instance_count)
-    {
-        StructuredBuffer<uint> visible_instances = ResourceDescriptorHeap[constant.visible_instances];
-        instance_id = visible_instances[dtid.x];
-        
-        StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
-        instance = instances[instance_id];
-
-        StructuredBuffer<geometry_data> geometries = ResourceDescriptorHeap[scene.geometry_buffer];
-        geometry = geometries[instance.submesh_id];
-
-        command_info = command_infos[instance_id];
-
-        if (geometry.is_clustered())
+        if (batch_range.instance_count != 0)
         {
-            InterlockedAdd(gs_cluster_draw_count, command_info.draw_count, command_info.draw_offset);
-        }
-        else
-        {
-            InterlockedAdd(gs_mesh_draw_count, command_info.draw_count, command_info.draw_offset);
+            InterlockedAdd(draw_counts[batch.geometry_batch_id], 1, draw_command_index);
+            InterlockedAdd(gs_draw_count, batch_range.instance_count, draw_offset);
         }
     }
 
@@ -77,68 +69,47 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 
     if (group_index == 0)
     {
-        if (gs_mesh_draw_count != 0)
+        if (gs_draw_count != 0)
         {
-            InterlockedAdd(cull_state[0].mesh_draw_count, gs_mesh_draw_count, gs_mesh_draw_offset);
-        }
-
-        if (gs_cluster_draw_count != 0)
-        {
-            InterlockedAdd(cull_state[0].cluster_draw_count, gs_cluster_draw_count, gs_cluster_draw_offset);
+#ifdef BUILD_CLUSTER_DRAW_COMMANDS
+            InterlockedAdd(cull_state[0].cluster_draw_count, gs_draw_count, gs_draw_offset);
+#else
+            InterlockedAdd(cull_state[0].mesh_draw_count, gs_draw_count, gs_draw_offset);
+#endif
         }
     }
 
     GroupMemoryBarrierWithGroupSync();
 
-    if (instance_id != 0xFFFFFFFF)
+    if (draw_offset != 0xFFFFFFFF)
     {
-        StructuredBuffer<uint> batch_instance_offsets = ResourceDescriptorHeap[constant.batch_instance_offsets];
-        uint command_index = command_info.batch_offset + batch_instance_offsets[instance.get_render_batch()];
+        StructuredBuffer<uint> geometry_batch_offsets = ResourceDescriptorHeap[constant.geometry_batch_offsets];
+        draw_command_index += geometry_batch_offsets[batch.geometry_batch_id];
 
-        command_info.draw_offset += geometry.is_clustered() ? gs_cluster_draw_offset : gs_mesh_draw_offset;
+#ifdef BUILD_CLUSTER_DRAW_COMMANDS
+        draw_command command;
+        command.vertex_count = CLUSTER_VERTEX_COUNT;
+        command.instance_count = batch_range.instance_count;
+        command.vertex_offset = 0;
+        command.instance_offset = draw_offset + gs_draw_offset;
 
-        if (command_info.draw_offset < constant.max_draw_instances)
-        {
-            if (geometry.is_clustered())
-            {
-                RWStructuredBuffer<draw_command> cluster_draw_commands = ResourceDescriptorHeap[constant.cluster_draw_commands];
+        RWStructuredBuffer<draw_command> draw_commands = ResourceDescriptorHeap[constant.draw_commands];
+        draw_commands[draw_command_index] = command;
+#else
+        StructuredBuffer<section_data> sections = ResourceDescriptorHeap[scene.section_buffer];
+        section_data section = sections[batch.section_id];
 
-                draw_command command;
-                command.vertex_count = CLUSTER_VERTEX_COUNT;
-                command.instance_count = command_info.draw_count;
-                command.vertex_offset = 0;
-                command.instance_offset = command_info.draw_offset;
-                cluster_draw_commands[command_index] = command;
-            }
-            else
-            {
-                RWStructuredBuffer<draw_indexed_command> mesh_draw_commands = ResourceDescriptorHeap[constant.mesh_draw_commands];
-                RWStructuredBuffer<mesh_draw_info> mesh_draw_infos = ResourceDescriptorHeap[constant.mesh_draw_infos];
+        draw_indexed_command command;
+        command.index_count = section.index_count;
+        command.instance_count = batch_range.instance_count;
+        command.index_offset = section.index_offset;
+        command.vertex_offset = 0;
+        command.instance_offset = draw_offset + gs_draw_offset;
 
-                draw_indexed_command command;
-                command.index_count = geometry.index_count;
-                command.instance_count = 1;
-                command.index_offset = geometry.index_offset;
-                command.vertex_offset = 0;
-                command.instance_offset = command_info.draw_offset;
-                mesh_draw_commands[command_index] = command;
+        RWStructuredBuffer<draw_indexed_command> draw_commands = ResourceDescriptorHeap[constant.draw_commands];
+        draw_commands[draw_command_index] = command;
+#endif
 
-                mesh_draw_info draw_info;
-                draw_info.instance_id = instance_id;
-                draw_info.mesh_id = instance.mesh_id;
-                draw_info.geometry_id = instance.submesh_id;
-                draw_info.material_address = instance.material_address;
-                mesh_draw_infos[command.instance_offset] = draw_info;
-            }
-        }
-
-        command_infos[instance_id] = command_info;
-    }
-
-    uint visible_cluster_count = cull_state[0].visible_cluster_count;
-    if (dtid.x == 0 && visible_cluster_count != 0)
-    {
-        RWStructuredBuffer<dispatch_command> visible_cluster_indirect_args = ResourceDescriptorHeap[constant.visible_cluster_indirect_args];
-        visible_cluster_indirect_args[0].x = (visible_cluster_count + 63) / 64;
+        batch_ranges[dtid.x].instance_offset = command.instance_offset;
     }
 }

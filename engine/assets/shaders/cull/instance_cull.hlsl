@@ -7,16 +7,15 @@ struct constant_data
     uint hzb;
     uint hzb_sampler;
 
-    uint batch_instance_counts;
-
     uint cluster_queue;
     uint cluster_queue_state;
 
     uint cull_state;
-    uint instance_command_infos;
 
-    uint visible_instances;
-    uint visible_instance_indirect_args;
+    uint section_batch_ranges;
+
+    uint visible_meshs;
+    uint visible_mesh_indirect_args;
 
     uint recheck_instances;
     uint recheck_instance_indirect_args;
@@ -29,8 +28,8 @@ ConstantBuffer<camera_data> camera : register(b0, space2);
 groupshared uint gs_recheck_offset;
 groupshared uint gs_recheck_count;
 
-groupshared uint gs_visible_instance_offset;
-groupshared uint gs_visible_instance_count;
+groupshared uint gs_visible_mesh_offset;
+groupshared uint gs_visible_mesh_count;
 
 groupshared uint gs_visible_cluster_offset;
 groupshared uint gs_visible_cluster_count;
@@ -48,8 +47,8 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
     StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
     instance_data instance;
 
-    StructuredBuffer<geometry_data> geometries = ResourceDescriptorHeap[scene.geometry_buffer];
-    geometry_data geometry;
+    StructuredBuffer<section_data> sections = ResourceDescriptorHeap[scene.section_buffer];
+    section_data section;
 
     StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
     mesh_data mesh;
@@ -76,7 +75,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
     if (instance_id != 0xFFFFFFFF)
     {
         instance = instances[instance_id];
-        geometry = geometries[instance.submesh_id];
+        section = sections[instance.section_id];
         mesh = meshes[instance.mesh_id];
     }
 
@@ -85,7 +84,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
     if (group_index == 0)
     {
         gs_recheck_count = 0;
-        gs_visible_instance_count = 0;
+        gs_visible_mesh_count = 0;
         gs_visible_cluster_count = 0;
     }
 
@@ -94,8 +93,8 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 #if CULL_MAIN_PASS
     if (visible && (mesh.flags & MESH_SKIP_FRUSTUM_CULL) == 0)
     {
-        float4 sphere_vs = mul(camera.matrix_v, mul(mesh.matrix_m, float4(geometry.bounding_sphere.xyz, 1.0)));
-        sphere_vs.w = geometry.bounding_sphere.w * mesh.scale.w;
+        float4 sphere_vs = mul(camera.matrix_v, mul(mesh.matrix_m, float4(section.bounding_sphere.xyz, 1.0)));
+        sphere_vs.w = section.bounding_sphere.w * mesh.scale.w;
         visible = sphere_vs.w > 0.0;
         visible = visible && frustum_cull(sphere_vs, camera);
     }
@@ -103,8 +102,8 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
     uint recheck_offset = 0xFFFFFFFF;
     if (visible && (mesh.flags & MESH_SKIP_OCCLUSION_CULL) == 0)
     {
-        float4 prev_sphere_vs = mul(camera.prev_matrix_v, mul(mesh.prev_matrix_m, float4(geometry.bounding_sphere.xyz, 1.0)));
-        prev_sphere_vs.w = geometry.bounding_sphere.w * mesh.scale.w;
+        float4 prev_sphere_vs = mul(camera.prev_matrix_v, mul(mesh.prev_matrix_m, float4(section.bounding_sphere.xyz, 1.0)));
+        prev_sphere_vs.w = section.bounding_sphere.w * mesh.scale.w;
         if (!occlusion_cull(
                 prev_sphere_vs,
                 hzb,
@@ -142,8 +141,8 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 #else
     if (visible)
     {
-        float4 sphere_vs = mul(camera.matrix_v, mul(mesh.matrix_m, float4(geometry.bounding_sphere.xyz, 1.0)));
-        sphere_vs.w = geometry.bounding_sphere.w * mesh.scale.w;
+        float4 sphere_vs = mul(camera.matrix_v, mul(mesh.matrix_m, float4(section.bounding_sphere.xyz, 1.0)));
+        sphere_vs.w = section.bounding_sphere.w * mesh.scale.w;
         visible = occlusion_cull(
             sphere_vs,
             hzb,
@@ -154,16 +153,18 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
     }
 #endif
 
-    uint visible_instance_offset = 0xFFFFFFFF;
+    uint visible_mesh_offset = 0xFFFFFFFF;
     uint visible_cluster_offset = 0xFFFFFFFF;
 
     if (visible)
     {
-        InterlockedAdd(gs_visible_instance_count, 1, visible_instance_offset);
-
-        if (geometry.is_clustered())
+        if (section.is_clustered())
         {
             InterlockedAdd(gs_visible_cluster_count, 1, visible_cluster_offset);
+        }
+        else
+        {
+            InterlockedAdd(gs_visible_mesh_count, 1, visible_mesh_offset);
         }
     }
 
@@ -171,15 +172,15 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 
     if (group_index == 0)
     {
-        if (gs_visible_instance_count != 0)
+        if (gs_visible_mesh_count != 0)
         {
-            InterlockedAdd(cull_state[0].visible_instance_count, gs_visible_instance_count, gs_visible_instance_offset);
+            InterlockedAdd(cull_state[0].visible_mesh_count, gs_visible_mesh_count, gs_visible_mesh_offset);
 
-            uint dispatch_group_count = get_dispatch_group_count(gs_visible_instance_offset, gs_visible_instance_count, 64);
+            uint dispatch_group_count = get_dispatch_group_count(gs_visible_mesh_offset, gs_visible_mesh_count, 64);
             if (dispatch_group_count > 0)
             {
-                RWStructuredBuffer<dispatch_command> visible_instance_indirect_args = ResourceDescriptorHeap[constant.visible_instance_indirect_args];
-                InterlockedAdd(visible_instance_indirect_args[0].x, dispatch_group_count);
+                RWStructuredBuffer<dispatch_command> visible_mesh_indirect_args = ResourceDescriptorHeap[constant.visible_mesh_indirect_args];
+                InterlockedAdd(visible_mesh_indirect_args[0].x, dispatch_group_count);
             }
         }
 
@@ -194,29 +195,25 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 
     if (visible)
     {
-        RWStructuredBuffer<uint> visible_instances = ResourceDescriptorHeap[constant.visible_instances];
-        visible_instances[gs_visible_instance_offset + visible_instance_offset] = instance_id;
-
-        instance_command_info command_info;
-        command_info.draw_offset = 0;
-
-        uint batch_index = instance.get_render_batch();
-
-        RWStructuredBuffer<uint> batch_instance_counts = ResourceDescriptorHeap[constant.batch_instance_counts];
-        InterlockedAdd(batch_instance_counts[batch_index], 1, command_info.batch_offset);
-
-        if (geometry.is_clustered())
+        if (section.is_clustered())
         {
             RWStructuredBuffer<uint2> cluster_queue = ResourceDescriptorHeap[constant.cluster_queue];
-            cluster_queue[gs_visible_cluster_offset + visible_cluster_offset] = uint2(geometry.cluster_root, instance_id);
-            command_info.draw_count = 0;
+#if CULL_MAIN_PASS
+            cluster_queue[gs_visible_cluster_offset + visible_cluster_offset] = uint2(section.cluster_root, instance_id);
+#else
+            cluster_queue[gs_visible_cluster_offset + visible_cluster_offset] = uint2((0xFFu << 24) | section.cluster_root, instance_id);
+#endif
         }
         else
         {
-            command_info.draw_count = 1;
-        }
+            visible_mesh visible;
+            visible.instance_id = instance_id;
 
-        RWStructuredBuffer<instance_command_info> command_infos = ResourceDescriptorHeap[constant.instance_command_infos];
-        command_infos[instance_id] = command_info;
+            RWStructuredBuffer<section_batch_range> section_batch_ranges = ResourceDescriptorHeap[constant.section_batch_ranges];
+            InterlockedAdd(section_batch_ranges[instance.render_batch_id].instance_count, 1, visible.instance_offset);
+
+            RWStructuredBuffer<visible_mesh> visible_meshes = ResourceDescriptorHeap[constant.visible_meshs];
+            visible_meshes[gs_visible_mesh_offset + visible_mesh_offset] = visible;
+        }
     }
 }

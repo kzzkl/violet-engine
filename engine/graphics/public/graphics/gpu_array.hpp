@@ -776,6 +776,11 @@ public:
         return need_resize;
     }
 
+    std::uint32_t get_size(render_id id) const noexcept
+    {
+        return m_allocator.get_size(m_objects[id].allocation);
+    }
+
     std::uint32_t get_size() const noexcept
     {
         return m_size;

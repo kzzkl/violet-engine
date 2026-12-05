@@ -31,7 +31,7 @@ vs_output vs_main(uint vertex_id : SV_VertexID, uint draw_id : SV_InstanceID)
     StructuredBuffer<mesh_draw_info> mesh_draw_infos = ResourceDescriptorHeap[constant.draw_infos];
     mesh_draw_info draw_info = mesh_draw_infos[draw_id];
 
-    mesh mesh = load_mesh(draw_info, vertex_id, scene.mesh_buffer, scene.geometry_buffer);
+    mesh mesh = load_mesh(draw_info, vertex_id, scene.mesh_buffer, scene.section_buffer);
 #else
     StructuredBuffer<cluster_draw_info> cluster_draw_infos = ResourceDescriptorHeap[constant.draw_infos];
     cluster_draw_info draw_info = cluster_draw_infos[draw_id];

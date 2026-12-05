@@ -41,32 +41,6 @@ void gpu_buffer_uploader::upload(
         std::size_t reserve_size = staging_page.get_reserve_size();
         std::size_t upload_size = std::min(reserve_size, pending_size);
 
-        rhi_buffer_region dst_region = {
-            .offset = region.offset + size - pending_size,
-            .size = upload_size,
-        };
-
-        for (const auto& request : m_buffer_requests)
-        {
-            if (request.dst != buffer)
-            {
-                continue;
-            }
-
-            if (dst_region.offset < request.dst_region.offset + request.dst_region.size &&
-                request.dst_region.offset < dst_region.offset + dst_region.size)
-            {
-                log::warn(
-                    "[graphics] buffer upload region overlaps: buffer {}, previous [{}, {}), "
-                    "current [{}, {})",
-                    static_cast<const void*>(buffer),
-                    request.dst_region.offset,
-                    request.dst_region.offset + request.dst_region.size,
-                    dst_region.offset,
-                    dst_region.offset + dst_region.size);
-            }
-        }
-
         m_buffer_requests.push_back({
             .src = staging_page.buffer.get(),
             .src_region =
@@ -75,7 +49,11 @@ void gpu_buffer_uploader::upload(
                     .size = upload_size,
                 },
             .dst = buffer,
-            .dst_region = dst_region,
+            .dst_region =
+                {
+                    .offset = region.offset + size - pending_size,
+                    .size = upload_size,
+                },
         });
 
         staging_page.copy(data, upload_size);

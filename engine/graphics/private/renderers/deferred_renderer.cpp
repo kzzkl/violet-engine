@@ -251,13 +251,18 @@ void deferred_renderer::prepare_rdg_resources(render_graph& graph)
     std::uint32_t max_draw_commands = graphics_config::get_max_draw_commands();
     std::uint32_t max_draw_instances = graphics_config::get_max_draw_instances();
 
-    std::uint32_t geometry_batch_count = primary_batcher.get_geometry_batch_count();
+    std::uint32_t geometry_batch_count =
+        static_cast<std::uint32_t>(primary_batcher.get_geometry_batches().size());
     if (geometry_batch_count != 0)
     {
-        m_batch_instance_counts = graph.add_buffer(
-            "Batch Instance Counts",
+        m_draw_counts = graph.add_buffer(
+            "Draw Counts",
             math::next_power_of_two(geometry_batch_count) * sizeof(std::uint32_t),
             RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT | RHI_BUFFER_TRANSFER_DST);
+    }
+    else
+    {
+        m_draw_counts = nullptr;
     }
 
     std::uint32_t mesh_instance_count =
@@ -444,7 +449,7 @@ void deferred_renderer::add_cull_pass(render_graph& graph, bool main_pass)
         .mesh_draw_infos = m_mesh_draw_infos,
         .cluster_draw_commands = m_cluster_draw_commands,
         .cluster_draw_infos = m_cluster_draw_infos,
-        .batch_instance_counts = m_batch_instance_counts,
+        .draw_counts = m_draw_counts,
         .cull_state = m_cull_state,
         .recheck_instances = m_recheck_instances,
         .recheck_instance_indirect_args = m_recheck_instance_indirect_args,
@@ -476,7 +481,7 @@ void deferred_renderer::add_gbuffer_pass(render_graph& graph, bool main_pass)
         .mesh_draw_infos = m_mesh_draw_infos,
         .cluster_draw_commands = m_cluster_draw_commands,
         .cluster_draw_infos = m_cluster_draw_infos,
-        .batch_instance_counts = m_batch_instance_counts,
+        .draw_counts = m_draw_counts,
         .gbuffers = m_gbuffers,
         .depth_buffer = m_depth_buffer,
         .main_pass = main_pass,
