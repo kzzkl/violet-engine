@@ -26,7 +26,9 @@ public:
     rdg_resource* resource;
     rhi_pipeline_stage_flags stages;
     rhi_access_flags access;
-    std::size_t index;
+
+    rdg_reference* prev;
+    rdg_reference* next;
 
     union
     {
@@ -96,6 +98,16 @@ public:
             };
         } buffer;
     };
+
+    bool is_first_reference() const noexcept
+    {
+        return prev == nullptr;
+    }
+
+    bool is_last_reference() const noexcept
+    {
+        return next == nullptr;
+    }
 };
 
 class rdg_reference_wrapper

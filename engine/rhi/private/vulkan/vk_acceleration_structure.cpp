@@ -79,10 +79,10 @@ void get_geometry_data(
             },
     };
 
-    geometries.resize(triangles.submesh_count);
-    build_range_infos.resize(triangles.submesh_count);
+    geometries.resize(triangles.section_count);
+    build_range_infos.resize(triangles.section_count);
 
-    for (std::size_t i = 0; i < triangles.submesh_count; ++i)
+    for (std::size_t i = 0; i < triangles.section_count; ++i)
     {
         auto& geometry = geometries[i];
         geometry = {
@@ -95,9 +95,9 @@ void get_geometry_data(
 
         auto& build_range_info = build_range_infos[i];
         build_range_info = {
-            .primitiveCount = triangles.submeshes[i].index_count / 3,
-            .primitiveOffset = triangles.submeshes[i].index_offset * triangles.index_size,
-            .firstVertex = triangles.submeshes[i].vertex_offset,
+            .primitiveCount = triangles.sections[i].index_count / 3,
+            .primitiveOffset = triangles.sections[i].index_offset * triangles.index_size,
+            .firstVertex = triangles.sections[i].vertex_offset,
             .transformOffset = 0,
         };
     }

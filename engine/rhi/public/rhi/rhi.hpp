@@ -1195,7 +1195,7 @@ struct rhi_acceleration_structure_desc
 
     rhi_geometry_type geometry_type;
 
-    struct submesh
+    struct section
     {
         std::uint32_t vertex_offset;
         std::uint32_t index_offset;
@@ -1213,8 +1213,8 @@ struct rhi_acceleration_structure_desc
         rhi_buffer* index_buffer;
         std::size_t index_buffer_offset;
 
-        const submesh* submeshes;
-        std::uint32_t submesh_count;
+        const section* sections;
+        std::uint32_t section_count;
     };
 
     struct instance

@@ -5,6 +5,7 @@
 #include "graphics/render_graph/rdg_reference.hpp"
 #include <cassert>
 #include <memory>
+#include <vector>
 
 namespace violet
 {
@@ -35,11 +36,16 @@ public:
 
     rdg_reference* allocate_reference()
     {
-        return allocate<rdg_reference>(
+        rdg_reference* reference = allocate<rdg_reference>(
             []()
             {
                 return std::make_unique<rdg_reference>();
             });
+
+        reference->prev = nullptr;
+        reference->next = nullptr;
+
+        return reference;
     }
 
     void tick()

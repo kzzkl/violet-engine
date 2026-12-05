@@ -2,7 +2,6 @@
 
 #include "graphics/render_graph/rdg_node.hpp"
 #include "rhi/rhi.hpp"
-#include <vector>
 
 namespace violet
 {
@@ -20,8 +19,8 @@ public:
 
     void reset() noexcept override
     {
-        m_references.clear();
         m_external = false;
+        m_index = 0xFFFFFFFF;
 
         rdg_node::reset();
     }
@@ -38,21 +37,19 @@ public:
         return m_external;
     }
 
-    std::size_t add_reference(rdg_reference* reference)
+    void set_index(std::uint32_t index)
     {
-        std::size_t index = m_references.size();
-        m_references.push_back(reference);
-        return index;
+        m_index = index;
     }
 
-    const std::vector<rdg_reference*>& get_references() const noexcept
+    std::uint32_t get_index() const noexcept
     {
-        return m_references;
+        return m_index;
     }
 
 private:
-    std::vector<rdg_reference*> m_references;
     bool m_external;
+    std::uint32_t m_index;
 };
 
 class rdg_texture : public rdg_resource
