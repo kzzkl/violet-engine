@@ -1,12 +1,14 @@
 #include "graphics/renderers/passes/depth_only_pass.hpp"
-#include "graphics/render_scene/render_scene_mesh.hpp"
 
 namespace violet
+{
+namespace
 {
 struct depth_only_vs : public mesh_vs
 {
     static constexpr std::string_view path = "assets/shaders/depth_only.hlsl";
 };
+} // namespace
 
 void depth_only_pass::add(render_graph& graph, const parameter& parameter)
 {
@@ -31,7 +33,7 @@ void depth_only_pass::add(render_graph& graph, const parameter& parameter)
         },
         [](const pass_data& data, rdg_command& command)
         {
-            auto& device = render_device::instance();
+            // auto& device = render_device::instance();
 
             // command.set_pipeline({
             //     .vertex_shader = device.get_shader<depth_only_vs>(),

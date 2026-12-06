@@ -3,6 +3,8 @@
 
 namespace violet
 {
+namespace
+{
 struct skybox_constant_data
 {
     vec3f sun_direction;
@@ -40,6 +42,7 @@ struct skybox_fs : public shader_fs
         {.space = 1, .desc = scene},
     };
 };
+} // namespace
 
 void skybox_pass::add(render_graph& graph, const parameter& parameter)
 {

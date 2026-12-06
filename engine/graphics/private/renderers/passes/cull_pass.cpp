@@ -5,6 +5,8 @@
 
 namespace violet
 {
+namespace
+{
 struct prepare_cull_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/cull/prepare.hlsl";
@@ -142,6 +144,7 @@ struct build_draw_infos_cs : public shader_cs
         {.space = 1, .desc = scene},
     };
 };
+} // namespace
 
 void cull_pass::add(render_graph& graph, const parameter& parameter)
 {

@@ -45,7 +45,7 @@ struct hash
 
             hash ^= element;
             hash = (hash << 13) | (hash >> (32 - 13));
-            hash = hash * 5 + 0xe6546b64;
+            hash = (hash * 5) + 0xe6546b64;
         }
 
         return murmur_mix_32(hash);

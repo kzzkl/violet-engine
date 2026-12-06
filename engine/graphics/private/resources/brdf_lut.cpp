@@ -3,6 +3,8 @@
 
 namespace violet
 {
+namespace
+{
 struct brdf_lut_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/ibl/brdf_lut.hlsl";
@@ -57,6 +59,7 @@ public:
             });
     }
 };
+} // namespace
 
 brdf_lut::brdf_lut(std::uint32_t size)
 {

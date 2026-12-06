@@ -2,6 +2,8 @@
 
 namespace violet
 {
+namespace
+{
 struct copy_depth_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/copy_depth.hlsl";
@@ -16,6 +18,7 @@ struct copy_depth_cs : public shader_cs
         {.space = 0, .desc = bindless},
     };
 };
+} // namespace
 
 void copy_depth_pass::add(render_graph& graph, const parameter& parameter)
 {

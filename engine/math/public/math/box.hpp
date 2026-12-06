@@ -13,12 +13,16 @@ struct box3
     using value_type = T;
 
     box3()
-        : min{std::numeric_limits<value_type>::max(),
+        : min{
               std::numeric_limits<value_type>::max(),
-              std::numeric_limits<value_type>::max()},
-          max{std::numeric_limits<value_type>::lowest(),
+              std::numeric_limits<value_type>::max(),
+              std::numeric_limits<value_type>::max(),
+          },
+          max{
               std::numeric_limits<value_type>::lowest(),
-              std::numeric_limits<value_type>::lowest()}
+              std::numeric_limits<value_type>::lowest(),
+              std::numeric_limits<value_type>::lowest(),
+          }
     {
     }
 

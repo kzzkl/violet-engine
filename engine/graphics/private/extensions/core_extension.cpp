@@ -6,6 +6,8 @@
 
 namespace violet
 {
+namespace
+{
 #ifdef VIOLET_ENABLE_VULKAN
 class core_extension_vk : public vk::vk_extension
 {
@@ -179,6 +181,7 @@ private:
     }
 };
 #endif
+} // namespace
 
 core_extension::core_extension()
     : render_device_extension("Core")

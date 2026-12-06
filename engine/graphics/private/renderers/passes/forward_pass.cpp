@@ -1,6 +1,4 @@
 #include "graphics/renderers/passes/forward_pass.hpp"
-#include "graphics/render_scene/render_scene_mesh.hpp"
-#include "graphics/renderers/passes/mesh_pass.hpp"
 
 namespace violet
 {

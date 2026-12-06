@@ -4,6 +4,8 @@
 
 namespace violet
 {
+namespace
+{
 class dynamic_library_win32 : public dynamic_library
 {
 public:
@@ -18,6 +20,7 @@ public:
 private:
     HINSTANCE m_lib{};
 };
+} // namespace
 
 dynamic_library_win32::~dynamic_library_win32()
 {
@@ -29,7 +32,7 @@ dynamic_library_win32::~dynamic_library_win32()
 
 bool dynamic_library_win32::load(std::string_view path)
 {
-    m_lib = LoadLibraryExA(path.data(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+    m_lib = LoadLibraryExA(std::string(path).data(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
     if (!m_lib)
     {
         log::error("[engine] failed to load dynamic lib: path[{}] error[{}]", path, GetLastError());
@@ -48,7 +51,7 @@ void dynamic_library_win32::unload()
 
 void* dynamic_library_win32::find_symbol(std::string_view name)
 {
-    return reinterpret_cast<void*>(GetProcAddress(m_lib, name.data()));
+    return reinterpret_cast<void*>(GetProcAddress(m_lib, std::string(name).data()));
 }
 
 plugin::plugin()

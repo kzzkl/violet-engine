@@ -19,7 +19,7 @@ template <typename T>
 class shared_allocator
 {
 public:
-    using desc_type = typename transient_resource_traits<T>::desc_type;
+    using desc_type = transient_resource_traits<T>::desc_type;
     using object_type = T;
 
     template <typename CreateFunctor>
@@ -72,7 +72,7 @@ private:
         std::size_t last_used_frame;
     };
 
-    using hash_type = typename transient_resource_traits<T>::hash_type;
+    using hash_type = transient_resource_traits<T>::hash_type;
 
     std::unordered_map<desc_type, wrapper, hash_type> m_objects;
 };
@@ -81,7 +81,7 @@ template <typename T>
 class unique_allocator
 {
 public:
-    using desc_type = typename transient_resource_traits<T>::desc_type;
+    using desc_type = transient_resource_traits<T>::desc_type;
     using object_type = T;
 
     template <typename CreateFunctor>
@@ -166,7 +166,7 @@ private:
         std::vector<object_type*> free_objects;
     };
 
-    using hash_type = typename transient_resource_traits<T>::hash_type;
+    using hash_type = transient_resource_traits<T>::hash_type;
 
     std::unordered_map<desc_type, object_pool, hash_type> m_pools;
 };

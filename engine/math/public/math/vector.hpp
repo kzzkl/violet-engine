@@ -341,7 +341,8 @@ struct vector
             math::lerp(a.x, b.x, t),
             math::lerp(a.y, b.y, t),
             math::lerp(a.z, b.z, t),
-            math::lerp(a.w, b.w, t)};
+            math::lerp(a.w, b.w, t),
+        };
     }
 
     [[nodiscard]] static vec4f_simd lerp(vec4f_simd a, vec4f_simd b, float t) noexcept
@@ -470,7 +471,8 @@ struct vector
                 value_type(1) / std::sqrt(v.x),
                 value_type(1) / std::sqrt(v.y),
                 value_type(1) / std::sqrt(v.z),
-                value_type(1) / std::sqrt(v.w)};
+                value_type(1) / std::sqrt(v.w),
+            };
         }
     }
 

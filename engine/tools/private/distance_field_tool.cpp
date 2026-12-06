@@ -9,6 +9,8 @@
 
 namespace violet
 {
+namespace
+{
 struct triangle_primitive
 {
     box3f bounds;
@@ -294,6 +296,7 @@ private:
 
     float m_max_distance;
 };
+} // namespace
 
 distance_field_tool::output distance_field_tool::generate(const input& input)
 {

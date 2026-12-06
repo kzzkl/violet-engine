@@ -10,6 +10,8 @@
 
 namespace violet
 {
+namespace
+{
 struct shading_init_worklist_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/shading/init_worklist.hlsl";
@@ -116,6 +118,7 @@ struct shading_model_cs : public shader_cs
         {.space = 2, .desc = camera},
     };
 };
+} // namespace
 
 void shading_pass::add(render_graph& graph, const parameter& parameter)
 {

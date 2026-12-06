@@ -16,7 +16,7 @@ slab_allocator::slab_allocator(std::uint32_t size, std::uint32_t alignment)
     {
         m_table.class_sizes[m_table.count++] = class_size;
 
-        std::uint32_t next = (class_size * 5 + 3) / 4; // 1.25x
+        std::uint32_t next = ((class_size * 5) + 3) / 4; // 1.25x
         next = (next + alignment - 1) & ~(alignment - 1);
         class_size = std::max(next, class_size + 16);
     }
@@ -128,7 +128,7 @@ std::uint32_t slab_allocator::allocate_slab(std::uint32_t class_index)
         return UINT32_MAX;
     }
 
-    std::uint32_t slab_index = static_cast<std::uint32_t>(m_slabs.size());
+    auto slab_index = static_cast<std::uint32_t>(m_slabs.size());
 
     m_slabs.emplace_back(m_offset, class_size, slab_size / class_size, class_index);
     m_class_open_slabs[class_index].push_back(slab_index);

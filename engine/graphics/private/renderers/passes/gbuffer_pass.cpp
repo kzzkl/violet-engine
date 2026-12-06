@@ -7,6 +7,8 @@
 
 namespace violet
 {
+namespace
+{
 enum gbuffer_shader_variant_flag : shader_variant_flags
 {
     SHADER_VARIANT_CLUSTER = 1 << SHADER_VARIANT_BUILTIN_FLAG_BITS,
@@ -238,6 +240,7 @@ struct material_pipeline_debug : public material_raster_pipeline
         };
     }
 };
+} // namespace
 
 void gbuffer_pass::add(render_graph& graph, const parameter& parameter)
 {

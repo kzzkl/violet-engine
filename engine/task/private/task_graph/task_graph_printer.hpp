@@ -59,7 +59,7 @@ public:
                     0,
                     task->get_name().size() - task_group::group_end_suffix.size());
 
-                for (auto& [t, i] : task_infos)
+                for (const auto& [t, i] : task_infos)
                 {
                     if (i.is_group_begin && i.name == group_name)
                     {

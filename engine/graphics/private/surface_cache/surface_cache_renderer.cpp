@@ -1,11 +1,11 @@
 #include "surface_cache/surface_cache_renderer.hpp"
-#include "common/utility.hpp"
 #include "graphics/geometry_manager.hpp"
 #include "graphics/material_manager.hpp"
 #include "math/box.hpp"
-#include <format>
 
 namespace violet
+{
+namespace
 {
 struct surface_cache_face
 {
@@ -53,6 +53,7 @@ struct surface_cache_fs : public shader_fs
         {.space = 0, .desc = bindless},
     };
 };
+} // namespace
 
 void surface_cache_renderer::render(
     render_graph& graph,
@@ -148,7 +149,8 @@ void surface_cache_renderer::render_surface(
     // defines.emplace_back(
     //     std::format(L"-DMATERIAL_NAME={}", string_to_wstring(material->get_name())));
     // defines.emplace_back(
-    //     std::format(L"-DMATERIAL_SHADER=\"{}\"", string_to_wstring(material->get_shader_path())));
+    //     std::format(L"-DMATERIAL_SHADER=\"{}\"",
+    //     string_to_wstring(material->get_shader_path())));
 
     rdg_raster_pipeline pipeline = {
         .vertex_shader = device.get_shader<surface_cache_vs>(defines),

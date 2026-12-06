@@ -9,7 +9,7 @@ template <typename Iter, typename KeyFunctor, typename CountType = std::size_t>
 void radix_sort_32(Iter begin, Iter end, KeyFunctor&& key_functor)
 {
     using count_type = CountType;
-    using value_type = typename Iter::value_type;
+    using value_type = Iter::value_type;
 
     std::array<count_type, 1024 + 2048 + 2048> buckets = {};
     std::span<count_type> bucket0 = std::span<count_type>(buckets.data(), 1024);

@@ -12,8 +12,6 @@ sphere_geometry::sphere_geometry(
     float theta_start,
     float theta_length)
 {
-    // https://github.com/mrdoob/three.js/blob/master/src/geometries/SphereGeometry.js
-
     std::vector<vec3f> positions;
     std::vector<vec3f> normals;
     std::vector<vec4f> tangents;

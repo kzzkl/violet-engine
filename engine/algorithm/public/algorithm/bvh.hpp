@@ -18,7 +18,7 @@ concept bvh_primitive = requires(const T& p) {
 
 template <typename T>
 concept bvh_intersectable = requires(const T& p, const ray3f& ray) {
-    { p.intersect(ray) } -> std::same_as<typename ray3f::hit_result>;
+    { p.intersect(ray) } -> std::same_as<ray3f::hit_result>;
 };
 
 template <typename T>

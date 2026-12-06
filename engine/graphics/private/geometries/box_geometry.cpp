@@ -11,8 +11,6 @@ box_geometry::box_geometry(
     std::size_t height_segments,
     std::size_t depth_segments)
 {
-    // https://github.com/mrdoob/three.js/blob/master/src/geometries/BoxGeometry.js
-
     std::vector<vec3f> positions;
     std::vector<vec3f> normals;
     std::vector<vec4f> tangents;

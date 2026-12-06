@@ -3,6 +3,8 @@
 
 namespace violet
 {
+namespace
+{
 struct taa_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/taa.hlsl";
@@ -20,6 +22,7 @@ struct taa_cs : public shader_cs
         {.space = 1, .desc = camera},
     };
 };
+} // namespace
 
 void taa_pass::add(render_graph& graph, const parameter& parameter)
 {

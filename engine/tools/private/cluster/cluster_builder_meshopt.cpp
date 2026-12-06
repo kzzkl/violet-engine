@@ -795,7 +795,7 @@ std::uint32_t cluster_builder_meshopt::build_bvh(std::span<std::uint32_t> indexe
 
         auto node_index = static_cast<std::uint32_t>(m_cluster_nodes.size());
         auto& node = m_cluster_nodes.emplace_back();
-        node.children = children;
+        node.children = std::move(children);
         return node_index;
     }
 
@@ -852,7 +852,7 @@ std::uint32_t cluster_builder_meshopt::build_bvh(std::span<std::uint32_t> indexe
 
     auto node_index = static_cast<std::uint32_t>(m_cluster_nodes.size());
     auto& node = m_cluster_nodes.emplace_back();
-    node.children = children;
+    node.children = std::move(children);
     return node_index;
 }
 
@@ -869,7 +869,7 @@ void cluster_builder_meshopt::sort_groups(
         }
 
         vec3f extent = box::get_extent(bounding_box);
-        return 2.0f * (extent.x * extent.y + extent.x * extent.z + extent.y * extent.z);
+        return 2.0f * ((extent.x * extent.y) + (extent.x * extent.z) + (extent.y * extent.z));
     };
 
     float min_surface_area = std::numeric_limits<float>::infinity();

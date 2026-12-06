@@ -164,10 +164,10 @@ private:
     const rdg_reference* m_data;
 };
 
-class rdg_texture_ref : public rdg_reference_wrapper
+class rdg_texture_reference_wrapper : public rdg_reference_wrapper
 {
 public:
-    explicit rdg_texture_ref(const rdg_reference* data = nullptr) noexcept
+    explicit rdg_texture_reference_wrapper(const rdg_reference* data = nullptr) noexcept
         : rdg_reference_wrapper(data)
     {
     }
@@ -209,6 +209,15 @@ public:
     {
         return static_cast<rdg_texture*>(get_data().resource);
     }
+};
+
+class rdg_texture_ref : public rdg_texture_reference_wrapper
+{
+public:
+    explicit rdg_texture_ref(const rdg_reference* data = nullptr) noexcept
+        : rdg_texture_reference_wrapper(data)
+    {
+    }
 
     rhi_texture* get_rhi() const noexcept
     {
@@ -216,11 +225,11 @@ public:
     }
 };
 
-class rdg_texture_srv : public rdg_texture_ref
+class rdg_texture_srv : public rdg_texture_reference_wrapper
 {
 public:
     explicit rdg_texture_srv(const rdg_reference* data = nullptr) noexcept
-        : rdg_texture_ref(data)
+        : rdg_texture_reference_wrapper(data)
     {
     }
 
@@ -235,11 +244,11 @@ public:
     }
 };
 
-class rdg_texture_uav : public rdg_texture_ref
+class rdg_texture_uav : public rdg_texture_reference_wrapper
 {
 public:
     explicit rdg_texture_uav(const rdg_reference* data = nullptr) noexcept
-        : rdg_texture_ref(data)
+        : rdg_texture_reference_wrapper(data)
     {
     }
 
@@ -254,11 +263,11 @@ public:
     }
 };
 
-class rdg_texture_rtv : public rdg_texture_ref
+class rdg_texture_rtv : public rdg_texture_reference_wrapper
 {
 public:
     explicit rdg_texture_rtv(const rdg_reference* data = nullptr) noexcept
-        : rdg_texture_ref(data)
+        : rdg_texture_reference_wrapper(data)
     {
     }
 
@@ -273,11 +282,11 @@ public:
     }
 };
 
-class rdg_texture_dsv : public rdg_texture_ref
+class rdg_texture_dsv : public rdg_texture_reference_wrapper
 {
 public:
     explicit rdg_texture_dsv(const rdg_reference* data = nullptr) noexcept
-        : rdg_texture_ref(data)
+        : rdg_texture_reference_wrapper(data)
     {
     }
 
@@ -292,10 +301,10 @@ public:
     }
 };
 
-class rdg_buffer_ref : public rdg_reference_wrapper
+class rdg_buffer_reference_wrapper : public rdg_reference_wrapper
 {
 public:
-    explicit rdg_buffer_ref(const rdg_reference* data = nullptr) noexcept
+    explicit rdg_buffer_reference_wrapper(const rdg_reference* data = nullptr) noexcept
         : rdg_reference_wrapper(data)
     {
     }
@@ -309,6 +318,15 @@ public:
     {
         return get_data().buffer.size;
     }
+};
+
+class rdg_buffer_ref : public rdg_buffer_reference_wrapper
+{
+public:
+    explicit rdg_buffer_ref(const rdg_reference* data = nullptr) noexcept
+        : rdg_buffer_reference_wrapper(data)
+    {
+    }
 
     rhi_buffer* get_rhi() const noexcept
     {
@@ -316,11 +334,11 @@ public:
     }
 };
 
-class rdg_buffer_srv : public rdg_buffer_ref
+class rdg_buffer_srv : public rdg_buffer_reference_wrapper
 {
 public:
     explicit rdg_buffer_srv(const rdg_reference* data = nullptr) noexcept
-        : rdg_buffer_ref(data)
+        : rdg_buffer_reference_wrapper(data)
     {
     }
 
@@ -335,11 +353,11 @@ public:
     }
 };
 
-class rdg_buffer_uav : public rdg_buffer_ref
+class rdg_buffer_uav : public rdg_buffer_reference_wrapper
 {
 public:
     explicit rdg_buffer_uav(const rdg_reference* data = nullptr) noexcept
-        : rdg_buffer_ref(data)
+        : rdg_buffer_reference_wrapper(data)
     {
     }
 

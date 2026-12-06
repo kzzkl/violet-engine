@@ -1,10 +1,8 @@
 #pragma once
 
-#include "math/types.hpp"
 #include <cmath>
 #include <numbers>
 #include <utility>
-#include <bit>
 
 namespace violet::math
 {
@@ -55,20 +53,20 @@ static constexpr float RAD_TO_DEG = 180.0f / PI;
 
     float x2 = x * x;
 
-    float sin =
-        (((((-2.3889859e-08f * x2 + 2.7525562e-06f) * x2 - 0.00019840874f) * x2 + 0.0083333310f) *
-              x2 -
-          0.16666667f) *
-             x2 +
-         1.0f) *
-        x;
+    float sin = ((((((((((-2.3889859e-08f * x2) + 2.7525562e-06f) * x2) - 0.00019840874f) * x2) +
+                     0.0083333310f) *
+                    x2) -
+                   0.16666667f) *
+                  x2) +
+                 1.0f) *
+                x;
 
-    float cos =
-        (((((-2.6051615e-07f * x2 + 2.4760495e-05f) * x2 - 0.0013888378f) * x2 + 0.041666638f) *
-              x2 -
-          0.5f) *
-         x2) +
-        1.0f;
+    float cos = (((((((((-2.6051615e-07f * x2) + 2.4760495e-05f) * x2) - 0.0013888378f) * x2) +
+                    0.041666638f) *
+                   x2) -
+                  0.5f) *
+                 x2) +
+                1.0f;
 
     return {sin, cos * sign};
 }

@@ -48,7 +48,8 @@ public:
             h_cos * p_sin * b_cos + h_sin * p_cos * b_sin,
             h_sin * p_cos * b_cos - h_cos * p_sin * b_sin,
             h_cos * p_cos * b_sin - h_sin * p_sin * b_cos,
-            h_cos * p_cos * b_cos + h_sin * p_sin * b_sin};
+            h_cos * p_cos * b_cos + h_sin * p_sin * b_sin,
+        };
     }
 
     [[nodiscard]] static vec4f_simd from_euler(vec4f_simd euler)
@@ -162,7 +163,8 @@ public:
                 a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
                 a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
                 a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
-                a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]};
+                a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+            };
         }
     }
 
@@ -214,7 +216,8 @@ public:
                 v[0] * (xxd + wwd - 1.0f) + v[1] * (xyd - zwd) + v[2] * (xzd + ywd),
                 v[0] * (xyd + zwd) + v[1] * (yyd + wwd - 1.0f) + v[2] * (yzd - xwd),
                 v[0] * (xzd - ywd) + v[1] * (yzd + xwd) + v[2] * (zzd + wwd - 1.0f),
-                0.0f};
+                0.0f,
+            };
         }
     }
 
@@ -281,7 +284,8 @@ public:
             a[0] * k0 + c[0] * k1,
             a[1] * k0 + c[1] * k1,
             a[2] * k0 + c[2] * k1,
-            a[3] * k0 + c[3] * k1};
+            a[3] * k0 + c[3] * k1,
+        };
     }
 
     [[nodiscard]] static vec4f_simd slerp(vec4f_simd a, vec4f_simd b, float t)

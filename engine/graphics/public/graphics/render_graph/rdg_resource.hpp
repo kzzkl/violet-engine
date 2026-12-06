@@ -8,7 +8,7 @@ namespace violet
 enum rdg_resource_type
 {
     RDG_RESOURCE_TEXTURE,
-    RDG_RESOURCE_BUFFER
+    RDG_RESOURCE_BUFFER,
 };
 
 class rdg_reference;

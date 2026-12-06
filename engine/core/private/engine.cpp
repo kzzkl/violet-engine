@@ -7,6 +7,8 @@
 
 namespace violet
 {
+namespace
+{
 template <std::uint32_t FPS>
 class frame_rater
 {
@@ -30,6 +32,7 @@ private:
     sleep_duration m_time_between_frames;
     sleep_time_point m_time_point;
 };
+} // namespace
 
 system::system(std::string_view name) noexcept
     : m_name(name),

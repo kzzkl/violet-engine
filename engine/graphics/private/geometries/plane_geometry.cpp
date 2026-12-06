@@ -8,8 +8,6 @@ plane_geometry::plane_geometry(
     std::size_t width_segments,
     std::size_t height_segments)
 {
-    // https://github.com/mrdoob/three.js/blob/dev/src/geometries/PlaneGeometry.js
-
     const float width_half = width / 2;
     const float height_half = height / 2;
 

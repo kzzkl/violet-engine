@@ -248,14 +248,6 @@ public:
         return *this;
     }
 
-    void build_bounds()
-    {
-        if (m_flags & GEOMETRY_FLAG_CLUSTERED)
-        {
-            return;
-        }
-    }
-
 private:
     geometry_flags m_flags{GEOMETRY_FLAG_NONE};
 
@@ -492,7 +484,7 @@ public:
         std::uint32_t section_offset =
             type == GEOMETRY_ATTRIBUTE_INDEX ? section.index_offset : section.vertex_offset;
 
-        return m_attributes[type].offset + section_offset * m_attributes[type].stride;
+        return m_attributes[type].offset + (section_offset * m_attributes[type].stride);
     }
 
     void update();

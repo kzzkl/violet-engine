@@ -9,6 +9,8 @@
 
 namespace violet
 {
+namespace
+{
 struct hdri_convert_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/ibl/hdri_to_cubemap.hlsl";
@@ -259,6 +261,7 @@ private:
     rdg_texture* m_transmittance_lut;
     rdg_texture* m_multi_scattering_lut;
 };
+} // namespace
 
 environment_system::environment_system()
     : system("environment")

@@ -487,7 +487,7 @@ public:
 enum rhi_filter : std::uint8_t
 {
     RHI_FILTER_POINT,
-    RHI_FILTER_LINEAR
+    RHI_FILTER_LINEAR,
 };
 
 enum rhi_sampler_address_mode : std::uint8_t
@@ -496,14 +496,14 @@ enum rhi_sampler_address_mode : std::uint8_t
     RHI_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT,
     RHI_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
     RHI_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,
-    RHI_SAMPLER_ADDRESS_MODE_MIRROR_CLAMP_TO_EDGE
+    RHI_SAMPLER_ADDRESS_MODE_MIRROR_CLAMP_TO_EDGE,
 };
 
 enum rhi_sampler_reduction_mode : std::uint8_t
 {
     RHI_SAMPLER_REDUCTION_MODE_WEIGHTED_AVERAGE,
     RHI_SAMPLER_REDUCTION_MODE_MIN,
-    RHI_SAMPLER_REDUCTION_MODE_MAX
+    RHI_SAMPLER_REDUCTION_MODE_MAX,
 };
 
 struct rhi_sampler_desc
@@ -537,13 +537,13 @@ enum rhi_attachment_load_op : std::uint8_t
 {
     RHI_ATTACHMENT_LOAD_OP_LOAD,
     RHI_ATTACHMENT_LOAD_OP_CLEAR,
-    RHI_ATTACHMENT_LOAD_OP_DONT_CARE
+    RHI_ATTACHMENT_LOAD_OP_DONT_CARE,
 };
 
 enum rhi_attachment_store_op : std::uint8_t
 {
     RHI_ATTACHMENT_STORE_OP_STORE,
-    RHI_ATTACHMENT_STORE_OP_DONT_CARE
+    RHI_ATTACHMENT_STORE_OP_DONT_CARE,
 };
 
 struct rhi_attachment_desc
@@ -630,7 +630,7 @@ enum rhi_shader_stage_flag : std::uint32_t
     RHI_SHADER_STAGE_GEOMETRY = 1 << 1,
     RHI_SHADER_STAGE_FRAGMENT = 1 << 2,
     RHI_SHADER_STAGE_COMPUTE = 1 << 3,
-    RHI_SHADER_STAGE_ALL = 0x7FFFFFFF
+    RHI_SHADER_STAGE_ALL = 0x7FFFFFFF,
 };
 using rhi_shader_stage_flags = std::uint32_t;
 
@@ -1256,7 +1256,7 @@ public:
 
 enum rhi_backend : std::uint8_t
 {
-    RHI_BACKEND_VULKAN
+    RHI_BACKEND_VULKAN,
 };
 
 class rhi_extension

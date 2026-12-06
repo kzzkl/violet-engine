@@ -124,7 +124,7 @@ private:
             {
                 std::swap(m_heap[index], m_heap[child]);
                 index = child;
-                child = index * 2 + 1;
+                child = (index * 2) + 1;
             }
             else
             {

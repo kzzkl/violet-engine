@@ -3,6 +3,8 @@
 
 namespace violet
 {
+namespace
+{
 struct gtao_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/gtao.hlsl";
@@ -26,6 +28,7 @@ struct gtao_cs : public shader_cs
         {.space = 1, .desc = camera},
     };
 };
+} // namespace
 
 void gtao_pass::add(render_graph& graph, const parameter& parameter)
 {

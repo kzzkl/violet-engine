@@ -13,7 +13,7 @@ vec2f get_transmittance_lut_uv(float r, float mu, float planet_radius, float atm
     float h = std::sqrt((atmosphere_radius * atmosphere_radius) - (planet_radius * planet_radius));
     float rho = std::sqrt((r * r) - (planet_radius * planet_radius));
 
-    float discriminant = (r * r * (mu * mu - 1.0f)) + (atmosphere_radius * atmosphere_radius);
+    float discriminant = (r * r * ((mu * mu) - 1.0f)) + (atmosphere_radius * atmosphere_radius);
     float d = std::max(0.0f, ((-r * mu) + std::sqrt(discriminant)));
 
     float d_min = atmosphere_radius - r;
@@ -36,9 +36,8 @@ vec2f get_transmittance_lut_uv(
 
     return get_transmittance_lut_uv(r, mu, planet_radius, atmosphere_radius);
 }
-} // namespace
 
-static constexpr float AERIAL_PERSPECTIVE_SLICE_DISTANCE = 2000.0f;
+constexpr float AERIAL_PERSPECTIVE_SLICE_DISTANCE = 2000.0f;
 
 struct sky_view_lut_cs : public shader_cs
 {
@@ -167,6 +166,7 @@ struct atmosphere_fs : public shader_fs
         {.space = 1, .desc = scene},
     };
 };
+} // namespace
 
 void atmosphere_lut_pass::add(render_graph& graph, const parameter& parameter)
 {

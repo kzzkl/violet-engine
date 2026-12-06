@@ -36,7 +36,7 @@ std::vector<render_id> render_batcher::add_instances(std::span<const instance_in
             if (geometry_batch.cluster.cluster_batch_id == INVALID_RENDER_ID)
             {
                 render_id cluster_batch_id = m_cluster_batches.add();
-                assert(cluster_batch_id < MAX_PIPELINE_COUNT);
+                assert(cluster_batch_id < max_pipeline_count);
 
                 geometry_batch.cluster.cluster_batch_id = cluster_batch_id;
                 m_cluster_batches[cluster_batch_id].geometry_batch_id = geometry_batch_id;

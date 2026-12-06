@@ -20,9 +20,8 @@ archetype::archetype(const archetype_layout& layout, archetype_chunk_allocator* 
         m_mask.set(id);
     }
 
-    std::sort(
-        m_components.begin(),
-        m_components.end(),
+    std::ranges::sort(
+        m_components,
         [](const component_info& a, const component_info& b)
         {
             std::size_t a_align = a.builder->get_align();

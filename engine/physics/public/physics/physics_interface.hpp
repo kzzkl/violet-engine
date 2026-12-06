@@ -55,7 +55,7 @@ enum phy_rigidbody_type
 {
     PHY_RIGIDBODY_TYPE_STATIC,
     PHY_RIGIDBODY_TYPE_DYNAMIC,
-    PHY_RIGIDBODY_TYPE_KINEMATIC
+    PHY_RIGIDBODY_TYPE_KINEMATIC,
 };
 
 enum phy_activation_state

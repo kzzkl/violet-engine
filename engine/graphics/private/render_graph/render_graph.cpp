@@ -875,7 +875,7 @@ void render_graph::build_texture_barriers(const resource_entry& entry)
 {
     std::vector<texture_slice> texture_slices;
 
-    auto texture = static_cast<rdg_texture*>(entry.references[0]->resource);
+    auto* texture = static_cast<rdg_texture*>(entry.references[0]->resource);
 
     const rdg_reference initial_reference = {
         .type = RDG_REFERENCE_TEXTURE,

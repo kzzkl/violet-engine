@@ -70,7 +70,7 @@ private:
                 if (inv != 0)
                 {
                     auto bit = std::countr_zero(inv);
-                    std::uint32_t index = w * 64 + bit;
+                    std::uint32_t index = (w * 64) + bit;
 
                     m_bits[w] |= 1ull << bit;
                     --m_free_count;
@@ -97,7 +97,7 @@ private:
 
         std::uint32_t get_slot_offset(std::uint32_t slot) const noexcept
         {
-            return m_offset + slot * m_slot_size;
+            return m_offset + (slot * m_slot_size);
         }
 
         std::uint32_t get_free_count() const noexcept
@@ -146,7 +146,7 @@ private:
 
     std::uint32_t get_slab_size(std::uint32_t class_size) const;
 
-    std::uint32_t allocate_slab(std::uint32_t class_size);
+    std::uint32_t allocate_slab(std::uint32_t class_index);
 
     size_class_table m_table;
 
@@ -351,7 +351,7 @@ public:
 
 private:
     using allocator = Allocator;
-    using allocation = typename Allocator::allocation;
+    using allocation = Allocator::allocation;
 
     std::vector<Allocator> m_allocators;
     std::vector<rhi_ptr<rhi_buffer>> m_buffers;

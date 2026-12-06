@@ -3,6 +3,8 @@
 
 namespace violet
 {
+namespace
+{
 struct bloom_prefilter_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/bloom/prefilter.hlsl";
@@ -132,6 +134,7 @@ struct bloom_debug_bloom_cs : public shader_cs
         {.space = 0, .desc = bindless},
     };
 };
+} // namespace
 
 void bloom_pass::add(render_graph& graph, const parameter& parameter)
 {

@@ -36,7 +36,7 @@ std::string wstring_to_string(std::wstring_view str)
         CP_UTF8,
         0,
         str.data(),
-        static_cast<int>(wcslen(str.data())),
+        static_cast<int>(str.size()),
         buffer,
         static_cast<int>(sizeof(buffer)),
         nullptr,

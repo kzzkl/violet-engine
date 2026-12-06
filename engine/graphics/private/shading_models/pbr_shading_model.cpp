@@ -4,10 +4,13 @@
 
 namespace violet
 {
+namespace
+{
 struct pbr_shading_model_constant
 {
     std::uint32_t brdf_lut;
 };
+} // namespace
 
 pbr_shading_model::pbr_shading_model()
     : shading_model("pbr_shading_model", sizeof(pbr_shading_model_constant))

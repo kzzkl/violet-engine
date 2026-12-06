@@ -6,7 +6,7 @@
 
 namespace violet
 {
-geometry::geometry() {}
+geometry::geometry() = default;
 
 geometry::~geometry()
 {

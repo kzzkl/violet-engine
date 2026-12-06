@@ -1,5 +1,4 @@
 #include "gpu_buffer_uploader.hpp"
-#include "common/log.hpp"
 #include "graphics/render_device.hpp"
 #include <algorithm>
 

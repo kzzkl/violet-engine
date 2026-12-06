@@ -2,6 +2,8 @@
 
 namespace violet
 {
+namespace
+{
 struct prefilter_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/ibl/prefilter.hlsl";
@@ -37,6 +39,7 @@ struct irradiance_cs : public shader_cs
         {.space = 0, .desc = bindless},
     };
 };
+} // namespace
 
 void prefilter_pass::add(render_graph& graph, const parameter& parameter)
 {

@@ -175,7 +175,7 @@ public:
         material_id material_id;
     };
 
-    static constexpr std::uint32_t MAX_PIPELINE_COUNT = 2048;
+    static constexpr std::uint32_t max_pipeline_count = 2048;
 
     render_batcher();
 

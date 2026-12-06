@@ -5,6 +5,8 @@
 
 namespace violet::bt3
 {
+namespace
+{
 class bt3_plugin : public phy_plugin
 {
 public:
@@ -56,6 +58,7 @@ public:
         delete joint;
     }
 };
+} // namespace
 } // namespace violet::bt3
 
 extern "C"
@@ -80,6 +83,6 @@ extern "C"
 
     PLUGIN_API void phy_destroy_plugin(violet::phy_plugin* plugin)
     {
-        return delete plugin;
+        delete plugin;
     }
 }
