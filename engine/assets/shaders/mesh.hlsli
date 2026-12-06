@@ -179,6 +179,11 @@ struct mesh
     {
         return attribute_offsets[attribute];
     }
+
+    bool is_static()
+    {
+        return data.flags & MESH_STATIC;
+    }
 };
 
 #if USE_RASTER_INTERPOLATION
@@ -268,7 +273,9 @@ void mesh::initialize_interpolation(uint3 primitive_indexes, float2 coord, float
 #endif
 
 #if USE_RASTER_INTERPOLATION
-mesh load_mesh(mesh_draw_info draw_info, uint vertex_id, uint mesh_buffer, uint section_buffer)
+
+template <typename T>
+mesh load_mesh(T draw_info, uint vertex_id, uint mesh_buffer, uint section_buffer)
 {
     mesh mesh;
 
@@ -292,7 +299,8 @@ mesh load_mesh(mesh_draw_info draw_info, uint vertex_id, uint mesh_buffer, uint 
     return mesh;
 }
 
-mesh load_mesh(cluster_draw_info draw_info, uint vertex_id, uint mesh_buffer, uint cluster_stream_buffer, out bool is_degenerate)
+template <typename T>
+mesh load_cluster(T draw_info, uint vertex_id, uint mesh_buffer, uint cluster_stream_buffer, out bool is_degenerate)
 {
     mesh mesh;
 

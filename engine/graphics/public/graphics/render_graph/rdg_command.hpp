@@ -198,9 +198,14 @@ public:
         m_command->blit_texture(src, src_region, dst, dst_region, filter);
     }
 
-    void fill_buffer(rhi_buffer* buffer, const rhi_buffer_region& region, std::uint32_t value)
+    void fill_buffer(rhi_buffer* buffer, const rhi_buffer_region& region, std::uint32_t value = 0)
     {
         m_command->fill_buffer(buffer, region, value);
+    }
+
+    void zero_buffer(rhi_buffer* buffer)
+    {
+        m_command->zero_buffer(buffer);
     }
 
     rhi_command* get_rhi() const noexcept

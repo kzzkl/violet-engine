@@ -32,4 +32,7 @@ static constexpr float VSM_CLIPMAP_CASCADE_0_TEXEL_SIZE =
     VSM_CLIPMAP_CASCADE_0_RADIUS * 2.0f / VSM_VIRTUAL_RESOLUTION;
 
 static constexpr std::uint32_t VSM_MAX_SHADOW_DRAWS_PER_FRAME = 1024 * 1024;
+
+static constexpr std::uint32_t VSM_FINAL_SHADOW_MAP_LAYER = 0;
+static constexpr std::uint32_t VSM_STATIC_SHADOW_MAP_LAYER = 1;
 } // namespace violet

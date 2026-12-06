@@ -29,6 +29,9 @@ static const uint MAX_VSM_COUNT = 256;
 static const uint MAX_SHADOW_DRAWS_PER_FRAME = 1024 * 1024;
 static const uint MAX_SHADOW_DRAWS_PER_BATCH = 1024 * 100;
 
+static const uint FINAL_SHADOW_MAP_LAYER = 0;
+static const uint STATIC_SHADOW_MAP_LAYER = 1;
+
 struct vsm_data
 {
     int2 page_coord;
@@ -56,7 +59,12 @@ struct vsm_info
     uint visible_vsm_count;
     uint visible_virtual_page_count;
     uint render_virtual_page_count;
-    uint draw_count;
+
+    uint visible_mesh_count;
+    uint visible_cluster_count;
+
+    uint mesh_draw_count;
+    uint cluster_draw_count;
 };
 
 struct vsm_cull_result
@@ -159,12 +167,23 @@ struct vsm_physical_page
     }
 };
 
-struct vsm_draw_info
+struct vsm_mesh_draw_info
 {
-    uint vsm_id;
     uint instance_id;
+    uint mesh_id;
+    uint material_address;
+    uint section_id;
+    uint vsm_id;
+};
+
+struct vsm_cluster_draw_info
+{
+    uint instance_id;
+    uint mesh_id;
+    uint material_address;
     uint cluster_id;
-    uint batch_index;
+    uint stream_offset;
+    uint vsm_id;
 };
 
 struct vsm_lru_state

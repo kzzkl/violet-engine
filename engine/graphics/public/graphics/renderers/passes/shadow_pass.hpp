@@ -25,8 +25,7 @@ public:
         rdg_buffer* vsm_buffer{nullptr};
         rdg_buffer* virtual_page_table{nullptr};
         rdg_buffer* physical_page_table{nullptr};
-        rdg_texture* physical_shadow_map_static{nullptr};
-        rdg_texture* physical_shadow_map_final{nullptr};
+        rdg_texture* physical_shadow_map{nullptr};
         rdg_texture* hzb{nullptr};
         rdg_buffer* vsm_directional_buffer{nullptr};
 
@@ -66,12 +65,11 @@ private:
     void prepare_cluster_cull(render_graph& graph, rdg_buffer* dispatch_buffer, bool cull_cluster);
     void cluster_cull(render_graph& graph, const parameter& parameter);
 
-    void render_shadow(
-        render_graph& graph,
-        const parameter& parameter,
-        bool opacity_cutoff,
-        rhi_cull_mode cull_mode,
-        std::span<const render_id> batches);
+    void build_draw_commands(render_graph& graph, bool is_cluster);
+    void build_draw_infos(render_graph& graph, bool is_cluster);
+
+    void render_shadow(render_graph& graph, const parameter& parameter);
+
     void merge_physical_pages(render_graph& graph, const parameter& parameter);
 
     void build_hzb(render_graph& graph, const parameter& parameter);
@@ -93,6 +91,15 @@ private:
 
     rdg_buffer* m_vsm_bounds_buffer{nullptr};
 
+    rdg_buffer* m_section_batch_ranges{nullptr};
+    rdg_buffer* m_cluster_batch_ranges{nullptr};
+
+    rdg_buffer* m_visible_meshes{nullptr};
+    rdg_buffer* m_visible_mesh_indirect_args{nullptr};
+
+    rdg_buffer* m_visible_clusters{nullptr};
+    rdg_buffer* m_visible_cluster_indirect_args{nullptr};
+
     rdg_buffer* m_mesh_draw_commands{nullptr};
     rdg_buffer* m_mesh_draw_infos{nullptr};
 
@@ -108,6 +115,7 @@ private:
 
     rhi_sampler* m_hzb_sampler{nullptr};
 
-    std::uint32_t m_batch_count{0};
+    bool m_has_meshes{false};
+    bool m_has_clusters{false};
 };
 } // namespace violet

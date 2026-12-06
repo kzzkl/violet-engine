@@ -1096,6 +1096,17 @@ public:
         const rhi_buffer_region& region,
         std::uint32_t value) = 0;
 
+    void zero_buffer(rhi_buffer* buffer)
+    {
+        fill_buffer(
+            buffer,
+            {
+                .offset = 0,
+                .size = buffer->get_size(),
+            },
+            0);
+    }
+
     virtual void copy_buffer(
         rhi_buffer* src,
         const rhi_buffer_region* src_regions,

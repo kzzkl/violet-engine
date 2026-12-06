@@ -14,7 +14,7 @@ struct constant_data
 
     uint section_batch_ranges;
 
-    uint visible_meshs;
+    uint visible_meshes;
     uint visible_mesh_indirect_args;
 
     uint recheck_instances;
@@ -153,18 +153,17 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
     }
 #endif
 
-    uint visible_mesh_offset = 0xFFFFFFFF;
-    uint visible_cluster_offset = 0xFFFFFFFF;
+    uint visible_offset = 0xFFFFFFFF;
 
     if (visible)
     {
         if (section.is_clustered())
         {
-            InterlockedAdd(gs_visible_cluster_count, 1, visible_cluster_offset);
+            InterlockedAdd(gs_visible_cluster_count, 1, visible_offset);
         }
         else
         {
-            InterlockedAdd(gs_visible_mesh_count, 1, visible_mesh_offset);
+            InterlockedAdd(gs_visible_mesh_count, 1, visible_offset);
         }
     }
 
@@ -199,9 +198,9 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
         {
             RWStructuredBuffer<uint2> cluster_queue = ResourceDescriptorHeap[constant.cluster_queue];
 #if CULL_MAIN_PASS
-            cluster_queue[gs_visible_cluster_offset + visible_cluster_offset] = uint2(section.cluster_root, instance_id);
+            cluster_queue[gs_visible_cluster_offset + visible_offset] = uint2(section.cluster_root, instance_id);
 #else
-            cluster_queue[gs_visible_cluster_offset + visible_cluster_offset] = uint2((0xFFu << 24) | section.cluster_root, instance_id);
+            cluster_queue[gs_visible_cluster_offset + visible_offset] = uint2((0xFFu << 24) | section.cluster_root, instance_id);
 #endif
         }
         else
@@ -212,8 +211,8 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
             RWStructuredBuffer<section_batch_range> section_batch_ranges = ResourceDescriptorHeap[constant.section_batch_ranges];
             InterlockedAdd(section_batch_ranges[instance.render_batch_id].instance_count, 1, visible.instance_offset);
 
-            RWStructuredBuffer<visible_mesh> visible_meshes = ResourceDescriptorHeap[constant.visible_meshs];
-            visible_meshes[gs_visible_mesh_offset + visible_mesh_offset] = visible;
+            RWStructuredBuffer<visible_mesh> visible_meshes = ResourceDescriptorHeap[constant.visible_meshes];
+            visible_meshes[gs_visible_mesh_offset + visible_offset] = visible;
         }
     }
 }

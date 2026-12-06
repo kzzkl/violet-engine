@@ -34,9 +34,15 @@ void cs_main()
         recheck_instance_indirect_args[0] = command;
     }
 
-    RWStructuredBuffer<dispatch_command> visible_mesh_indirect_args = ResourceDescriptorHeap[constant.visible_mesh_indirect_args];
-    visible_mesh_indirect_args[0] = command;
+    if (constant.visible_mesh_indirect_args != 0)
+    {
+        RWStructuredBuffer<dispatch_command> visible_mesh_indirect_args = ResourceDescriptorHeap[constant.visible_mesh_indirect_args];
+        visible_mesh_indirect_args[0] = command;
+    }
 
-    RWStructuredBuffer<dispatch_command> visible_cluster_indirect_args = ResourceDescriptorHeap[constant.visible_cluster_indirect_args];
-    visible_cluster_indirect_args[0] = command;
+    if (constant.visible_cluster_indirect_args != 0)
+    {
+        RWStructuredBuffer<dispatch_command> visible_cluster_indirect_args = ResourceDescriptorHeap[constant.visible_cluster_indirect_args];
+        visible_cluster_indirect_args[0] = command;
+    }
 }

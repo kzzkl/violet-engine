@@ -4,6 +4,44 @@
 #include "virtual_shadow_map/vsm_common.hlsli"
 #include "utils.hlsli"
 
+struct section_batch
+{
+    uint section_id;
+    uint geometry_batch_id;
+};
+
+struct section_batch_range
+{
+    uint instance_count;
+    uint instance_offset;
+};
+
+struct cluster_batch
+{
+    uint geometry_batch_id;
+};
+
+struct cluster_batch_range
+{
+    uint instance_count;
+    uint instance_offset;
+};
+
+struct vsm_visible_mesh
+{
+    uint instance_id;
+    uint instance_offset;
+    uint vsm_id;
+};
+
+struct vsm_visible_cluster
+{
+    uint instance_id;
+    uint cluster_id;
+    uint instance_offset;
+    uint vsm_id;
+};
+
 bool vsm_cull(
     uint vsm_id,
     uint4 page_bounds,

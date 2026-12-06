@@ -37,7 +37,7 @@ vs_output vs_main(uint vertex_id : SV_VertexID, uint draw_id : SV_InstanceID)
     cluster_draw_info draw_info = cluster_draw_infos[draw_id];
 
     bool is_degenerate;
-    mesh mesh = load_mesh(draw_info, vertex_id, scene.mesh_buffer, scene.cluster_stream, is_degenerate);
+    mesh mesh = load_cluster(draw_info, vertex_id, scene.mesh_buffer, scene.cluster_stream, is_degenerate);
 
     if (is_degenerate)
     {

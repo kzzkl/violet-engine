@@ -195,7 +195,6 @@ bool process_cluster(uint3 dtid, out uint cluster_id, out uint instance_id, out 
 
     StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
     StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
-    StructuredBuffer<section_data> sections = ResourceDescriptorHeap[scene.section_buffer];
 
     bool recheck;
     unpack_cluster_item(cluster_queue[dtid.x + get_cluster_offset()], cluster_id, instance_id, recheck);
@@ -204,7 +203,6 @@ bool process_cluster(uint3 dtid, out uint cluster_id, out uint instance_id, out 
     cluster_batch_id = instance.render_batch_id;
 
     mesh_data mesh = meshes[instance.mesh_id];
-    section_data section = sections[instance.section_id];
 
     cluster_data cluster = clusters[cluster_id];
     if (!cluster.ready())

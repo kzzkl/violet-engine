@@ -36,7 +36,7 @@ archetype::archetype(const archetype_layout& layout, archetype_chunk_allocator* 
         entity_size += component.builder->get_size();
     }
 
-    m_chunk_capacity = archetype_chunk::size / entity_size;
+    m_chunk_capacity = archetype_chunk::size / std::max<std::size_t>(entity_size, 1);
 
     std::size_t chunk_offset = 0;
     for (auto& component : m_components)

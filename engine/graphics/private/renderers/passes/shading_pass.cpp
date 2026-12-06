@@ -515,7 +515,12 @@ void shading_pass::add_shadow_mask_pass(
                 pass.add_buffer_srv(parameter.vsm_virtual_page_table, RHI_PIPELINE_STAGE_FRAGMENT);
             data.vsm_physical_shadow_map = pass.add_texture_srv(
                 parameter.vsm_physical_shadow_map,
-                RHI_PIPELINE_STAGE_FRAGMENT);
+                RHI_PIPELINE_STAGE_FRAGMENT,
+                RHI_TEXTURE_DIMENSION_2D,
+                0,
+                0,
+                0,
+                1);
             data.shadow_light_buffer =
                 pass.add_buffer_srv(parameter.shadow_light_buffer, RHI_PIPELINE_STAGE_FRAGMENT);
 

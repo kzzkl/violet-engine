@@ -43,9 +43,7 @@ public:
 
     rhi_buffer* get_physical_page_table() const noexcept;
 
-    rhi_texture* get_physical_shadow_map_static() const noexcept;
-
-    rhi_texture* get_physical_shadow_map_final() const noexcept;
+    rhi_texture* get_physical_shadow_map() const noexcept;
 
     rhi_buffer* get_invalidation_regions_buffer() const noexcept
     {

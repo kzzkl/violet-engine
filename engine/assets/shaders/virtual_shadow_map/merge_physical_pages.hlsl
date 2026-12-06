@@ -5,8 +5,7 @@ struct constant_data
 {
     uint visible_virtual_page_list;
     uint virtual_page_table;
-    uint physical_shadow_map_static;
-    uint physical_shadow_map_final;
+    uint physical_shadow_map;
 };
 PushConstant(constant_data, constant);
 
@@ -23,8 +22,10 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
     uint physical_page_index = get_physical_page_index(virtual_page.physical_page_coord);
     uint2 physical_texel = get_physical_page_coord(physical_page_index) * PAGE_RESOLUTION + dtid.xy;
 
-    Texture2D<uint> physical_shadow_map_static = ResourceDescriptorHeap[constant.physical_shadow_map_static];
-    RWTexture2D<uint> physical_shadow_map_final = ResourceDescriptorHeap[constant.physical_shadow_map_final];
+    RWTexture2DArray<uint> physical_shadow_map = ResourceDescriptorHeap[constant.physical_shadow_map];
 
-    physical_shadow_map_final[physical_texel] = max(physical_shadow_map_static[physical_texel], physical_shadow_map_final[physical_texel]);
+    uint3 final_texel = uint3(physical_texel, FINAL_SHADOW_MAP_LAYER);
+    uint3 static_texel = uint3(physical_texel, STATIC_SHADOW_MAP_LAYER);
+
+    physical_shadow_map[final_texel] = max(physical_shadow_map[final_texel], physical_shadow_map[static_texel]);
 }

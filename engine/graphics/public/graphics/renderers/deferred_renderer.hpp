@@ -121,8 +121,7 @@ private:
     rdg_buffer* m_vsm_buffer{nullptr};
     rdg_buffer* m_vsm_virtual_page_table{nullptr};
     rdg_buffer* m_vsm_physical_page_table{nullptr};
-    rdg_texture* m_vsm_physical_shadow_map_static{nullptr};
-    rdg_texture* m_vsm_physical_shadow_map_final{nullptr};
+    rdg_texture* m_vsm_physical_shadow_map{nullptr};
     rdg_texture* m_vsm_hzb{nullptr};
     rdg_buffer* m_vsm_directional_buffer{nullptr};
 

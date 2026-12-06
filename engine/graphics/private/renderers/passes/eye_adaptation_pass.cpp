@@ -141,10 +141,7 @@ void eye_adaptation_pass::prepare(render_graph& graph, const parameter& paramete
         },
         [](const pass_data& data, rdg_command& command)
         {
-            rhi_buffer_region region = {
-                .size = data.histogram.get_size(),
-            };
-            command.fill_buffer(data.histogram.get_rhi(), region, 0);
+            command.zero_buffer(data.histogram.get_rhi());
         });
 }
 

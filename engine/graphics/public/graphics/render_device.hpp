@@ -184,7 +184,7 @@ public:
 
         if constexpr (has_constant<T>)
         {
-            desc.push_constant_size = sizeof(T::constant_data);
+            desc.push_constant_size = sizeof(typename T::constant_data);
         }
         desc.push_constant_size += static_cast<std::uint32_t>(extra_constant_size);
 

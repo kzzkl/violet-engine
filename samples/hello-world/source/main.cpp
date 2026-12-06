@@ -25,6 +25,8 @@
 
 namespace violet
 {
+namespace
+{
 class hello_world : public sample_system
 {
 public:
@@ -538,7 +540,8 @@ private:
                 "SSGI",
                 "SDF Page",
                 "Mesh SDF",
-                "Global SDF"};
+                "Global SDF",
+            };
 
             if (ImGui::Combo(
                     "Debug Mode",
@@ -579,17 +582,8 @@ private:
                 ImGui::Text("Cache Hit: %d", debug_info.cache_hit);
                 ImGui::Text("Unmapped: %d, max: %d", debug_info.unmapped, max_unmapped);
                 ImGui::Text("Rendered: %d, max: %d", debug_info.rendered, max_rendered);
-
-                std::uint32_t static_draw_call = 0;
-                std::uint32_t dynamic_draw_call = 0;
-                for (std::uint32_t i = 0; i < 6; ++i)
-                {
-                    static_draw_call += debug_info.draw_calls[i];
-                    dynamic_draw_call += debug_info.draw_calls[i + 6];
-                }
-
-                ImGui::Text("Static Drawcall: %d", static_draw_call);
-                ImGui::Text("Dynamic Drawcall: %d", dynamic_draw_call);
+                ImGui::Text("Meshes: %d", debug_info.mesh_draw_count);
+                ImGui::Text("Clusters: %d", debug_info.cluster_draw_count);
             }
         }
 
@@ -603,6 +597,7 @@ private:
     std::unique_ptr<pbr_material> m_pbr_material;
     std::unique_ptr<unlit_material> m_unlit_material;
 };
+} // namespace
 } // namespace violet
 
 int main()

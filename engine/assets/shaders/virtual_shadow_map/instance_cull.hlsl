@@ -6,17 +6,22 @@
 struct constant_data
 {
     uint vsm_info;
-    uint visible_vsm_list;
     uint vsm_buffer;
+    uint vsm_bounds_buffer;
+
     uint virtual_page_table;
     uint physical_page_table;
-    uint vsm_bounds_buffer;
+
+    uint visible_vsm_list;
+
     uint hzb;
     uint hzb_sampler;
-    uint draw_commands;
-    uint draw_counts;
-    uint draw_infos;
-    uint batch_buffer;
+
+    uint section_batch_ranges;
+
+    uint visible_meshes;
+    uint visible_mesh_indirect_args;
+
     uint cluster_queue;
     uint cluster_queue_state;
 };
@@ -24,8 +29,11 @@ PushConstant(constant_data, constant);
 
 ConstantBuffer<scene_data> scene : register(b0, space1);
 
-groupshared uint gs_draw_count;
-groupshared uint gs_draw_offset;
+groupshared uint gs_visible_mesh_offset;
+groupshared uint gs_visible_mesh_count;
+
+groupshared uint gs_visible_cluster_offset;
+groupshared uint gs_visible_cluster_count;
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
@@ -70,12 +78,12 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
         visible = false;
     }
 
-    uint draw_queue_rear = 0;
-    uint draw_queue[32];
+    uint draw_count = 0;
+    uint draw_queue[16];
 
     if (visible)
     {
-        for (uint i = 0; i < vsm_count && draw_queue_rear < 32; ++i)
+        for (uint i = 0; i < vsm_count && draw_count < 16; ++i)
         {
             uint vsm_id = visible_vsm_list[i];
             vsm_data vsm = vsms[vsm_id];
@@ -99,95 +107,97 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
             if (vsm_cull(vsm_id, page_bounds, sphere_vs, static_mesh, vsm, virtual_page_table))
     #endif
             {
-                draw_queue[draw_queue_rear] = vsm_id;
-                ++draw_queue_rear;
+                draw_queue[draw_count] = vsm_id;
+                ++draw_count;
             }
         }
 
-        visible = draw_queue_rear > 0;
+        visible = draw_count > 0;
     }
 
     if (group_index == 0)
     {
-        gs_draw_count = 0;
+        gs_visible_mesh_count = 0;
+        gs_visible_cluster_count = 0;
     }
+
     GroupMemoryBarrierWithGroupSync();
 
-    uint draw_offset;
+    uint visible_offset = 0xFFFFFFFF;
 
     if (visible)
     {
-        if (section.cluster_root != 0xFFFFFFFF)
+        if (section.is_clustered())
         {
-            RWStructuredBuffer<uint2> cluster_queue = ResourceDescriptorHeap[constant.cluster_queue];
+            InterlockedAdd(gs_visible_cluster_count, draw_count, visible_offset);
+        }
+        else
+        {
+            InterlockedAdd(gs_visible_mesh_count, draw_count, visible_offset);
+        }
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+
+    if (group_index == 0)
+    {
+        if (gs_visible_mesh_count != 0)
+        {
+            InterlockedAdd(vsm_info[0].visible_mesh_count, gs_visible_mesh_count, gs_visible_mesh_offset);
+
+            uint dispatch_group_count = get_dispatch_group_count(gs_visible_mesh_offset, gs_visible_mesh_count, 64);
+            if (dispatch_group_count > 0)
+            {
+                RWStructuredBuffer<dispatch_command> visible_mesh_indirect_args = ResourceDescriptorHeap[constant.visible_mesh_indirect_args];
+                InterlockedAdd(visible_mesh_indirect_args[0].x, dispatch_group_count);
+            }
+        }
+
+        if (gs_visible_cluster_count != 0)
+        {
             RWStructuredBuffer<cluster_queue_state_data> cluster_queue_state = ResourceDescriptorHeap[constant.cluster_queue_state];
+            InterlockedAdd(cluster_queue_state[0].cluster_node_queue_rear, gs_visible_cluster_count, gs_visible_cluster_offset);
+        }
+    }
 
-            uint cluster_node_queue_rear = 0;
-            InterlockedAdd(cluster_queue_state[0].cluster_node_queue_rear, draw_queue_rear, cluster_node_queue_rear);
+    GroupMemoryBarrierWithGroupSync();
 
-            for (uint i = 0; i < draw_queue_rear; ++i)
+    if (visible)
+    {
+        if (section.is_clustered())
+        {
+            visible_offset += gs_visible_cluster_offset;
+
+            RWStructuredBuffer<uint2> cluster_queue = ResourceDescriptorHeap[constant.cluster_queue];
+
+            for (uint i = 0; i < draw_count; ++i)
             {
                 uint2 cluster_queue_item;
                 cluster_queue_item.x = draw_queue[i] << 24 | section.cluster_root;
                 cluster_queue_item.y = instance_id;
-                cluster_queue[cluster_node_queue_rear + i] = cluster_queue_item;
+                cluster_queue[visible_offset + i] = cluster_queue_item;
             }
         }
         else
         {
-            InterlockedAdd(gs_draw_count, draw_queue_rear, draw_offset);
-        }
-    }
+            visible_offset += gs_visible_mesh_offset;
 
-    GroupMemoryBarrierWithGroupSync();
+            vsm_visible_mesh visible;
+            visible.instance_id = instance_id;
 
-    if (group_index == 0)
-    {
-        InterlockedAdd(vsm_info[0].draw_count, gs_draw_count, gs_draw_offset);
-    }
+            RWStructuredBuffer<section_batch_range> section_batch_ranges = ResourceDescriptorHeap[constant.section_batch_ranges];
 
-    GroupMemoryBarrierWithGroupSync();
+            uint instance_offset;
+            InterlockedAdd(section_batch_ranges[instance.shadow_batch_id].instance_count, draw_count, instance_offset);
 
-    if (visible && section.cluster_root == 0xFFFFFFFF)
-    {
-        draw_offset += gs_draw_offset;
+            RWStructuredBuffer<vsm_visible_mesh> visible_meshes = ResourceDescriptorHeap[constant.visible_meshes];
 
-        RWStructuredBuffer<uint2> draw_counts = ResourceDescriptorHeap[constant.draw_counts];
-        RWStructuredBuffer<vsm_draw_info> draw_infos = ResourceDescriptorHeap[constant.draw_infos];
-
-        uint remaining = draw_offset < MAX_SHADOW_DRAWS_PER_FRAME ? MAX_SHADOW_DRAWS_PER_FRAME - draw_offset : 0;
-        uint draw_count = min(draw_queue_rear, remaining);
-
-        if (draw_count > 0)
-        {
-            StructuredBuffer<uint> batch_buffer = ResourceDescriptorHeap[constant.batch_buffer];
-            RWStructuredBuffer<draw_indexed_command> draw_commands = ResourceDescriptorHeap[constant.draw_commands];
-
-            uint batch_id = instance.get_shadow_batch();
-
-            uint command_index;
-            InterlockedAdd(draw_counts[batch_id].x, 1, command_index);
-
-            command_index += batch_buffer[batch_id];
-
-            draw_indexed_command command;
-            command.index_count = section.index_count;
-            command.instance_count = draw_count;
-            command.index_offset = section.index_offset;
-            command.vertex_offset = 0;
-            command.instance_offset = draw_offset;
-            draw_commands[command_index] = command;
-        }
-
-        for (uint i = 0; i < draw_count; ++i)
-        {
-            vsm_draw_info draw_info;
-            draw_info.vsm_id = draw_queue[i];
-            draw_info.instance_id = instance_id;
-            draw_info.cluster_id = 0xFFFFFFFF;
-            draw_info.batch_index = 0;
-
-            draw_infos[draw_offset + i] = draw_info;
+            for (uint i = 0; i < draw_count; ++i)
+            {
+                visible.instance_offset = instance_offset + i;
+                visible.vsm_id = draw_queue[i];
+                visible_meshes[visible_offset + i] = visible;
+            }
         }
     }
 }

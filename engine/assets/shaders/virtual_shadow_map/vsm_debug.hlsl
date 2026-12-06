@@ -8,10 +8,10 @@ struct constant_data
     uint debug_info_index;
     uint debug_output;
     uint depth_buffer;
+    uint vsm_info;
     uint vsm_buffer;
     uint virtual_page_table;
     uint vsm_directional_buffer;
-    uint draw_counts;
     uint light_id;
 };
 PushConstant(constant_data, constant);
@@ -44,8 +44,8 @@ struct debug_data
     uint cache_hit;
     uint rendered;
     uint unmapped;
-    uint padding;
-    uint draw_calls[SHADOW_BATCH_COUNT * 2];
+    uint mesh_draw_count;
+    uint cluster_draw_count;
 };
 
 [shader("compute")]
@@ -59,13 +59,7 @@ void debug_info(uint3 dtid : SV_DispatchThreadID)
     StructuredBuffer<vsm_data> vsms = ResourceDescriptorHeap[constant.vsm_buffer];
     StructuredBuffer<uint> virtual_page_table = ResourceDescriptorHeap[constant.virtual_page_table];
 
-    // StructuredBuffer<uint2> shadow_lights = ResourceDescriptorHeap[constant.shadow_light_buffer];
-
     light_data light = lights[constant.light_id];
-    // if (light.vsm_address == 0xFFFFFFFF)
-    // {
-    //     return;
-    // }
 
     uint cache_hit = 0;
     uint rendered = 0;
@@ -109,11 +103,9 @@ void debug_info(uint3 dtid : SV_DispatchThreadID)
 
     if (dtid.x == 0 && dtid.y == 0)
     {
-        StructuredBuffer<uint> draw_counts = ResourceDescriptorHeap[constant.draw_counts];
-        for (int i = 0; i < SHADOW_BATCH_COUNT * 2; ++i)
-        {
-            debug_infos[constant.debug_info_index].draw_calls[i] = draw_counts[i];
-        }
+        StructuredBuffer<vsm_info> vsm_info = ResourceDescriptorHeap[constant.vsm_info];
+        debug_infos[constant.debug_info_index].mesh_draw_count = vsm_info[0].mesh_draw_count;
+        debug_infos[constant.debug_info_index].cluster_draw_count = vsm_info[0].cluster_draw_count;
     }
 }
 

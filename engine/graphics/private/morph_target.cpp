@@ -52,10 +52,7 @@ void morph_target_buffer::update_morph(
 
     command->set_pipeline_barrier(&barrier, 1, nullptr, 0);
 
-    rhi_buffer_region region = {
-        .size = morph_vertex_buffer->get_size(),
-    };
-    command->fill_buffer(morph_vertex_buffer->get_rhi(), region, 0);
+    command->zero_buffer(morph_vertex_buffer->get_rhi());
 
     barrier.src_stages = RHI_PIPELINE_STAGE_TRANSFER;
     barrier.src_access = RHI_ACCESS_TRANSFER_WRITE;

@@ -59,19 +59,21 @@ private:
 
     rdg_buffer* m_cull_state;
 
-    rdg_buffer* m_section_batch_ranges;
-    rdg_buffer* m_cluster_batch_ranges;
+    rdg_buffer* m_section_batch_ranges{nullptr};
+    rdg_buffer* m_cluster_batch_ranges{nullptr};
 
-    rdg_buffer* m_visible_meshes;
-    rdg_buffer* m_visible_mesh_indirect_args;
+    rdg_buffer* m_visible_meshes{nullptr};
+    rdg_buffer* m_visible_mesh_indirect_args{nullptr};
 
-    rdg_buffer* m_visible_clusters;
-    rdg_buffer* m_visible_cluster_indirect_args;
+    rdg_buffer* m_visible_clusters{nullptr};
+    rdg_buffer* m_visible_cluster_indirect_args{nullptr};
 
     rdg_buffer* m_mesh_draw_commands;
     rdg_buffer* m_mesh_draw_infos;
+
     rdg_buffer* m_cluster_draw_commands;
     rdg_buffer* m_cluster_draw_infos;
+
     rdg_buffer* m_draw_counts;
 
     rdg_buffer* m_cluster_queue{nullptr};

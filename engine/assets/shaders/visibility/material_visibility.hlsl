@@ -32,12 +32,17 @@ vs_output vs_main(uint vertex_id : SV_VertexID, uint draw_id : SV_InstanceID)
 {
     vs_output output;
 
-#ifdef SHADER_VARIANT_CLUSTER
+#ifndef SHADER_VARIANT_CLUSTER
+    StructuredBuffer<mesh_draw_info> mesh_draw_infos = ResourceDescriptorHeap[constant.draw_infos];
+    mesh_draw_info draw_info = mesh_draw_infos[draw_id];
+
+    mesh mesh = load_mesh(draw_info, vertex_id, scene.mesh_buffer, scene.section_buffer);
+#else
     StructuredBuffer<cluster_draw_info> cluster_draw_infos = ResourceDescriptorHeap[constant.draw_infos];
     cluster_draw_info draw_info = cluster_draw_infos[draw_id];
 
     bool is_degenerate;
-    mesh mesh = load_mesh(draw_info, vertex_id, scene.mesh_buffer, scene.cluster_stream, is_degenerate);
+    mesh mesh = load_cluster(draw_info, vertex_id, scene.mesh_buffer, scene.cluster_stream, is_degenerate);
 
     if (is_degenerate)
     {
@@ -46,11 +51,6 @@ vs_output vs_main(uint vertex_id : SV_VertexID, uint draw_id : SV_InstanceID)
     }
 
     output.cluster_id = draw_info.cluster_id;
-#else
-    StructuredBuffer<mesh_draw_info> mesh_draw_infos = ResourceDescriptorHeap[constant.draw_infos];
-    mesh_draw_info draw_info = mesh_draw_infos[draw_id];
-
-    mesh mesh = load_mesh(draw_info, vertex_id, scene.mesh_buffer, scene.section_buffer);
 #endif
 
     material_data material = load_material<material_data>(scene.material_buffer, mesh.get_material_address());

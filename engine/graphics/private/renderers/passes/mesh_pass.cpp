@@ -79,19 +79,6 @@ void mesh_pass::add(render_graph& graph, const parameter& parameter)
 
             command.set_viewport();
             command.set_scissor();
-            auto max_mesh_draw_calls = 0;
-            if (data.mesh_draw_commands)
-            {
-                max_mesh_draw_calls = static_cast<std::uint32_t>(
-                    data.mesh_draw_commands.get_size() / sizeof(shader::draw_indexed_command));
-            }
-
-            auto max_cluster_draw_calls = 0;
-            if (data.cluster_draw_commands)
-            {
-                max_cluster_draw_calls = static_cast<std::uint32_t>(
-                    data.cluster_draw_commands.get_size() / sizeof(shader::draw_command));
-            }
 
             for (const auto& pipeline_batch : primary_batcher.get_pipeline_batches())
             {
@@ -109,15 +96,15 @@ void mesh_pass::add(render_graph& graph, const parameter& parameter)
                 rdg_buffer_ref draw_commands;
                 rdg_buffer_srv draw_infos;
 
-                if (pipeline_batch.key.domain == GEOMETRY_BATCH_DOMAIN_CLUSTER)
-                {
-                    draw_commands = data.cluster_draw_commands;
-                    draw_infos = data.cluster_draw_infos;
-                }
-                else
+                if (pipeline_batch.key.domain == GEOMETRY_BATCH_DOMAIN_MESH)
                 {
                     draw_commands = data.mesh_draw_commands;
                     draw_infos = data.mesh_draw_infos;
+                }
+                else
+                {
+                    draw_commands = data.cluster_draw_commands;
+                    draw_infos = data.cluster_draw_infos;
                 }
 
                 command.set_pipeline(*pipeline);
@@ -130,30 +117,20 @@ void mesh_pass::add(render_graph& graph, const parameter& parameter)
                     first_batch = false;
                 }
 
+                command.set_constant(
+                    mesh_vs::constant_data{
+                        .draw_infos = draw_infos.get_bindless(),
+                    });
+
                 for (render_id geometry_batch_id : pipeline_batch.geometry_batches)
                 {
                     const auto& geometry_batch =
                         primary_batcher.get_geometry_batches()[geometry_batch_id];
-                    command.set_constant(
-                        mesh_vs::constant_data{
-                            .draw_infos = draw_infos.get_bindless(),
-                        });
 
                     std::uint32_t offset =
                         primary_batcher.get_geometry_batch_offset(geometry_batch_id);
 
-                    if (pipeline_batch.key.domain == GEOMETRY_BATCH_DOMAIN_CLUSTER)
-                    {
-                        command.draw_indirect(
-                            draw_commands.get_rhi(),
-                            offset * sizeof(shader::draw_command),
-                            data.draw_counts.get_rhi(),
-                            geometry_batch_id * sizeof(std::uint32_t),
-                            std::min(
-                                geometry_batch.instance_count,
-                                max_cluster_draw_calls - offset));
-                    }
-                    else
+                    if (pipeline_batch.key.domain == GEOMETRY_BATCH_DOMAIN_MESH)
                     {
                         command.set_index_buffer(
                             geometry_batch.key.index_buffer,
@@ -164,7 +141,16 @@ void mesh_pass::add(render_graph& graph, const parameter& parameter)
                             offset * sizeof(shader::draw_indexed_command),
                             data.draw_counts.get_rhi(),
                             geometry_batch_id * sizeof(std::uint32_t),
-                            std::min(geometry_batch.instance_count, max_mesh_draw_calls - offset));
+                            static_cast<std::uint32_t>(geometry_batch.mesh.sections.size()));
+                    }
+                    else
+                    {
+                        command.draw_indirect(
+                            draw_commands.get_rhi(),
+                            offset * sizeof(shader::draw_command),
+                            data.draw_counts.get_rhi(),
+                            geometry_batch_id * sizeof(std::uint32_t),
+                            1);
                     }
                 }
             }

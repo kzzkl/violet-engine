@@ -26,13 +26,8 @@ vsm_manager::vsm_manager(bool enable_occlusion)
 
     rhi_command* command = device.allocate_command();
 
-    rhi_buffer_region region = {};
-
-    region.size = m_virtual_page_table->get_size();
-    command->fill_buffer(m_virtual_page_table.get(), region, 0);
-
-    region.size = m_physical_page_table->get_size();
-    command->fill_buffer(m_physical_page_table.get(), region, 0);
+    command->zero_buffer(m_virtual_page_table.get());
+    command->zero_buffer(m_physical_page_table.get());
 
     device.execute_sync(command);
 
@@ -45,15 +40,12 @@ vsm_manager::vsm_manager(bool enable_occlusion)
         .format = RHI_FORMAT_R32_UINT,
         .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE,
         .level_count = 1,
-        .layer_count = 1,
+        .layer_count = 2, // 0 is final, 1 is static
         .layout = RHI_TEXTURE_LAYOUT_GENERAL,
     };
 
-    m_physical_shadow_map_static = device.create_texture(physical_shadow_map_desc);
-    m_physical_shadow_map_static->set_name("VSM Physical Shadow Map Static");
-
-    m_physical_shadow_map_final = device.create_texture(physical_shadow_map_desc);
-    m_physical_shadow_map_final->set_name("VSM Physical Shadow Map Final");
+    m_physical_shadow_map = device.create_texture(physical_shadow_map_desc);
+    m_physical_shadow_map->set_name("VSM Physical Shadow Map");
 
     if (enable_occlusion)
     {

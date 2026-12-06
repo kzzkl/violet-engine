@@ -272,7 +272,8 @@ void deferred_renderer::prepare_rdg_resources(render_graph& graph)
     {
         m_mesh_draw_commands = graph.add_buffer(
             "Mesh Draw Commands",
-            std::min(mesh_instance_count, max_draw_commands) * sizeof(shader::draw_indexed_command),
+            std::min(primary_batcher.get_section_batch_capacity(), max_draw_commands) *
+                sizeof(shader::draw_indexed_command),
             RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT);
         m_mesh_draw_infos = graph.add_buffer(
             "Mesh Draw Infos",
@@ -285,14 +286,12 @@ void deferred_renderer::prepare_rdg_resources(render_graph& graph)
         m_mesh_draw_infos = nullptr;
     }
 
-    std::uint32_t cluster_instance_count =
-        math::next_power_of_two(primary_batcher.get_instance_count(GEOMETRY_BATCH_DOMAIN_CLUSTER));
-
-    if (cluster_instance_count != 0)
+    if (primary_batcher.get_instance_count(GEOMETRY_BATCH_DOMAIN_CLUSTER) != 0)
     {
         m_cluster_draw_commands = graph.add_buffer(
             "Cluster Draw Commands",
-            std::min(cluster_instance_count, max_draw_commands) * sizeof(shader::draw_command),
+            std::min(primary_batcher.get_cluster_batch_capacity(), max_draw_commands) *
+                sizeof(shader::draw_command),
             RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT);
         m_cluster_draw_infos = graph.add_buffer(
             "Cluster Draw Infos",
@@ -369,14 +368,9 @@ void deferred_renderer::prepare_rdg_resources(render_graph& graph)
         graph.add_buffer("VSM Page Table", shadow_module.get_virtual_page_table());
     m_vsm_physical_page_table =
         graph.add_buffer("VSM Physical Page Table", shadow_module.get_physical_page_table());
-    m_vsm_physical_shadow_map_static = graph.add_texture(
-        "VSM Physical Shadow Map Static",
-        shadow_module.get_physical_shadow_map_static(),
-        RHI_TEXTURE_LAYOUT_GENERAL,
-        RHI_TEXTURE_LAYOUT_GENERAL);
-    m_vsm_physical_shadow_map_final = graph.add_texture(
-        "VSM Physical Shadow Map Final",
-        shadow_module.get_physical_shadow_map_final(),
+    m_vsm_physical_shadow_map = graph.add_texture(
+        "VSM Physical Shadow Map",
+        shadow_module.get_physical_shadow_map(),
         RHI_TEXTURE_LAYOUT_GENERAL,
         RHI_TEXTURE_LAYOUT_GENERAL);
     m_vsm_directional_buffer =
@@ -546,8 +540,7 @@ void deferred_renderer::add_shadow_pass(render_graph& graph)
         .vsm_buffer = m_vsm_buffer,
         .virtual_page_table = m_vsm_virtual_page_table,
         .physical_page_table = m_vsm_physical_page_table,
-        .physical_shadow_map_static = m_vsm_physical_shadow_map_static,
-        .physical_shadow_map_final = m_vsm_physical_shadow_map_final,
+        .physical_shadow_map = m_vsm_physical_shadow_map,
         .hzb = m_vsm_hzb,
         .vsm_directional_buffer = m_vsm_directional_buffer,
         .lru_state = graph.add_buffer("VSM LRU State", vsm->get_lru_state()),
@@ -585,7 +578,7 @@ void deferred_renderer::add_shading_pass(render_graph& graph)
         .shadow_light_buffer = m_shadow_light_buffer,
         .vsm_buffer = m_vsm_buffer,
         .vsm_virtual_page_table = m_vsm_virtual_page_table,
-        .vsm_physical_shadow_map = m_vsm_physical_shadow_map_final,
+        .vsm_physical_shadow_map = m_vsm_physical_shadow_map,
         .shadow_sample_mode = static_cast<std::uint32_t>(shadow->sample_mode),
         .shadow_sample_count = shadow->sample_count,
         .shadow_sample_radius = shadow->sample_radius,
@@ -753,7 +746,7 @@ void deferred_renderer::add_sky_lut_pass(render_graph& graph)
         {
             parameter.vsm_buffer = m_vsm_buffer;
             parameter.vsm_virtual_page_table = m_vsm_virtual_page_table;
-            parameter.vsm_physical_shadow_map = m_vsm_physical_shadow_map_final;
+            parameter.vsm_physical_shadow_map = m_vsm_physical_shadow_map;
         }
 
         const auto& camera_module = context.get_module<render_scene_camera>();
