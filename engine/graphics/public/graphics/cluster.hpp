@@ -6,6 +6,8 @@
 
 namespace violet
 {
+static constexpr std::uint32_t CLUSTER_VERTEX_COUNT = 128 * 3;
+
 struct cluster
 {
     std::uint32_t data_offset;

@@ -46,8 +46,8 @@ void render_scene::upload(gpu_buffer_uploader* uploader)
 
     m_context.scene_data.material_buffer =
         material_manager->get_material_buffer()->get_srv()->get_bindless();
-    m_context.scene_data.geometry_buffer =
-        geometry_manager->get_geometry_buffer()->get_srv()->get_bindless();
+    m_context.scene_data.section_buffer =
+        geometry_manager->get_section_buffer()->get_srv()->get_bindless();
     m_context.scene_data.cluster_buffer =
         geometry_manager->get_cluster_buffer()->get_srv()->get_bindless();
 

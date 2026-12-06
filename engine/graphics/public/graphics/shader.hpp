@@ -94,7 +94,7 @@ struct shader
         std::uint32_t stream_offset;
     };
 
-    struct geometry_data
+    struct section_data
     {
         std::array<std::uint32_t, 8> attributes; // bit 0: is shared attribute, bits 1-32: offset
 
@@ -148,7 +148,7 @@ struct shader
         std::uint32_t light_buffer;
         std::uint32_t light_count;
         std::uint32_t material_buffer;
-        std::uint32_t geometry_buffer;
+        std::uint32_t section_buffer;
         std::uint32_t cluster_buffer;
         std::uint32_t cluster_stream;
 

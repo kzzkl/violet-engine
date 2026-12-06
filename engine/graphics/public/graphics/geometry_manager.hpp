@@ -37,6 +37,11 @@ public:
     section_id add_section(geometry_id geometry_id, std::uint32_t section_index);
     void remove_section(section_id section_id);
 
+    render_id get_section_cluster_id(section_id section_id) const
+    {
+        return m_sections[section_id].cluster_id;
+    }
+
     void add_attribute(geometry_id geometry_id, geometry_buffer_type type, std::uint32_t size);
 
     void set_attribute(
@@ -59,7 +64,7 @@ public:
 
     void mark_dirty(geometry_id geometry_id);
 
-    raw_buffer* get_geometry_buffer() const noexcept
+    raw_buffer* get_section_buffer() const noexcept
     {
         return m_sections.get_buffer();
     }
@@ -99,9 +104,9 @@ private:
         std::array<rhi_ptr<rhi_buffer>, GEOMETRY_BUFFER_COUNT> buffers;
     };
 
-    struct gpu_geometry
+    struct gpu_section
     {
-        using gpu_type = shader::geometry_data;
+        using gpu_type = shader::section_data;
 
         section_id section_id;
         geometry_id geometry_id;
@@ -166,7 +171,7 @@ private:
     };
 
     void add_clusters(
-        gpu_geometry& section,
+        gpu_section& section,
         std::span<const cluster> clusters,
         std::span<const cluster_node> cluster_nodes);
 
@@ -184,7 +189,7 @@ private:
 
     std::array<rhi_buffer_flags, GEOMETRY_BUFFER_COUNT> m_buffer_flags;
 
-    gpu_sparse_array<gpu_geometry> m_sections;
+    gpu_sparse_array<gpu_section> m_sections;
     gpu_block_sparse_array<gpu_cluster> m_clusters;
     gpu_block_sparse_array<gpu_cluster_node> m_cluster_nodes;
     std::uint32_t m_cluster_node_depth{0};

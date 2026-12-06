@@ -22,6 +22,7 @@
 #include "math/euler.hpp"
 #include "sample/sample_system.hpp"
 #include <imgui.h>
+#include <vector>
 
 namespace violet
 {
@@ -42,19 +43,9 @@ public:
             return false;
         }
 
-        if (config.contains("model"))
-        {
-            load_options options = 0;
-            options |= LOAD_OPTION_GENERATE_CLUSTERS;
-            options |= LOAD_OPTION_GENERATE_MIPMAPS;
-            options |= LOAD_OPTION_COMPRESS_TEXTURES;
-            // options |= LOAD_OPTION_GENERATE_DISTANCE_FIELD;
-            // options |= LOAD_OPTION_DYNAMIC_MESH;
-
-            m_root = load_model(config["model"], options);
-        }
-
         auto& world = get_world();
+
+        load_models(config);
 
         auto& main_camera = world.get_component<camera_component>(get_camera());
         main_camera.renderer->set_profiling(true);
@@ -126,25 +117,35 @@ private:
         if (ImGui::CollapsingHeader("Transform"))
         {
             static float rotate = 0.0f;
-            if (ImGui::SliderFloat("Rotate", &rotate, 0.0, 360.0))
-            {
-                auto& transform = world.get_component<transform_component>(m_root);
-                transform.set_rotation(
-                    quaternion::from_axis_angle(vec3f{0.0f, 1.0f, 0.0f}, math::to_radians(rotate)));
-            }
+            bool rotate_dirty = ImGui::SliderFloat("Rotate", &rotate, 0.0, 360.0);
 
             static float translate = 0.0f;
-            if (ImGui::SliderFloat("Translate", &translate, -5.0f, 5.0))
-            {
-                auto& transform = world.get_component<transform_component>(m_root);
-                transform.set_position({translate, 0.0f, 0.0f});
-            }
+            bool translate_dirty = ImGui::SliderFloat("Translate", &translate, -5.0f, 5.0);
 
             static vec3f scale = 1.0f;
-            if (ImGui::SliderFloat3("Scale", &scale.x, 1.0f, 10.0f))
+            bool scale_dirty = ImGui::SliderFloat3("Scale", &scale.x, 1.0f, 10.0f);
+
+            for (entity root : m_roots)
             {
-                auto& transform = world.get_component<transform_component>(m_root);
-                transform.set_scale(scale);
+                auto& transform = world.get_component<transform_component>(root);
+
+                if (rotate_dirty)
+                {
+                    transform.set_rotation(
+                        quaternion::from_axis_angle(
+                            vec3f{0.0f, 1.0f, 0.0f},
+                            math::to_radians(rotate)));
+                }
+
+                if (translate_dirty)
+                {
+                    transform.set_position({translate, 0.0f, 0.0f});
+                }
+
+                if (scale_dirty)
+                {
+                    transform.set_scale(scale);
+                }
             }
         }
 
@@ -590,7 +591,7 @@ private:
         ImGui::End();
     }
 
-    entity m_root;
+    std::vector<entity> m_roots;
 
     std::unique_ptr<geometry> m_box_geometry;
 

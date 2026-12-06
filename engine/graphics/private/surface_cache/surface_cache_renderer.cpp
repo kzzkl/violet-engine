@@ -22,36 +22,81 @@ constexpr surface_cache_face SURFACE_CACHE_FACES[SURFACE_CACHE_FACE_COUNT] = {
     {.direction = {0.0f, 0.0f, -1.0f}, .up = {0.0f, 1.0f, 0.0f}},
 };
 
-struct surface_cache_vs : public shader_vs
+enum surface_cache_shader_variant_flag : shader_variant_flags
 {
-    static constexpr std::string_view path = "assets/shaders/surface_cache/surface_cache.hlsl";
+    SHADER_VARIANT_CLUSTER = 1 << SHADER_VARIANT_BUILTIN_FLAG_BITS,
+};
 
+struct material_pipeline_surface_cache : public material_raster_pipeline
+{
     struct constant_data
     {
         mat4f matrix_vp;
+
         std::uint32_t section_id;
-        std::uint32_t geometry_buffer;
+        std::uint32_t section_buffer;
 
         std::uint32_t vertex_buffer;
+
+        std::uint32_t cluster_stream;
+        std::uint32_t cluster_buffer;
 
         std::uint32_t material_buffer;
         std::uint32_t material_address;
     };
 
-    static constexpr parameter_layout parameters = {
-        {.space = 0, .desc = bindless},
+    struct surface_cache_vs : public shader_vs
+    {
+        static constexpr std::string_view path = "assets/shaders/surface_cache/surface_cache.hlsl";
+
+        using constant_data = constant_data;
+
+        static constexpr parameter_layout parameters = {
+            {.space = 0, .desc = bindless},
+        };
     };
-};
 
-struct surface_cache_fs : public shader_fs
-{
-    static constexpr std::string_view path = "assets/shaders/surface_cache/surface_cache.hlsl";
+    struct surface_cache_fs : public shader_fs
+    {
+        static constexpr std::string_view path = "assets/shaders/surface_cache/surface_cache.hlsl";
 
-    using constant_data = surface_cache_vs::constant_data;
+        using constant_data = constant_data;
 
-    static constexpr parameter_layout parameters = {
-        {.space = 0, .desc = bindless},
+        static constexpr parameter_layout parameters = {
+            {.space = 0, .desc = bindless},
+        };
     };
+
+    rdg_raster_pipeline get_pipeline(
+        std::span<const std::wstring> defines,
+        const material_render_state& render_state) const override
+    {
+        auto& device = render_device::instance();
+
+        std::vector<std::wstring> macros(defines.begin(), defines.end());
+
+        shader_variant_flags variant_flags = get_variant_flags();
+
+        if (variant_flags & SHADER_VARIANT_OPACITY_CUTOFF)
+        {
+            macros.emplace_back(L"-DSHADER_VARIANT_OPACITY_CUTOFF");
+        }
+
+        if (variant_flags & SHADER_VARIANT_CLUSTER)
+        {
+            macros.emplace_back(L"-DSHADER_VARIANT_CLUSTER");
+        }
+
+        return {
+            .vertex_shader = device.get_shader<surface_cache_vs>(macros),
+            .fragment_shader = device.get_shader<surface_cache_fs>(macros),
+            .rasterizer_state =
+                device.get_rasterizer_state<RHI_CULL_MODE_BACK, RHI_POLYGON_MODE_FILL>(),
+            .depth_stencil_state =
+                device.get_depth_stencil_state<true, true, RHI_COMPARE_OP_LESS>(),
+            .primitive_topology = RHI_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+        };
+    }
 };
 } // namespace
 
@@ -145,22 +190,6 @@ void surface_cache_renderer::render_surface(
 
     mat4f matrix_vp = matrix::mul(matrix_v, matrix_p);
 
-    std::vector<std::wstring> defines;
-    // defines.emplace_back(
-    //     std::format(L"-DMATERIAL_NAME={}", string_to_wstring(material->get_name())));
-    // defines.emplace_back(
-    //     std::format(L"-DMATERIAL_SHADER=\"{}\"",
-    //     string_to_wstring(material->get_shader_path())));
-
-    rdg_raster_pipeline pipeline = {
-        .vertex_shader = device.get_shader<surface_cache_vs>(defines),
-        .fragment_shader = device.get_shader<surface_cache_fs>(defines),
-        .rasterizer_state =
-            device.get_rasterizer_state<RHI_CULL_MODE_BACK, RHI_POLYGON_MODE_FILL>(),
-        .depth_stencil_state = device.get_depth_stencil_state<true, true, RHI_COMPARE_OP_LESS>(),
-        .primitive_topology = RHI_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
-    };
-
     struct pass_data
     {
         mat4f matrix_vp;
@@ -168,17 +197,23 @@ void surface_cache_renderer::render_surface(
         std::uint32_t section_id;
         const geometry_section* section;
 
-        rhi_buffer* vertex_buffer;
+        std::uint32_t index_offset;
         rhi_buffer* index_buffer;
 
-        std::uint32_t index_offset;
+        rhi_buffer_srv* vertex_buffer;
+        rhi_buffer_srv* section_buffer;
 
-        std::uint32_t geometry_buffer;
+        std::uint32_t cluster_id;
 
-        std::uint32_t material_buffer;
+        rhi_buffer_srv* cluster_stream;
+        rhi_buffer_srv* cluster_buffer;
+
+        rhi_buffer_srv* material_buffer;
         std::uint32_t material_address;
 
         rdg_raster_pipeline pipeline;
+
+        bool is_clustered;
     };
 
     graph.add_pass<pass_data>(
@@ -203,44 +238,69 @@ void surface_cache_renderer::render_surface(
             auto* material_manager = device.get_material_manager();
             auto* geometry_manager = device.get_geometry_manager();
 
+            data.is_clustered = geometry->is_clustered();
+
             data.matrix_vp = matrix_vp;
 
-            data.section_id = geometry->get_section_id(section_index);
-
-            data.section = &geometry->get_section(section_index);
-
-            data.vertex_buffer = geometry_manager->get_vertex_buffer(geometry->get_geometry_id());
-            data.index_buffer = geometry_manager->get_index_buffer(geometry->get_geometry_id());
-
-            data.index_offset =
-                geometry_manager->get_index_buffer_offset(geometry->get_geometry_id()) / 4;
-
-            data.geometry_buffer =
-                geometry_manager->get_geometry_buffer()->get_srv()->get_bindless();
-
-            data.material_buffer =
-                material_manager->get_material_buffer()->get_srv()->get_bindless();
+            data.material_buffer = material_manager->get_material_buffer()->get_srv();
             data.material_address =
                 material_manager->get_material_constant_address(material->get_material_id());
 
-            data.pipeline = pipeline;
+            data.section_id = geometry->get_section_id(section_index);
+            data.section = &geometry->get_section(section_index);
+
+            shader_variant_flags flags = SHADER_VARIANT_NONE;
+            if (data.is_clustered)
+            {
+                flags |= SHADER_VARIANT_CLUSTER;
+
+                data.cluster_id = geometry_manager->get_section_cluster_id(
+                    geometry->get_section_id(section_index));
+                data.cluster_stream = geometry_manager->get_cluster_stream()->get_srv();
+                data.cluster_buffer = geometry_manager->get_cluster_buffer()->get_srv();
+            }
+            else
+            {
+                data.section_buffer = geometry_manager->get_section_buffer()->get_srv();
+
+                data.vertex_buffer =
+                    geometry_manager->get_vertex_buffer(geometry->get_geometry_id())->get_srv();
+
+                data.index_offset =
+                    geometry_manager->get_index_buffer_offset(geometry->get_geometry_id()) / 4;
+                data.index_buffer = geometry_manager->get_index_buffer(geometry->get_geometry_id());
+            }
+
+            data.pipeline = material_manager->get_raster_pipeline<material_pipeline_surface_cache>(
+                material->get_material_id(),
+                flags);
         },
         [width, height](const pass_data& data, rdg_command& command)
         {
             command.set_pipeline(data.pipeline);
 
-            command.set_constant(
-                surface_cache_vs::constant_data{
-                    .matrix_vp = data.matrix_vp,
-                    .section_id = data.section_id,
-                    .geometry_buffer = data.geometry_buffer,
-                    .vertex_buffer = data.vertex_buffer->get_srv()->get_bindless(),
-                    .material_buffer = data.material_buffer,
-                    .material_address = data.material_address,
-                });
-            command.set_parameter(0, RDG_PARAMETER_BINDLESS);
+            material_pipeline_surface_cache::constant_data constant = {
+                .matrix_vp = data.matrix_vp,
+                .section_id = data.section_id,
+                .material_buffer = data.material_buffer->get_bindless(),
+                .material_address = data.material_address,
+            };
 
-            command.set_index_buffer(data.index_buffer, sizeof(std::uint32_t));
+            if (data.is_clustered)
+            {
+                constant.cluster_stream = data.cluster_stream->get_bindless();
+                constant.cluster_buffer = data.cluster_buffer->get_bindless();
+            }
+            else
+            {
+                constant.section_id = data.section_id;
+                constant.section_buffer = data.section_buffer->get_bindless();
+
+                constant.vertex_buffer = data.vertex_buffer->get_bindless();
+            }
+
+            command.set_constant(constant);
+            command.set_parameter(0, RDG_PARAMETER_BINDLESS);
 
             command.set_viewport({
                 .width = static_cast<float>(width),
@@ -259,6 +319,8 @@ void surface_cache_renderer::render_surface(
 
             if (!data.section->clusters.empty())
             {
+                std::uint32_t cluster_count = 0;
+
                 for (const auto& cluster : data.section->clusters)
                 {
                     if (cluster.lod != 0)
@@ -266,18 +328,19 @@ void surface_cache_renderer::render_surface(
                         break;
                     }
 
-                    // command.draw_indexed(
-                    //     cluster.index_offset + data.index_offset,
-                    //     cluster.index_count,
-                    //     0);
+                    ++cluster_count;
                 }
+
+                command.draw(0, CLUSTER_VERTEX_COUNT, data.cluster_id, cluster_count);
             }
             else
             {
+                command.set_index_buffer(data.index_buffer, sizeof(std::uint32_t));
+
                 command.draw_indexed(
                     data.section->index_offset + data.index_offset,
                     data.section->index_count,
-                    data.section->vertex_offset);
+                    0);
             }
         });
 }

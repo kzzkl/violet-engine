@@ -1,7 +1,6 @@
 #include "graphics/geometry_manager.hpp"
 #include "gpu_buffer_uploader.hpp"
 #include "graphics/extensions/ray_tracing_extension.hpp"
-#include <queue>
 
 namespace violet
 {
@@ -318,12 +317,12 @@ void geometry_manager::upload(gpu_buffer_uploader* uploader)
     };
 
     m_sections.update(
-        [&](const gpu_geometry& gpu_geometry) -> shader::geometry_data
+        [&](const gpu_section& gpu_section) -> shader::section_data
         {
-            const auto* geometry = m_geometries[gpu_geometry.geometry_id.get_index()].geometry;
-            const auto& section = geometry->get_section(gpu_geometry.section_index);
+            const auto* geometry = m_geometries[gpu_section.geometry_id.get_index()].geometry;
+            const auto& section = geometry->get_section(gpu_section.section_index);
 
-            shader::geometry_data data = {
+            shader::section_data data = {
                 .bounding_box_min = section.bounding_box.min,
                 .bounding_box_max = section.bounding_box.max,
                 .bounding_sphere = section.bounding_sphere,
@@ -331,15 +330,15 @@ void geometry_manager::upload(gpu_buffer_uploader* uploader)
 
             if (geometry->is_clustered())
             {
-                data.cluster_root = gpu_geometry.cluster_node_id;
+                data.cluster_root = gpu_section.cluster_node_id;
             }
             else
             {
-                std::uint32_t index_offset = get_index_buffer_offset(gpu_geometry.geometry_id);
+                std::uint32_t index_offset = get_index_buffer_offset(gpu_section.geometry_id);
 
                 index_offset += geometry->get_attribute_buffer_offset(
                     GEOMETRY_ATTRIBUTE_INDEX,
-                    gpu_geometry.section_index);
+                    gpu_section.section_index);
                 index_offset /= sizeof(std::uint32_t);
 
                 data.index_offset = index_offset;
@@ -358,7 +357,7 @@ void geometry_manager::upload(gpu_buffer_uploader* uploader)
 
                 for (std::uint32_t i = 0; i < data.attributes.size(); ++i)
                 {
-                    geometry_attribute_type type = static_cast<geometry_attribute_type>(i);
+                    auto type = static_cast<geometry_attribute_type>(i);
 
                     if (geometry->has_attribute(type))
                     {
@@ -369,7 +368,7 @@ void geometry_manager::upload(gpu_buffer_uploader* uploader)
                         {
                             attribute_offset = get_vertex_attribute_offset(
                                 geometry->get_attribute_source(),
-                                gpu_geometry.section_index,
+                                gpu_section.section_index,
                                 type);
 
                             shared = 1;
@@ -378,7 +377,7 @@ void geometry_manager::upload(gpu_buffer_uploader* uploader)
                         {
                             attribute_offset = get_vertex_attribute_offset(
                                 geometry,
-                                gpu_geometry.section_index,
+                                gpu_section.section_index,
                                 type);
                         }
 
@@ -484,51 +483,39 @@ void geometry_manager::mark_dirty(geometry_id geometry_id)
 }
 
 void geometry_manager::add_clusters(
-    gpu_geometry& section,
+    gpu_section& section,
     std::span<const cluster> clusters,
     std::span<const cluster_node> cluster_nodes)
 {
     assert(!clusters.empty() && !cluster_nodes.empty());
 
-    std::uint32_t cluster_count = 0;
-    std::uint32_t cluster_node_count = 1; // Root
-
-    for (const auto& cluster_node : cluster_nodes)
-    {
-        if (cluster_node.is_leaf)
-        {
-            cluster_count += cluster_node.child_count;
-        }
-        else
-        {
-            cluster_node_count += cluster_node.child_count;
-        }
-    }
+    auto cluster_count = static_cast<std::uint32_t>(clusters.size());
+    auto cluster_node_count = static_cast<std::uint32_t>(cluster_nodes.size());
 
     std::scoped_lock lock(m_mutex);
-
-    std::uint32_t cluster_offset = m_clusters.add(cluster_count);
-    std::uint32_t cluster_node_offset = m_cluster_nodes.add(cluster_node_count);
-
-    section.cluster_id = cluster_offset;
-    section.cluster_node_id = cluster_node_offset;
-
-    std::queue<std::pair<std::uint32_t, render_id>> queue;
-    queue.emplace(0, cluster_node_offset);
-    ++cluster_node_offset;
 
     std::uint32_t stream_offset_base =
         m_geometries[section.geometry_id.get_index()].arenas[GEOMETRY_BUFFER_CLUSTER_STREAM].offset;
 
-    while (!queue.empty())
+    std::uint32_t cluster_offset = m_clusters.add(cluster_count);
+    for (std::uint32_t i = 0; i < clusters.size(); ++i)
     {
-        auto [index, id] = queue.front();
-        queue.pop();
+        const auto& cluster = clusters[i];
 
-        const auto& cluster_node = cluster_nodes[index];
-        assert(cluster_node.child_count != 0);
+        m_clusters[cluster_offset + i] = {
+            .bounding_sphere = cluster.bounding_sphere,
+            .lod_bounds = cluster.lod_bounds,
+            .lod_error = cluster.lod == 0 ? -1.0f : cluster.lod_error,
+            .stream_offset = stream_offset_base + cluster.data_offset,
+        };
+    }
 
-        m_cluster_nodes[id] = {
+    std::uint32_t cluster_node_offset = m_cluster_nodes.add(cluster_node_count);
+    for (std::uint32_t i = 0; i < cluster_nodes.size(); ++i)
+    {
+        const auto& cluster_node = cluster_nodes[i];
+
+        m_cluster_nodes[cluster_node_offset + i] = {
             .bounding_sphere = cluster_node.bounding_sphere,
             .lod_bounds = cluster_node.lod_bounds,
             .min_lod_error = cluster_node.min_lod_error,
@@ -540,32 +527,24 @@ void geometry_manager::add_clusters(
 
         if (cluster_node.is_leaf)
         {
-            for (std::uint32_t i = 0; i < cluster_node.child_count; ++i)
-            {
-                const auto& cluster = clusters[cluster_node.child_offset + i];
-                m_clusters[cluster_offset + i] = {
-                    .bounding_sphere = cluster.bounding_sphere,
-                    .lod_bounds = cluster.lod_bounds,
-                    .lod_error = cluster.lod == 0 ? -1.0f : cluster.lod_error,
-                    .cluster_node = id,
-                    .stream_offset = stream_offset_base + cluster.data_offset,
-                };
-            }
+            std::uint32_t child_offset = cluster_offset + cluster_node.child_offset;
 
-            m_cluster_nodes[id].child_offset = cluster_offset;
-            cluster_offset += cluster_node.child_count;
+            m_cluster_nodes[cluster_node_offset + i].child_offset = child_offset;
+
+            for (std::uint32_t j = 0; j < cluster_node.child_count; ++j)
+            {
+                m_clusters[child_offset + j].cluster_node = cluster_node_offset + i;
+            }
         }
-        else if (cluster_node.child_count != 0)
+        else
         {
-            for (std::uint32_t i = 0; i < cluster_node.child_count; ++i)
-            {
-                queue.emplace(cluster_node.child_offset + i, cluster_node_offset + i);
-            }
-
-            m_cluster_nodes[id].child_offset = cluster_node_offset;
-            cluster_node_offset += cluster_node.child_count;
+            m_cluster_nodes[cluster_node_offset + i].child_offset =
+                cluster_node_offset + cluster_node.child_offset;
         }
     }
+
+    section.cluster_id = cluster_offset;
+    section.cluster_node_id = cluster_node_offset;
 }
 
 void geometry_manager::remove_buffer(geometry_id geometry_id, geometry_buffer_type type)

@@ -166,6 +166,16 @@ public:
     }
 
     template <typename T>
+        requires std::is_base_of_v<material_raster_pipeline, T>
+    rdg_raster_pipeline get_raster_pipeline(
+        material_id material_id,
+        shader_variant_flags variant_flags = 0)
+    {
+        const auto& material = m_materials[material_id.get_index()];
+        return get_raster_pipeline<T>(material.shader_id, material.render_state_id, variant_flags);
+    }
+
+    template <typename T>
         requires std::is_base_of_v<material_resolve_pipeline, T>
     rdg_compute_pipeline get_resolve_pipeline(render_id resolve_id, std::uint32_t variant_flags = 0)
     {
