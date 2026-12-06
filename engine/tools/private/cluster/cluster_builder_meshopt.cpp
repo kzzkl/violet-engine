@@ -245,6 +245,8 @@ void cluster_builder_meshopt::build(const cluster_builder_meshopt_options& optio
 
     calculate_bvh_error();
     calculate_bvh_depth();
+
+    compact_cluster_vertices();
 }
 
 std::vector<cluster_builder_meshopt::meshopt_cluster> cluster_builder_meshopt::clusterize(
@@ -793,7 +795,7 @@ std::uint32_t cluster_builder_meshopt::build_bvh(std::span<std::uint32_t> indexe
 
         auto node_index = static_cast<std::uint32_t>(m_cluster_nodes.size());
         auto& node = m_cluster_nodes.emplace_back();
-        node.children = children;
+        node.children = std::move(children);
         return node_index;
     }
 
@@ -850,7 +852,7 @@ std::uint32_t cluster_builder_meshopt::build_bvh(std::span<std::uint32_t> indexe
 
     auto node_index = static_cast<std::uint32_t>(m_cluster_nodes.size());
     auto& node = m_cluster_nodes.emplace_back();
-    node.children = children;
+    node.children = std::move(children);
     return node_index;
 }
 
@@ -867,7 +869,7 @@ void cluster_builder_meshopt::sort_groups(
         }
 
         vec3f extent = box::get_extent(bounding_box);
-        return 2.0f * (extent.x * extent.y + extent.x * extent.z + extent.y * extent.z);
+        return 2.0f * ((extent.x * extent.y) + (extent.x * extent.z) + (extent.y * extent.z));
     };
 
     float min_surface_area = std::numeric_limits<float>::infinity();
@@ -958,5 +960,89 @@ void cluster_builder_meshopt::calculate_bvh_depth()
             }
         }
     }
+}
+
+void cluster_builder_meshopt::compact_cluster_vertices()
+{
+    std::unordered_map<std::uint32_t, std::uint32_t> vertex_map;
+
+    std::vector<std::uint32_t> vertex_remap;
+    vertex_remap.reserve(m_positions.size());
+
+    std::vector<std::uint32_t> index_remap;
+    index_remap.reserve(m_indexes.size());
+
+    for (auto& cluster : m_clusters)
+    {
+        std::uint32_t vertex_count = 0;
+        vertex_map.clear();
+
+        std::uint32_t vertex_offset = static_cast<std::uint32_t>(vertex_remap.size());
+        std::uint32_t index_offset = static_cast<std::uint32_t>(index_remap.size());
+
+        for (std::uint32_t i = 0; i < cluster.index_count; ++i)
+        {
+            std::uint32_t index = m_indexes[cluster.index_offset + i];
+
+            auto [iter, inserted] = vertex_map.try_emplace(index, vertex_count);
+            if (inserted)
+            {
+                vertex_remap.push_back(index);
+                index_remap.push_back(vertex_count);
+
+                ++vertex_count;
+            }
+            else
+            {
+                index_remap.push_back(iter->second);
+            }
+        }
+
+        cluster.vertex_offset = vertex_offset;
+        cluster.vertex_count = vertex_count;
+
+        cluster.index_offset = index_offset;
+    }
+
+    {
+        std::vector<vec3f> positions(vertex_remap.size());
+        for (std::size_t i = 0; i < positions.size(); ++i)
+        {
+            positions[i] = m_positions[vertex_remap[i]];
+        }
+        std::swap(m_positions, positions);
+    }
+
+    if (!m_normals.empty())
+    {
+        std::vector<vec3f> normals(vertex_remap.size());
+        for (std::size_t i = 0; i < normals.size(); ++i)
+        {
+            normals[i] = m_normals[vertex_remap[i]];
+        }
+        std::swap(m_normals, normals);
+    }
+
+    if (!m_tangents.empty())
+    {
+        std::vector<vec4f> tangents(vertex_remap.size());
+        for (std::size_t i = 0; i < tangents.size(); ++i)
+        {
+            tangents[i] = m_tangents[vertex_remap[i]];
+        }
+        std::swap(m_tangents, tangents);
+    }
+
+    if (!m_uvs.empty())
+    {
+        std::vector<vec2f> uvs(vertex_remap.size());
+        for (std::size_t i = 0; i < uvs.size(); ++i)
+        {
+            uvs[i] = m_uvs[vertex_remap[i]];
+        }
+        std::swap(m_uvs, uvs);
+    }
+
+    std::swap(m_indexes, index_remap);
 }
 } // namespace violet

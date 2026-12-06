@@ -38,6 +38,16 @@ public:
         return m_debug_mode;
     }
 
+    void set_visibility_rendering_enabled(bool enabled)
+    {
+        m_visibility_rendering_enabled = enabled;
+    }
+
+    bool is_visibility_rendering_enabled() const
+    {
+        return m_visibility_rendering_enabled;
+    }
+
 protected:
     void on_render(render_graph& graph) override;
 
@@ -83,7 +93,6 @@ private:
     resources m_resources;
 
     std::vector<rdg_texture*> m_gbuffers;
-    rdg_texture* m_visibility_buffer{nullptr};
     rdg_texture* m_depth_buffer{nullptr};
     rdg_texture* m_ao_buffer{nullptr};
 
@@ -97,19 +106,22 @@ private:
 
     rdg_buffer* m_cluster_queue{nullptr};
     rdg_buffer* m_cluster_queue_state{nullptr};
-    rdg_buffer* m_recheck_instances{nullptr};
-    rdg_buffer* m_recheck_count{nullptr};
 
-    rdg_buffer* m_draw_buffer{nullptr};
-    rdg_buffer* m_draw_count_buffer{nullptr};
-    rdg_buffer* m_draw_info_buffer{nullptr};
+    rdg_buffer* m_cull_state{nullptr};
+    rdg_buffer* m_recheck_instances{nullptr};
+    rdg_buffer* m_recheck_instance_indirect_args{nullptr};
+
+    rdg_buffer* m_mesh_draw_commands{nullptr};
+    rdg_buffer* m_mesh_draw_infos{nullptr};
+    rdg_buffer* m_cluster_draw_commands{nullptr};
+    rdg_buffer* m_cluster_draw_infos{nullptr};
+    rdg_buffer* m_draw_counts{nullptr};
 
     rdg_buffer* m_shadow_light_buffer{nullptr};
     rdg_buffer* m_vsm_buffer{nullptr};
     rdg_buffer* m_vsm_virtual_page_table{nullptr};
     rdg_buffer* m_vsm_physical_page_table{nullptr};
-    rdg_texture* m_vsm_physical_shadow_map_static{nullptr};
-    rdg_texture* m_vsm_physical_shadow_map_final{nullptr};
+    rdg_texture* m_vsm_physical_shadow_map{nullptr};
     rdg_texture* m_vsm_hzb{nullptr};
     rdg_buffer* m_vsm_directional_buffer{nullptr};
 
@@ -119,6 +131,8 @@ private:
     rdg_buffer* m_irradiance_sh{nullptr};
 
     rdg_texture* m_indirect_diffuse{nullptr};
+
+    bool m_visibility_rendering_enabled{true};
 
     debug_mode m_debug_mode{DEBUG_MODE_NONE};
     rdg_texture* m_debug_output{nullptr};

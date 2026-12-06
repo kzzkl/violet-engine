@@ -1,5 +1,6 @@
 #include "tools/geometry_tool.hpp"
 #include "algorithm/hash.hpp"
+#include "common/utility.hpp"
 #include "math/vector.hpp"
 #include "mesh_simplifier/mesh_simplifier.hpp"
 #include "mikktspace.h"
@@ -20,6 +21,12 @@ namespace violet
 {
 namespace
 {
+#if VIOLET_USE_MESH_OPTIMIZER
+using cluster_builder_type = cluster_builder_meshopt;
+#else
+using cluster_builder_type = cluster_builder;
+#endif
+
 enum cluster_flag : std::uint8_t
 {
     CLUSTER_HAS_NORMAL = 1 << 0,
@@ -27,6 +34,98 @@ enum cluster_flag : std::uint8_t
     CLUSTER_HAS_TEXCOORD = 1 << 2,
 };
 using cluster_flags = std::uint32_t;
+
+std::uint32_t get_cluster_data(
+    const cluster_builder_type& builder,
+    const cluster_builder_type::cluster& cluster,
+    std::byte* data = nullptr)
+{
+    std::uint32_t size = static_cast<std::uint32_t>(sizeof(cluster_header));
+    size = align_up(size, 16);
+
+    cluster_header header = {
+        .vertex_count = cluster.vertex_count,
+        .index_count = cluster.index_count,
+    };
+    header.attribute_offsets.fill(0xFFFF);
+
+    // Indexes
+    header.index_offset = size;
+    size += cluster.index_count * sizeof(std::uint32_t);
+    size = align_up(size, 16);
+
+    // Positions
+    header.attribute_offsets[0] = static_cast<std::uint16_t>(size);
+    size += cluster.vertex_count * sizeof(vec3f);
+    size = align_up(size, 16);
+
+    if (!builder.get_normals().empty())
+    {
+        header.attribute_offsets[1] = static_cast<std::uint16_t>(size);
+        size += cluster.vertex_count * sizeof(vec3f);
+        size = align_up(size, 16);
+    }
+
+    if (!builder.get_tangents().empty())
+    {
+        header.attribute_offsets[2] = static_cast<std::uint16_t>(size);
+        size += cluster.vertex_count * sizeof(vec4f);
+        size = align_up(size, 16);
+    }
+
+    if (!builder.get_uvs().empty())
+    {
+        header.attribute_offsets[3] = static_cast<std::uint16_t>(size);
+        size += cluster.vertex_count * sizeof(vec2f);
+        size = align_up(size, 16);
+    }
+
+    if (data != nullptr)
+    {
+        std::memcpy(data, &header, sizeof(cluster_header));
+
+        const auto& indexes = builder.get_indexes();
+        std::memcpy(
+            data + header.index_offset,
+            indexes.data() + cluster.index_offset,
+            cluster.index_count * sizeof(std::uint32_t));
+
+        const auto& positions = builder.get_positions();
+        std::memcpy(
+            data + header.attribute_offsets[0],
+            positions.data() + cluster.vertex_offset,
+            cluster.vertex_count * sizeof(vec3f));
+
+        const auto& normals = builder.get_normals();
+        if (!normals.empty())
+        {
+            std::memcpy(
+                data + header.attribute_offsets[1],
+                normals.data() + cluster.vertex_offset,
+                cluster.vertex_count * sizeof(vec3f));
+        }
+
+        const auto& tangents = builder.get_tangents();
+        if (!tangents.empty())
+        {
+            std::memcpy(
+                data + header.attribute_offsets[2],
+                tangents.data() + cluster.vertex_offset,
+                cluster.vertex_count * sizeof(vec4f));
+        }
+
+        const auto& uvs = builder.get_uvs();
+        if (!uvs.empty())
+        {
+            std::memcpy(
+                data + header.attribute_offsets[3],
+                uvs.data() + cluster.vertex_offset,
+                cluster.vertex_count * sizeof(vec2f));
+        }
+    }
+
+    return size;
+}
 } // namespace
 
 std::vector<vec4f> geometry_tool::generate_tangents(
@@ -309,9 +408,9 @@ geometry_tool::cluster_output geometry_tool::generate_clusters(const cluster_inp
 {
     cluster_output output;
 
-    for (std::size_t submesh_index = 0; submesh_index < input.submeshes.size(); ++submesh_index)
+    for (std::size_t section_index = 0; section_index < input.sections.size(); ++section_index)
     {
-        const auto& submesh = input.submeshes[submesh_index];
+        const auto& section = input.sections[section_index];
 
         std::unordered_map<std::uint32_t, std::uint32_t> vertex_remap;
 
@@ -321,12 +420,12 @@ geometry_tool::cluster_output geometry_tool::generate_clusters(const cluster_inp
         std::vector<vec2f> uvs;
 
         std::vector<std::uint32_t> indexes;
-        indexes.reserve(submesh.index_count);
+        indexes.reserve(section.index_count);
 
-        for (std::uint32_t i = 0; i < submesh.index_count; ++i)
+        for (std::uint32_t i = 0; i < section.index_count; ++i)
         {
             std::uint32_t vertex_index =
-                input.indexes[submesh.index_offset + i] + submesh.vertex_offset;
+                input.indexes[section.index_offset + i] + section.vertex_offset;
 
             auto iter = vertex_remap.find(vertex_index);
             if (iter == vertex_remap.end())
@@ -359,11 +458,7 @@ geometry_tool::cluster_output geometry_tool::generate_clusters(const cluster_inp
             indexes.push_back(vertex_index);
         }
 
-#if VIOLET_USE_MESH_OPTIMIZER
-        cluster_builder_meshopt builder;
-#else
-        cluster_builder builder;
-#endif
+        cluster_builder_type builder;
 
         builder.set_positions(positions);
         builder.set_indexes(indexes);
@@ -385,46 +480,45 @@ geometry_tool::cluster_output geometry_tool::generate_clusters(const cluster_inp
 
         builder.build();
 
-        auto vertex_offset = static_cast<std::uint32_t>(output.positions.size());
-        auto index_offset = static_cast<std::uint32_t>(output.indexes.size());
-
-        output.positions.insert(
-            output.positions.end(),
-            builder.get_positions().begin(),
-            builder.get_positions().end());
-        output.normals.insert(
-            output.normals.end(),
-            builder.get_normals().begin(),
-            builder.get_normals().end());
-        output.tangents.insert(
-            output.tangents.end(),
-            builder.get_tangents().begin(),
-            builder.get_tangents().end());
-        output.uvs.insert(output.uvs.end(), builder.get_uvs().begin(), builder.get_uvs().end());
-
-        output.indexes.insert(
-            output.indexes.end(),
-            builder.get_indexes().begin(),
-            builder.get_indexes().end());
-        for (std::uint32_t i = index_offset; i < output.indexes.size(); ++i)
-        {
-            output.indexes[i] += vertex_offset;
-        }
-
-        cluster_output::submesh submesh_output;
-
         const auto& groups = builder.get_groups();
         const auto& clusters = builder.get_clusters();
 
+        cluster_output::section section_output;
+
+        std::size_t data_size = 0;
+        std::size_t data_offset = output.data.size();
+
+        std::vector<cluster_header> cluster_headers(clusters.size());
+
+        std::vector<std::uint32_t> cluster_data_offsets(clusters.size());
+        std::vector<std::uint32_t> cluster_data_sizes(clusters.size());
+
+        for (std::size_t i = 0; i < clusters.size(); ++i)
+        {
+            cluster_data_offsets[i] = static_cast<std::uint32_t>(data_size);
+            cluster_data_sizes[i] = get_cluster_data(builder, clusters[i]);
+
+            data_size += cluster_data_sizes[i];
+        }
+        output.data.resize(output.data.size() + data_size);
+
+        for (std::size_t i = 0; i < clusters.size(); ++i)
+        {
+            std::byte* data = output.data.data() + data_offset + cluster_data_offsets[i];
+            get_cluster_data(builder, clusters[i], data);
+        }
+
+        section_output.clusters.reserve(clusters.size());
         for (const auto& group : groups)
         {
             for (std::uint32_t i = 0; i < group.cluster_count; ++i)
             {
                 const auto& cluster = clusters[group.cluster_offset + i];
 
-                submesh_output.clusters.push_back({
-                    .index_offset = cluster.index_offset + index_offset,
-                    .index_count = cluster.index_count,
+                section_output.clusters.push_back({
+                    .data_offset = static_cast<std::uint32_t>(data_offset) +
+                                   cluster_data_offsets[group.cluster_offset + i],
+                    .data_size = cluster_data_sizes[group.cluster_offset + i],
                     .bounding_box = cluster.bounding_box,
                     .bounding_sphere = cluster.bounding_sphere,
                     .lod_bounds = cluster.lod_bounds,
@@ -439,6 +533,8 @@ geometry_tool::cluster_output geometry_tool::generate_clusters(const cluster_inp
         const auto& cluster_nodes = builder.get_cluster_nodes();
         std::uint32_t bvh_node_count = 0;
 
+        section_output.cluster_nodes.reserve(cluster_nodes.size());
+
         std::queue<std::uint32_t> queue;
         queue.push(static_cast<std::uint32_t>(cluster_nodes.size() - 1));
         while (!queue.empty())
@@ -446,7 +542,7 @@ geometry_tool::cluster_output geometry_tool::generate_clusters(const cluster_inp
             const auto& cluster_node = cluster_nodes[queue.front()];
             queue.pop();
 
-            submesh_output.cluster_nodes.push_back({
+            section_output.cluster_nodes.push_back({
                 .bounding_box = cluster_node.bounding_box,
                 .bounding_sphere = cluster_node.bounding_sphere,
                 .lod_bounds = cluster_node.lod_bounds,
@@ -461,14 +557,14 @@ geometry_tool::cluster_output geometry_tool::generate_clusters(const cluster_inp
             if (cluster_node.is_leaf)
             {
                 const auto& group = groups[cluster_node.children[0]];
-                submesh_output.cluster_nodes.back().child_offset = group.cluster_offset;
-                submesh_output.cluster_nodes.back().child_count = group.cluster_count;
+                section_output.cluster_nodes.back().child_offset = group.cluster_offset;
+                section_output.cluster_nodes.back().child_count = group.cluster_count;
             }
             else
             {
-                submesh_output.cluster_nodes.back().child_offset =
+                section_output.cluster_nodes.back().child_offset =
                     static_cast<std::uint32_t>(queue.size() + bvh_node_count);
-                submesh_output.cluster_nodes.back().child_count =
+                section_output.cluster_nodes.back().child_count =
                     static_cast<std::uint32_t>(cluster_node.children.size());
 
                 for (std::uint32_t child : cluster_node.children)
@@ -478,7 +574,7 @@ geometry_tool::cluster_output geometry_tool::generate_clusters(const cluster_inp
             }
         }
 
-        output.submeshes.push_back(submesh_output);
+        output.sections.push_back(std::move(section_output));
     }
 
     return output;

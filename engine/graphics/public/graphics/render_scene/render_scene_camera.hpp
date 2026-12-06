@@ -2,6 +2,7 @@
 
 #include "common/allocator.hpp"
 #include "components/camera_component.hpp"
+#include "graphics/graphics_commom.hpp"
 #include "graphics/render_device.hpp"
 #include "graphics/render_scene/render_scene_module.hpp"
 

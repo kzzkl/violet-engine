@@ -1,0 +1,6 @@
+CompileFlags:
+  Remove: [/WX]
+  Add: [-Wno-error]
+
+Diagnostics:
+  Suppress: [unused-const-variable]

@@ -12,9 +12,6 @@
 
 namespace violet
 {
-using render_id = std::uint32_t;
-static constexpr render_id INVALID_RENDER_ID = std::numeric_limits<render_id>::max();
-
 class rhi_deleter
 {
 public:
@@ -187,7 +184,7 @@ public:
 
         if constexpr (has_constant<T>)
         {
-            desc.push_constant_size = sizeof(T::constant_data);
+            desc.push_constant_size = sizeof(typename T::constant_data);
         }
         desc.push_constant_size += static_cast<std::uint32_t>(extra_constant_size);
 

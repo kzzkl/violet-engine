@@ -6,6 +6,8 @@
 
 namespace violet
 {
+namespace
+{
 #ifdef VIOLET_ENABLE_VULKAN
 class ray_tracing_extension_vk : public vk::vk_extension
 {
@@ -91,6 +93,7 @@ private:
     VkPhysicalDeviceRayTracingPipelinePropertiesKHR m_rtProperties;
 };
 #endif
+} // namespace
 
 ray_tracing_extension::ray_tracing_extension()
     : render_device_extension("RayTracing")

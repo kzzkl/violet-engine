@@ -71,13 +71,13 @@ std::uint32_t buddy_allocator::allocate(std::uint32_t size)
                 m_nodes[index] = NODE_STATE_SPLIT;
                 m_nodes[(index * 2) + 1] = NODE_STATE_UNUSED;
                 m_nodes[(index * 2) + 2] = NODE_STATE_UNUSED;
-                index = index * 2 + 1;
+                index = (index * 2) + 1;
                 length /= 2;
                 level++;
                 continue;
             }
             default: {
-                index = index * 2 + 1;
+                index = (index * 2) + 1;
                 length /= 2;
                 level++;
                 continue;
@@ -134,12 +134,12 @@ void buddy_allocator::free(std::uint32_t offset)
             length /= 2;
             if (offset < left + length)
             {
-                index = index * 2 + 1;
+                index = (index * 2) + 1;
             }
             else
             {
                 left += length;
-                index = index * 2 + 2;
+                index = (index * 2) + 2;
             }
             break;
         }
@@ -170,12 +170,12 @@ std::uint32_t buddy_allocator::get_size(std::uint32_t offset)
             length /= 2;
             if (offset < left + length)
             {
-                index = index * 2 + 1;
+                index = (index * 2) + 1;
             }
             else
             {
                 left += length;
-                index = index * 2 + 2;
+                index = (index * 2) + 2;
             }
             break;
         }

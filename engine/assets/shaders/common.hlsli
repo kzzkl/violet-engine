@@ -17,6 +17,14 @@ static const uint SHADING_TILE_SIZE = 16;
 
 struct draw_command
 {
+    uint vertex_count;
+    uint instance_count;
+    uint vertex_offset;
+    uint instance_offset;
+};
+
+struct draw_indexed_command
+{
     uint index_count;
     uint instance_count;
     uint index_offset;
@@ -24,10 +32,21 @@ struct draw_command
     uint instance_offset;
 };
 
-struct draw_info
+struct mesh_draw_info
 {
     uint instance_id;
+    uint mesh_id;
+    uint material_address;
+    uint section_id;
+};
+
+struct cluster_draw_info
+{
+    uint instance_id;
+    uint mesh_id;
+    uint material_address;
     uint cluster_id;
+    uint stream_offset;
 };
 
 struct dispatch_command
@@ -47,20 +66,46 @@ enum geometry_attribute
     GEOMETRY_ATTRIBUTE_CUSTOM1 = 5,
     GEOMETRY_ATTRIBUTE_CUSTOM2 = 6,
     GEOMETRY_ATTRIBUTE_CUSTOM3 = 7,
+    GEOMETRY_ATTRIBUTE_COUNT = 8,
 };
 
-struct geometry_data
+struct section_data
 {
-    uint attributes[8];
+    uint attributes[GEOMETRY_ATTRIBUTE_COUNT];
     uint index_offset;
     uint index_count;
     uint cluster_root;
-    uint padding0;
+    uint vertex_buffer;
     float3 bounding_box_min;
-    uint padding1;
+    uint source_buffer;
     float3 bounding_box_max;
-    uint padding2;
+    uint index_buffer;
     float4 bounding_sphere;
+
+    bool is_attribute_valid(uint attribute)
+    {
+        return attributes[attribute] != 0xFFFFFFFF;
+    }
+
+    bool is_attribute_shared(uint attribute)
+    {
+        return attributes[attribute] & 1;
+    }
+
+    uint get_attribute_offset(uint attribute)
+    {
+        return attributes[attribute] >> 1;
+    }
+
+    uint get_attribute_buffer(uint attribute)
+    {
+        return is_attribute_shared(attribute) ? source_buffer : vertex_buffer;
+    }
+
+    bool is_clustered()
+    {
+        return cluster_root != 0xFFFFFFFF;
+    }
 };
 
 static const uint MESH_STATIC = 1 << 0;
@@ -82,9 +127,10 @@ struct mesh_data
 struct instance_data
 {
     uint mesh_id;
-    uint submesh_id;
-    uint batch_index;
+    uint section_id;
     uint material_address;
+    uint render_batch_id;
+    uint shadow_batch_id;
 };
 
 static const uint LIGHT_DIRECTIONAL = 0;
@@ -107,12 +153,10 @@ struct scene_data
     uint instance_count;
     uint light_buffer;
     uint light_count;
-    uint batch_buffer;
     uint material_buffer;
-    uint geometry_buffer;
+    uint section_buffer;
     uint cluster_buffer;
-    uint vertex_buffer;
-    uint index_buffer;
+    uint cluster_stream;
 };
 
 static const uint CAMERA_PERSPECTIVE = 0;
@@ -244,9 +288,7 @@ float2 get_compute_uv(uint2 texel_coord, uint width, uint height)
 
 uint get_dispatch_group_count(uint offset, uint count, uint group_size)
 {
-    uint prev = offset + group_size - 1;
-    uint next = prev + count;
-    return next / group_size - prev / group_size;
+    return (offset % group_size + count + group_size - 1) / group_size;
 }
 
 #endif

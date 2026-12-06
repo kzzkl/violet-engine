@@ -4,9 +4,6 @@
 #include "common.hlsli"
 #include "utils.hlsli"
 
-#define CULL_STAGE_MAIN_PASS 0
-#define CULL_STAGE_POST_PASS 1
-
 bool frustum_cull(float4 sphere_vs, camera_data camera)
 {
     bool visible = sphere_vs.z + sphere_vs.w > camera.near;

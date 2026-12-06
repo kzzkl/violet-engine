@@ -33,6 +33,14 @@ endif()
 
 if (VIOLET_BUILD_THIRDPARTY)
     add_subdirectory(thirdparty)
+
+    # compressonator force-overrides CMAKE_CONFIGURATION_TYPES to "Debug;Release",
+    # which removes RelWithDebInfo/MinSizeRel from multi-config generators.
+    if (CMAKE_CONFIGURATION_TYPES)
+        set(CMAKE_CONFIGURATION_TYPES
+            "Debug;Release;RelWithDebInfo;MinSizeRel"
+            CACHE STRING "Supported configuration options" FORCE)
+    endif()
 endif()
 
 if (VIOLET_BUILD_ENGINE)

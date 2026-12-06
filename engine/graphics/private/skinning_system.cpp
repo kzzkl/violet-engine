@@ -41,48 +41,48 @@ void skinning_system::pre_update()
                const skinned_component& skinned,
                skinned_component_meta& skinned_meta)
             {
-                if (skinned_meta.skinned_geometry == nullptr)
-                {
-                    skinned_meta.skinned_geometry = std::make_unique<geometry>();
-                }
+                // if (skinned_meta.skinned_geometry == nullptr)
+                // {
+                //     skinned_meta.skinned_geometry = std::make_unique<geometry>();
+                // }
 
-                if (mesh.geometry != skinned_meta.original_geometry)
-                {
-                    skinned_meta.original_geometry = mesh.geometry;
+                // if (mesh.geometry != skinned_meta.original_geometry)
+                // {
+                //     skinned_meta.original_geometry = mesh.geometry;
 
-                    geometry* original_geometry = skinned_meta.original_geometry;
-                    geometry* skinned_geometry = skinned_meta.skinned_geometry.get();
+                //     geometry* original_geometry = skinned_meta.original_geometry;
+                //     geometry* skinned_geometry = skinned_meta.skinned_geometry.get();
 
-                    skinned_geometry->set_positions(original_geometry->get_positions());
-                    skinned_geometry->set_normals(original_geometry->get_normals());
-                    skinned_geometry->set_tangents(original_geometry->get_tangents());
-                    skinned_geometry->set_uvs_shared(original_geometry);
+                //     skinned_geometry->set_positions(original_geometry->get_positions());
+                //     skinned_geometry->set_normals(original_geometry->get_normals());
+                //     skinned_geometry->set_tangents(original_geometry->get_tangents());
+                //     skinned_geometry->set_uvs_shared(original_geometry);
 
-                    for (std::size_t i = 0; i < geometry::max_custom_attribute; ++i)
-                    {
-                        skinned_geometry->set_custom_shared(i, original_geometry);
-                    }
+                //     for (std::size_t i = 0; i < geometry::max_custom_attribute; ++i)
+                //     {
+                //         skinned_geometry->set_custom_shared(i, original_geometry);
+                //     }
 
-                    skinned_geometry->set_indexes_shared(original_geometry);
+                //     skinned_geometry->set_indexes_shared(original_geometry);
 
-                    if (original_geometry->get_morph()->get_morph_target_count() != 0)
-                    {
-                        skinned_geometry->set_additional_buffer(
-                            "morph",
-                            nullptr,
-                            original_geometry->get_vertex_count() * sizeof(vec3f),
-                            RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST);
-                    }
+                //     if (original_geometry->get_morph()->get_morph_target_count() != 0)
+                //     {
+                //         skinned_geometry->set_additional_buffer(
+                //             "morph",
+                //             nullptr,
+                //             original_geometry->get_vertex_count() * sizeof(vec3f),
+                //             RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST);
+                //     }
 
-                    skinned_geometry->clear_submeshes();
-                    for (const auto& submesh : original_geometry->get_submeshes())
-                    {
-                        skinned_geometry->add_submesh(
-                            submesh.vertex_offset,
-                            submesh.index_offset,
-                            submesh.index_count);
-                    }
-                }
+                //     skinned_geometry->clear_sections();
+                //     for (const auto& section : original_geometry->get_sections())
+                //     {
+                //         skinned_geometry->add_section(
+                //             section.vertex_offset,
+                //             section.index_offset,
+                //             section.index_count);
+                //     }
+                // }
             },
             [this](auto& view)
             {
@@ -135,12 +135,12 @@ void skinning_system::update_skin()
                         mesh_meta.mesh,
                         skinned_meta.skinned_geometry.get());
 
-                    for (std::uint32_t submesh_index = 0; submesh_index < mesh.submeshes.size();
-                         ++submesh_index)
+                    for (std::uint32_t section_index = 0; section_index < mesh.sections.size();
+                         ++section_index)
                     {
                         mesh_module.set_instance_geometry(
-                            mesh_meta.instances[submesh_index],
-                            mesh.submeshes[submesh_index].index);
+                            mesh_meta.instances[section_index],
+                            mesh.sections[section_index].index);
                     }
                 }
             },
@@ -315,89 +315,89 @@ void skinning_system::skinning(render_graph& graph)
         RDG_PASS_COMPUTE,
         [&](rdg_command& command)
         {
-            auto& device = render_device::instance();
-            auto* geometry_manager = device.get_geometry_manager();
+            // auto& device = render_device::instance();
+            // auto* geometry_manager = device.get_geometry_manager();
 
-            for (const auto& skinning_data : m_skinning_queue)
-            {
-                geometry* original_geometry = skinning_data.original_geometry;
-                geometry* skinned_geometry = skinning_data.skinned_geometry;
+            // for (const auto& skinning_data : m_skinning_queue)
+            // {
+            //     geometry* original_geometry = skinning_data.original_geometry;
+            //     geometry* skinned_geometry = skinning_data.skinned_geometry;
 
-                skinning_cs::constant_data constant = {
-                    .position_input_address = geometry_manager->get_buffer_address(
-                        original_geometry->get_geometry_id(),
-                        GEOMETRY_BUFFER_POSITION),
-                    .normal_input_address = geometry_manager->get_buffer_address(
-                        original_geometry->get_geometry_id(),
-                        GEOMETRY_BUFFER_NORMAL),
-                    .tangent_input_address = geometry_manager->get_buffer_address(
-                        original_geometry->get_geometry_id(),
-                        GEOMETRY_BUFFER_TANGENT),
-                    .position_output_address = geometry_manager->get_buffer_address(
-                        skinned_geometry->get_geometry_id(),
-                        GEOMETRY_BUFFER_POSITION),
-                    .normal_output_address = geometry_manager->get_buffer_address(
-                        skinned_geometry->get_geometry_id(),
-                        GEOMETRY_BUFFER_NORMAL),
-                    .tangent_output_address = geometry_manager->get_buffer_address(
-                        skinned_geometry->get_geometry_id(),
-                        GEOMETRY_BUFFER_TANGENT),
-                    .vertex_buffer =
-                        geometry_manager->get_vertex_buffer()->get_uav()->get_bindless(),
-                    .skeleton = skinning_data.skeleton->get_uav()->get_bindless(),
-                };
+            //     skinning_cs::constant_data constant = {
+            //         .position_input_address = geometry_manager->get_buffer_address(
+            //             original_geometry->get_geometry_id(),
+            //             GEOMETRY_ATTRIBUTE_POSITION),
+            //         .normal_input_address = geometry_manager->get_buffer_address(
+            //             original_geometry->get_geometry_id(),
+            //             GEOMETRY_ATTRIBUTE_NORMAL),
+            //         .tangent_input_address = geometry_manager->get_buffer_address(
+            //             original_geometry->get_geometry_id(),
+            //             GEOMETRY_ATTRIBUTE_TANGENT),
+            //         .position_output_address = geometry_manager->get_buffer_address(
+            //             skinned_geometry->get_geometry_id(),
+            //             GEOMETRY_ATTRIBUTE_POSITION),
+            //         .normal_output_address = geometry_manager->get_buffer_address(
+            //             skinned_geometry->get_geometry_id(),
+            //             GEOMETRY_ATTRIBUTE_NORMAL),
+            //         .tangent_output_address = geometry_manager->get_buffer_address(
+            //             skinned_geometry->get_geometry_id(),
+            //             GEOMETRY_ATTRIBUTE_TANGENT),
+            //         // .vertex_buffer =
+            //         //     geometry_manager->get_vertex_buffer()->get_uav()->get_bindless(),
+            //         .skeleton = skinning_data.skeleton->get_uav()->get_bindless(),
+            //     };
 
-                for (std::size_t i = 0; i < skinning_data.additional_buffers.size(); ++i)
-                {
-                    if (skinning_data.additional_buffers[i] != nullptr)
-                    {
-                        constant.additional[i] =
-                            skinning_data.additional_buffers[i]->get_srv()->get_bindless();
-                    }
-                }
+            //     for (std::size_t i = 0; i < skinning_data.additional_buffers.size(); ++i)
+            //     {
+            //         if (skinning_data.additional_buffers[i] != nullptr)
+            //         {
+            //             constant.additional[i] =
+            //                 skinning_data.additional_buffers[i]->get_srv()->get_bindless();
+            //         }
+            //     }
 
-                command.set_pipeline({
-                    .compute_shader = skinning_data.shader,
-                });
-                command.set_constant(&constant, sizeof(skinning_cs::constant_data));
-                command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-                command.dispatch((skinning_data.vertex_count + 63) / 64, 1, 1);
+            //     command.set_pipeline({
+            //         .compute_shader = skinning_data.shader,
+            //     });
+            //     command.set_constant(&constant, sizeof(skinning_cs::constant_data));
+            //     command.set_parameter(0, RDG_PARAMETER_BINDLESS);
+            //     command.dispatch((skinning_data.vertex_count + 63) / 64, 1, 1);
 
-                rhi_buffer_barrier barrier = {
-                    .buffer = geometry_manager->get_vertex_buffer()->get_rhi(),
-                    .src_stages = RHI_PIPELINE_STAGE_COMPUTE,
-                    .src_access = RHI_ACCESS_SHADER_WRITE,
-                    .dst_stages = RHI_PIPELINE_STAGE_VERTEX,
-                    .dst_access = RHI_ACCESS_SHADER_READ,
-                };
+            //     rhi_buffer_barrier barrier = {
+            //         // .buffer = geometry_manager->get_vertex_buffer()->get_rhi(),
+            //         .src_stages = RHI_PIPELINE_STAGE_COMPUTE,
+            //         .src_access = RHI_ACCESS_SHADER_WRITE,
+            //         .dst_stages = RHI_PIPELINE_STAGE_VERTEX,
+            //         .dst_access = RHI_ACCESS_SHADER_READ,
+            //     };
 
-                std::vector<rhi_buffer_barrier> buffer_barriers;
-                buffer_barriers.reserve(3);
+            //     std::vector<rhi_buffer_barrier> buffer_barriers;
+            //     buffer_barriers.reserve(3);
 
-                barrier.offset = constant.position_output_address;
-                barrier.size = geometry_manager->get_buffer_size(
-                    skinned_geometry->get_geometry_id(),
-                    GEOMETRY_BUFFER_POSITION);
-                buffer_barriers.push_back(barrier);
+            //     barrier.offset = constant.position_output_address;
+            //     barrier.size = geometry_manager->get_buffer_size(
+            //         skinned_geometry->get_geometry_id(),
+            //         GEOMETRY_ATTRIBUTE_POSITION);
+            //     buffer_barriers.push_back(barrier);
 
-                barrier.offset = constant.normal_output_address;
-                barrier.size = geometry_manager->get_buffer_size(
-                    skinned_geometry->get_geometry_id(),
-                    GEOMETRY_BUFFER_NORMAL);
-                buffer_barriers.push_back(barrier);
+            //     barrier.offset = constant.normal_output_address;
+            //     barrier.size = geometry_manager->get_buffer_size(
+            //         skinned_geometry->get_geometry_id(),
+            //         GEOMETRY_ATTRIBUTE_NORMAL);
+            //     buffer_barriers.push_back(barrier);
 
-                barrier.offset = constant.tangent_output_address;
-                barrier.size = geometry_manager->get_buffer_size(
-                    skinned_geometry->get_geometry_id(),
-                    GEOMETRY_BUFFER_TANGENT);
-                buffer_barriers.push_back(barrier);
+            //     barrier.offset = constant.tangent_output_address;
+            //     barrier.size = geometry_manager->get_buffer_size(
+            //         skinned_geometry->get_geometry_id(),
+            //         GEOMETRY_ATTRIBUTE_TANGENT);
+            //     buffer_barriers.push_back(barrier);
 
-                command.get_rhi()->set_pipeline_barrier(
-                    buffer_barriers.data(),
-                    static_cast<std::uint32_t>(buffer_barriers.size()),
-                    nullptr,
-                    0);
-            }
+            //     command.get_rhi()->set_pipeline_barrier(
+            //         buffer_barriers.data(),
+            //         static_cast<std::uint32_t>(buffer_barriers.size()),
+            //         nullptr,
+            //         0);
+            // }
         });
 }
 } // namespace violet

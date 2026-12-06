@@ -103,7 +103,7 @@ private:
 
         auto& cube1_mesh = world.get_component<mesh_component>(m_cube1);
         cube1_mesh.geometry = m_geometry.get();
-        cube1_mesh.submeshes.push_back({
+        cube1_mesh.sections.push_back({
             .vertex_offset = 0,
             .index_offset = 0,
             .index_count = m_geometry->get_index_count(),
@@ -144,7 +144,7 @@ private:
 
         auto& cube3_mesh = world.get_component<mesh_component>(m_cube3);
         cube3_mesh.geometry = m_geometry.get();
-        cube3_mesh.submeshes.push_back({
+        cube3_mesh.sections.push_back({
             .vertex_offset = 0,
             .index_offset = 0,
             .index_count = m_geometry->get_index_count(),
@@ -182,7 +182,7 @@ private:
 
         auto& cube2_mesh = world.get_component<mesh_component>(m_cube2);
         cube2_mesh.geometry = m_geometry.get();
-        cube2_mesh.submeshes.push_back({
+        cube2_mesh.sections.push_back({
             .vertex_offset = 0,
             .index_offset = 0,
             .index_count = m_geometry->get_index_count(),

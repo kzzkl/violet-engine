@@ -5,6 +5,7 @@
 #include "graphics/render_graph/rdg_reference.hpp"
 #include <cassert>
 #include <memory>
+#include <vector>
 
 namespace violet
 {
@@ -15,6 +16,7 @@ public:
 
     template <typename T>
     T* allocate_resource()
+        requires std::is_base_of_v<rdg_resource, T>
     {
         return allocate<T>(
             [this]()
@@ -78,7 +80,6 @@ private:
             }
 
             result = static_cast<T*>(pool.objects[pool.count++].get());
-            result->reset();
         }
 
         if constexpr (std::is_same_v<T, rdg_reference>)
@@ -90,6 +91,8 @@ private:
 
             result = m_edge_pool.objects[m_edge_pool.count++].get();
         }
+
+        result->reset();
 
         return result;
     }

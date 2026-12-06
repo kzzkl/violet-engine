@@ -18,7 +18,7 @@ struct window_message
         KEYBOARD_CHAR,
         WINDOW_MOVE,
         WINDOW_RESIZE,
-        WINDOW_DESTROY
+        WINDOW_DESTROY,
     } type;
 
     union

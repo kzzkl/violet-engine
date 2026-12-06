@@ -10,8 +10,8 @@ namespace violet
 {
 struct cluster_builder_meshopt_options
 {
-    std::uint32_t max_vertices{128};
-    std::uint32_t min_triangles{128 / 3};
+    std::uint32_t max_vertices{256};
+    std::uint32_t min_triangles{96};
     std::uint32_t max_triangles{128};
 
     bool partition_sort{false};
@@ -33,6 +33,9 @@ class cluster_builder_meshopt
 public:
     struct cluster
     {
+        std::uint32_t vertex_offset;
+        std::uint32_t vertex_count;
+
         std::uint32_t index_offset;
         std::uint32_t index_count;
 
@@ -176,6 +179,8 @@ private:
     void sort_groups(std::span<std::uint32_t> group_indexes, std::uint32_t split);
     void calculate_bvh_error();
     void calculate_bvh_depth();
+
+    void compact_cluster_vertices();
 
     std::uint32_t get_attribute_count() const
     {

@@ -22,8 +22,11 @@
 #include "math/euler.hpp"
 #include "sample/sample_system.hpp"
 #include <imgui.h>
+#include <vector>
 
 namespace violet
+{
+namespace
 {
 class hello_world : public sample_system
 {
@@ -40,19 +43,9 @@ public:
             return false;
         }
 
-        if (config.contains("model"))
-        {
-            load_options options = 0;
-            options |= LOAD_OPTION_GENERATE_CLUSTERS;
-            options |= LOAD_OPTION_GENERATE_MIPMAPS;
-            options |= LOAD_OPTION_COMPRESS_TEXTURES;
-            // options |= LOAD_OPTION_GENERATE_DISTANCE_FIELD;
-            // options |= LOAD_OPTION_DYNAMIC_MESH;
-
-            m_root = load_model(config["model"], options);
-        }
-
         auto& world = get_world();
+
+        load_models(config);
 
         auto& main_camera = world.get_component<camera_component>(get_camera());
         main_camera.renderer->set_profiling(true);
@@ -73,7 +66,7 @@ public:
         auto& plane_mesh = world.get_component<mesh_component>(plane);
         plane_mesh.geometry = m_box_geometry.get();
         plane_mesh.flags |= MESH_STATIC;
-        plane_mesh.submeshes.push_back({
+        plane_mesh.sections.push_back({
             .index = 0,
             .material = m_pbr_material.get(),
         });
@@ -91,7 +84,7 @@ public:
         //         auto& box_mesh = world.get_component<mesh_component>(box);
         //         box_mesh.geometry = m_box_geometry.get();
         //         box_mesh.flags |= MESH_STATIC;
-        //         box_mesh.submeshes.push_back({
+        //         box_mesh.sections.push_back({
         //             .material = m_pbr_material.get(),
         //         });
 
@@ -103,8 +96,6 @@ public:
 
         //         auto& box_transform = world.get_component<transform_component>(box);
         //         box_transform.set_position(position);
-
-        //         m_box = box;
         //     }
         // }
 
@@ -126,25 +117,35 @@ private:
         if (ImGui::CollapsingHeader("Transform"))
         {
             static float rotate = 0.0f;
-            if (ImGui::SliderFloat("Rotate", &rotate, 0.0, 360.0))
-            {
-                auto& transform = world.get_component<transform_component>(m_root);
-                transform.set_rotation(
-                    quaternion::from_axis_angle(vec3f{0.0f, 1.0f, 0.0f}, math::to_radians(rotate)));
-            }
+            bool rotate_dirty = ImGui::SliderFloat("Rotate", &rotate, 0.0, 360.0);
 
             static float translate = 0.0f;
-            if (ImGui::SliderFloat("Translate", &translate, -5.0f, 5.0))
-            {
-                auto& transform = world.get_component<transform_component>(m_root);
-                transform.set_position({translate, 0.0f, 0.0f});
-            }
+            bool translate_dirty = ImGui::SliderFloat("Translate", &translate, -5.0f, 5.0);
 
             static vec3f scale = 1.0f;
-            if (ImGui::SliderFloat3("Scale", &scale.x, 1.0f, 10.0f))
+            bool scale_dirty = ImGui::SliderFloat3("Scale", &scale.x, 1.0f, 10.0f);
+
+            for (entity root : m_roots)
             {
-                auto& transform = world.get_component<transform_component>(m_root);
-                transform.set_scale(scale);
+                auto& transform = world.get_component<transform_component>(root);
+
+                if (rotate_dirty)
+                {
+                    transform.set_rotation(
+                        quaternion::from_axis_angle(
+                            vec3f{0.0f, 1.0f, 0.0f},
+                            math::to_radians(rotate)));
+                }
+
+                if (translate_dirty)
+                {
+                    transform.set_position({translate, 0.0f, 0.0f});
+                }
+
+                if (scale_dirty)
+                {
+                    transform.set_scale(scale);
+                }
             }
         }
 
@@ -167,6 +168,18 @@ private:
             if (ImGui::ColorEdit3("Albedo", albedo))
             {
                 m_pbr_material->set_albedo({albedo[0], albedo[1], albedo[2]});
+            }
+
+            static bool visibility_rendering_enabled = true;
+            if (ImGui::Checkbox("Visibility Rendering", &visibility_rendering_enabled))
+            {
+                auto& main_camera = world.get_component<camera_component>(get_camera());
+                auto* renderer = dynamic_cast<deferred_renderer*>(main_camera.renderer.get());
+
+                if (renderer)
+                {
+                    renderer->set_visibility_rendering_enabled(visibility_rendering_enabled);
+                }
             }
         }
 
@@ -528,7 +541,8 @@ private:
                 "SSGI",
                 "SDF Page",
                 "Mesh SDF",
-                "Global SDF"};
+                "Global SDF",
+            };
 
             if (ImGui::Combo(
                     "Debug Mode",
@@ -569,30 +583,22 @@ private:
                 ImGui::Text("Cache Hit: %d", debug_info.cache_hit);
                 ImGui::Text("Unmapped: %d, max: %d", debug_info.unmapped, max_unmapped);
                 ImGui::Text("Rendered: %d, max: %d", debug_info.rendered, max_rendered);
-
-                std::uint32_t static_draw_call = 0;
-                std::uint32_t dynamic_draw_call = 0;
-                for (std::uint32_t i = 0; i < 6; ++i)
-                {
-                    static_draw_call += debug_info.draw_calls[i];
-                    dynamic_draw_call += debug_info.draw_calls[i + 6];
-                }
-
-                ImGui::Text("Static Drawcall: %d", static_draw_call);
-                ImGui::Text("Dynamic Drawcall: %d", dynamic_draw_call);
+                ImGui::Text("Meshes: %d", debug_info.mesh_draw_count);
+                ImGui::Text("Clusters: %d", debug_info.cluster_draw_count);
             }
         }
 
         ImGui::End();
     }
 
-    entity m_root;
+    std::vector<entity> m_roots;
 
     std::unique_ptr<geometry> m_box_geometry;
 
     std::unique_ptr<pbr_material> m_pbr_material;
     std::unique_ptr<unlit_material> m_unlit_material;
 };
+} // namespace
 } // namespace violet
 
 int main()

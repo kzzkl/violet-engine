@@ -12,7 +12,7 @@ public:
     struct mesh_data
     {
         std::uint32_t geometry;
-        std::vector<std::uint32_t> submeshes;
+        std::vector<std::uint32_t> sections;
         std::vector<std::uint32_t> materials;
     };
 
@@ -45,7 +45,7 @@ public:
         float opacity_cutoff{0.0f};
     };
 
-    struct submesh_data
+    struct section_data
     {
         std::uint32_t vertex_offset;
         std::uint32_t index_offset;
@@ -53,6 +53,9 @@ public:
 
         std::vector<cluster> clusters;
         std::vector<cluster_node> cluster_nodes;
+
+        box3f bounding_box;
+        sphere3f bounding_sphere;
     };
 
     struct geometry_data
@@ -63,7 +66,9 @@ public:
         std::vector<vec2f> uvs;
         std::vector<std::uint32_t> indexes;
 
-        std::vector<submesh_data> submeshes;
+        std::vector<std::byte> cluster_data;
+
+        std::vector<section_data> sections;
 
         std::int32_t distance_field{-1};
     };

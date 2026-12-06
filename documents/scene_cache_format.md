@@ -64,14 +64,36 @@ struct node_block
 ```
 struct cluster
 {
-    uint32 index_offset;
-    uint32 index_count;
+    uint32 data_offset;
+    uint32 data_size;
+    vec3f bounding_box_min;
+    vec3f bounding_box_max;
     vec4f bounding_sphere;
     vec4f lod_bounds;
     float lod_error;
     vec4f parent_lod_bounds;
     float parent_lod_error;
     uint32 lod;
+};
+
+struct cluster_header
+{
+    uint16 position_data_offset;
+    uint16 normal_data_offset;
+    uint16 tangent_data_offset;
+    uint16 uv_data_offset;
+    uint32 unused0;
+    uint32 unused1;
+    uint32 index_data_offset;
+
+    uint32 vertex_count;
+    uint32 index_count;
+
+    align(16) uint32 indexes[index_count];
+    align(16) vec3f positions[vertex_count];
+    align(16) vec3f normals[vertex_count];
+    align(16) vec4f tangents[vertex_count];
+    align(16) vec2f uvs[vertex_count];
 };
 
 struct cluster_node
@@ -88,54 +110,71 @@ struct cluster_node
 
 struct submesh
 {
-    uint32 type;
+    uint32 vertex_offset;
+    uint32 index_offset;
+    uint32 index_count;
 
-    if (type == 0)
-    {
-        uint32 vertex_offset;
-        uint32 index_offset;
-        uint32 index_count;
-    }
-    else
-    {
-        uint32 cluster_count;
-        cluster clusters[cluster_count];
+    vec3f bounding_box_min;
+    vec3f bounding_box_max;
+    vec4f bounding_sphere;
+};
 
-        uint32 cluster_node_count;
-        cluster cluster_node[cluster_node_count];
-    }
+struct submesh_clustered
+{
+    uint32 cluster_count;
+    cluster clusters[cluster_count];
+
+    uint32 cluster_node_count;
+    cluster cluster_node[cluster_node_count];
 };
 
 struct geometry
 {
-    uint32 vertex_count;
-    uint32 index_count;
-
-    // CLUSTER_HAS_NORMAL = 1 << 0
-    // CLUSTER_HAS_TANGENT = 1 << 1
-    // CLUSTER_HAS_TEXCOORD = 1 << 2
+    // GEOMETRY_HAS_CLUSTER = 1 << 0
+    // GEOMETRY_HAS_NORMAL = 1 << 1
+    // GEOMETRY_HAS_TANGENT = 1 << 2
+    // GEOMETRY_HAS_TEXCOORD = 1 << 3
     uint32 flags;
 
-    vec3f positions[vertex_count];
-    uint32 indexes[index_count];
-
-    if (flags & CLUSTER_HAS_NORMAL)
+    if (flags & GEOMETRY_HAS_CLUSTER)
     {
-        vec3f normals[vertex_count];
+        uint32 cluster_data_size;
+        byte cluster_data[cluster_data_size];
     }
-
-    if (flags & CLUSTER_HAS_TANGENT)
+    else
     {
-        vec3f tangents[vertex_count];
-    }
+        uint32 vertex_count;
+        uint32 index_count;
 
-    if (flags & CLUSTER_HAS_TEXCOORD)
-    {
-        vec2f texcoords[vertex_count];
+        vec3f positions[vertex_count];
+        uint32 indexes[index_count];
+
+        if (flags & GEOMETRY_HAS_NORMAL)
+        {
+            vec3f normals[vertex_count];
+        }
+
+        if (flags & GEOMETRY_HAS_TANGENT)
+        {
+            vec3f tangents[vertex_count];
+        }
+
+        if (flags & GEOMETRY_HAS_TEXCOORD)
+        {
+            vec2f texcoords[vertex_count];
+        }
     }
 
     uint32 submesh_count;
-    submesh submeshes[submesh_count];
+
+    if (flags & GEOMETRY_HAS_CLUSTER)
+    {
+        submesh_clustered submeshes[submesh_count];
+    }
+    else
+    {
+        submesh submeshes[submesh_count];
+    }
 
     int32 distance_field;
 };

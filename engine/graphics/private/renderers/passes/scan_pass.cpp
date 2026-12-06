@@ -2,6 +2,8 @@
 
 namespace violet
 {
+namespace
+{
 struct scan_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/scan.hlsl";
@@ -35,6 +37,7 @@ struct scan_offset_cs : public shader_cs
         {.space = 0, .desc = bindless},
     };
 };
+} // namespace
 
 void scan_pass::add(render_graph& graph, const parameter& parameter)
 {

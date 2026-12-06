@@ -3,6 +3,8 @@
 
 namespace violet
 {
+namespace
+{
 struct bounds_projection_vs : public shader_vs
 {
     static constexpr std::string_view path = "assets/shaders/debug/bounds_projection.hlsl";
@@ -23,6 +25,7 @@ struct bounds_projection_fs : public shader_fs
 {
     static constexpr std::string_view path = "assets/shaders/debug/bounds_projection.hlsl";
 };
+} // namespace
 
 void bounds_projection_pass::add(render_graph& graph, const parameter& parameter)
 {

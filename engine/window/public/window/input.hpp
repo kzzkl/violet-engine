@@ -55,7 +55,7 @@ public:
     {
         memset(m_key_state, 0, sizeof(m_key_state));
     }
-    virtual ~key_device() {}
+    virtual ~key_device() = default;
 
     key_state key(KeyType key) const noexcept
     {
@@ -106,7 +106,7 @@ private:
 enum mouse_mode
 {
     MOUSE_MODE_ABSOLUTE,
-    MOUSE_MODE_RELATIVE
+    MOUSE_MODE_RELATIVE,
 };
 
 enum mouse_cursor
@@ -116,7 +116,7 @@ enum mouse_cursor
     MOUSE_CURSOR_SIZE_NESW,
     MOUSE_CURSOR_SIZE_WE,
     MOUSE_CURSOR_SIZE_NS,
-    MOUSE_CURSOR_SIZE_ALL
+    MOUSE_CURSOR_SIZE_ALL,
 };
 
 enum mouse_key : uint8_t
@@ -124,7 +124,7 @@ enum mouse_key : uint8_t
     MOUSE_KEY_LEFT,
     MOUSE_KEY_RIGHT,
     MOUSE_KEY_MIDDLE,
-    MOUSE_KEY_COUNT
+    MOUSE_KEY_COUNT,
 };
 
 class window_impl;
@@ -157,7 +157,7 @@ public:
 
 protected:
     friend class window_system;
-    vec2i m_position{};
+    vec2i m_position;
     int m_wheel{0};
 
     window_impl* m_impl;
@@ -268,7 +268,7 @@ enum keyboard_key
     KEYBOARD_KEY_OEM_5,
     KEYBOARD_KEY_OEM_6,
     KEYBOARD_KEY_OEM_7,
-    KEYBOARD_KEY_COUNT
+    KEYBOARD_KEY_COUNT,
 };
 
 class keyboard : public key_device<keyboard_key, KEYBOARD_KEY_COUNT>

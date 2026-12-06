@@ -290,6 +290,7 @@ bool texture_tool::compress(const texture_data& src, texture_data& dst)
     dst.extent = src.extent;
     dst.layer_count = src.layer_count;
     dst.level_count = src.level_count;
+    dst.pixels.clear();
 
     pixel_layout src_layout = get_pixels_layout(
         src.format,

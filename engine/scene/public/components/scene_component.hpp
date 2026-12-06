@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 namespace violet
 {
 struct scene_component

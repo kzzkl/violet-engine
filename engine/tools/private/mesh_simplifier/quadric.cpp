@@ -21,9 +21,9 @@ void quadric_edge::set(const vec3f& p0, const vec3f& p1, float edge_weight)
 
     m_a = length * edge_weight;
 
-    m_nn.xx = m_a - m_a * m_n.x * m_n.x;
-    m_nn.yy = m_a - m_a * m_n.y * m_n.y;
-    m_nn.zz = m_a - m_a * m_n.z * m_n.z;
+    m_nn.xx = m_a - (m_a * m_n.x * m_n.x);
+    m_nn.yy = m_a - (m_a * m_n.y * m_n.y);
+    m_nn.zz = m_a - (m_a * m_n.z * m_n.z);
     m_nn.xy = -m_a * m_n.x * m_n.y;
     m_nn.xz = -m_a * m_n.x * m_n.z;
     m_nn.yz = -m_a * m_n.y * m_n.z;
@@ -169,7 +169,7 @@ void quadric::add(const quadric_edge& other, const vec3f& p0)
 
     float distance = -vector::dot(p0, other.m_n);
     m_dn += other.m_a * -p0 - other.m_a * distance * other.m_n;
-    m_dd += other.m_a * vector::dot(p0, p0) - other.m_a * distance * distance;
+    m_dd += (other.m_a * vector::dot(p0, p0)) - (other.m_a * distance * distance);
 }
 
 float quadric::evaluate(

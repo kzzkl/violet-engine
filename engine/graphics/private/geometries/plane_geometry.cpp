@@ -8,8 +8,6 @@ plane_geometry::plane_geometry(
     std::size_t width_segments,
     std::size_t height_segments)
 {
-    // https://github.com/mrdoob/three.js/blob/dev/src/geometries/PlaneGeometry.js
-
     const float width_half = width / 2;
     const float height_half = height / 2;
 
@@ -66,12 +64,16 @@ plane_geometry::plane_geometry(
         }
     }
 
-    set_positions(positions);
-    set_normals(normals);
-    set_tangents(tangents);
-    set_uvs(uvs);
-    set_indexes(indexes);
+    geometry_builder builder;
+    builder.set_positions(positions)
+        .set_normals(normals)
+        .set_tangents(tangents)
+        .set_uvs(uvs)
+        .set_indexes(indexes)
+        .add_section({
+            .index_count = static_cast<std::uint32_t>(indexes.size()),
+        });
 
-    add_submesh(0, 0, static_cast<std::uint32_t>(indexes.size()));
+    initialize(builder);
 }
 } // namespace violet

@@ -2,6 +2,8 @@
 
 namespace violet
 {
+namespace
+{
 struct motion_vector_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/motion_vector.hlsl";
@@ -17,6 +19,7 @@ struct motion_vector_cs : public shader_cs
         {.space = 1, .desc = camera},
     };
 };
+} // namespace
 
 void motion_vector_pass::add(render_graph& graph, const parameter& parameter)
 {

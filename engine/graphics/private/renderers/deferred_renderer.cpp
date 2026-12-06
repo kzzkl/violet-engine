@@ -245,38 +245,86 @@ void deferred_renderer::prepare_rdg_resources(render_graph& graph)
         m_prev_scene_color = nullptr;
     }
 
-    m_cluster_queue = graph.add_buffer(
-        "Cluster Queue",
-        graphics_config::get_max_candidate_cluster_count() * sizeof(vec3u),
-        RHI_BUFFER_STORAGE);
-    m_cluster_queue_state = graph.add_buffer(
-        "Cluster Queue State",
-        6 * sizeof(std::uint32_t),
-        RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST);
-
     const auto& mesh_module = context.get_module<render_scene_mesh>();
+    const auto& primary_batcher = mesh_module.get_primary_batcher();
 
-    m_draw_buffer = graph.add_buffer(
-        "Draw Buffer",
-        mesh_module.get_draw_call_capacity() * sizeof(shader::draw_command),
-        RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT);
-    m_draw_count_buffer = graph.add_buffer(
-        "Draw Count Buffer",
-        mesh_module.get_batch_capacity() * sizeof(std::uint32_t),
-        RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT | RHI_BUFFER_TRANSFER_DST);
-    m_draw_info_buffer = graph.add_buffer(
-        "Draw Info Buffer",
-        mesh_module.get_draw_call_capacity() * sizeof(shader::draw_info),
-        RHI_BUFFER_STORAGE);
+    std::uint32_t max_draw_commands = graphics_config::get_max_draw_commands();
+    std::uint32_t max_draw_instances = graphics_config::get_max_draw_instances();
 
+    std::uint32_t geometry_batch_count =
+        static_cast<std::uint32_t>(primary_batcher.get_geometry_batches().size());
+    if (geometry_batch_count != 0)
+    {
+        m_draw_counts = graph.add_buffer(
+            "Draw Counts",
+            math::next_power_of_two(geometry_batch_count) * sizeof(std::uint32_t),
+            RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT | RHI_BUFFER_TRANSFER_DST);
+    }
+    else
+    {
+        m_draw_counts = nullptr;
+    }
+
+    std::uint32_t mesh_instance_count =
+        math::next_power_of_two(primary_batcher.get_instance_count(GEOMETRY_BATCH_DOMAIN_MESH));
+
+    if (mesh_instance_count != 0)
+    {
+        m_mesh_draw_commands = graph.add_buffer(
+            "Mesh Draw Commands",
+            std::min(primary_batcher.get_section_batch_capacity(), max_draw_commands) *
+                sizeof(shader::draw_indexed_command),
+            RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT);
+        m_mesh_draw_infos = graph.add_buffer(
+            "Mesh Draw Infos",
+            std::min(mesh_instance_count, max_draw_instances) * sizeof(shader::mesh_draw_info),
+            RHI_BUFFER_STORAGE);
+    }
+    else
+    {
+        m_mesh_draw_commands = nullptr;
+        m_mesh_draw_infos = nullptr;
+    }
+
+    if (primary_batcher.get_instance_count(GEOMETRY_BATCH_DOMAIN_CLUSTER) != 0)
+    {
+        m_cluster_draw_commands = graph.add_buffer(
+            "Cluster Draw Commands",
+            std::min(primary_batcher.get_cluster_batch_capacity(), max_draw_commands) *
+                sizeof(shader::draw_command),
+            RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT);
+        m_cluster_draw_infos = graph.add_buffer(
+            "Cluster Draw Infos",
+            max_draw_instances * sizeof(shader::cluster_draw_info),
+            RHI_BUFFER_STORAGE);
+
+        m_cluster_queue = graph.add_buffer(
+            "Cluster Queue",
+            graphics_config::get_max_candidate_clusters() * sizeof(vec2u),
+            RHI_BUFFER_STORAGE);
+        m_cluster_queue_state = graph.add_buffer(
+            "Cluster Queue State",
+            6 * sizeof(std::uint32_t),
+            RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST);
+    }
+    else
+    {
+        m_cluster_draw_commands = nullptr;
+        m_cluster_draw_infos = nullptr;
+
+        m_cluster_queue = nullptr;
+        m_cluster_queue_state = nullptr;
+    }
+
+    m_cull_state = graph.add_buffer("Cull State", sizeof(std::uint32_t) * 5, RHI_BUFFER_STORAGE);
     m_recheck_instances = graph.add_buffer(
         "Recheck Instances",
         math::next_power_of_two(mesh_module.get_instance_count()) * sizeof(std::uint32_t),
         RHI_BUFFER_STORAGE);
-    m_recheck_count = graph.add_buffer(
-        "Recheck Count",
-        sizeof(std::uint32_t),
-        RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST);
+    m_recheck_instance_indirect_args = graph.add_buffer(
+        "Recheck Instance Indirect Args",
+        sizeof(shader::dispatch_command),
+        RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT);
 
     m_gbuffers.resize(4);
     m_gbuffers[GBUFFER_ALBEDO] = graph.add_texture(
@@ -304,12 +352,6 @@ void deferred_renderer::prepare_rdg_resources(render_graph& graph)
         RHI_TEXTURE_RENDER_TARGET | RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE |
             RHI_TEXTURE_TRANSFER_DST);
 
-    m_visibility_buffer = graph.add_texture(
-        "Visibility Buffer",
-        render_extent,
-        RHI_FORMAT_R32G32_UINT,
-        RHI_TEXTURE_RENDER_TARGET | RHI_TEXTURE_SHADER_RESOURCE);
-
     m_depth_buffer = graph.add_texture(
         "Depth Buffer",
         render_extent,
@@ -326,14 +368,9 @@ void deferred_renderer::prepare_rdg_resources(render_graph& graph)
         graph.add_buffer("VSM Page Table", shadow_module.get_virtual_page_table());
     m_vsm_physical_page_table =
         graph.add_buffer("VSM Physical Page Table", shadow_module.get_physical_page_table());
-    m_vsm_physical_shadow_map_static = graph.add_texture(
-        "VSM Physical Shadow Map Static",
-        shadow_module.get_physical_shadow_map_static(),
-        RHI_TEXTURE_LAYOUT_GENERAL,
-        RHI_TEXTURE_LAYOUT_GENERAL);
-    m_vsm_physical_shadow_map_final = graph.add_texture(
-        "VSM Physical Shadow Map Final",
-        shadow_module.get_physical_shadow_map_final(),
+    m_vsm_physical_shadow_map = graph.add_texture(
+        "VSM Physical Shadow Map",
+        shadow_module.get_physical_shadow_map(),
         RHI_TEXTURE_LAYOUT_GENERAL,
         RHI_TEXTURE_LAYOUT_GENERAL);
     m_vsm_directional_buffer =
@@ -402,11 +439,14 @@ void deferred_renderer::add_cull_pass(render_graph& graph, bool main_pass)
         .cluster_queue = m_cluster_queue,
         .cluster_queue_state = m_cluster_queue_state,
         .cluster_threshold = cluster->threshold,
-        .draw_buffer = m_draw_buffer,
-        .draw_count_buffer = m_draw_count_buffer,
-        .draw_info_buffer = m_draw_info_buffer,
+        .mesh_draw_commands = m_mesh_draw_commands,
+        .mesh_draw_infos = m_mesh_draw_infos,
+        .cluster_draw_commands = m_cluster_draw_commands,
+        .cluster_draw_infos = m_cluster_draw_infos,
+        .draw_counts = m_draw_counts,
+        .cull_state = m_cull_state,
         .recheck_instances = m_recheck_instances,
-        .recheck_count = m_recheck_count,
+        .recheck_instance_indirect_args = m_recheck_instance_indirect_args,
     });
 }
 
@@ -431,13 +471,15 @@ void deferred_renderer::add_gbuffer_pass(render_graph& graph, bool main_pass)
     }
 
     graph.add_pass<gbuffer_pass>({
-        .draw_buffer = m_draw_buffer,
-        .draw_count_buffer = m_draw_count_buffer,
-        .draw_info_buffer = m_draw_info_buffer,
+        .mesh_draw_commands = m_mesh_draw_commands,
+        .mesh_draw_infos = m_mesh_draw_infos,
+        .cluster_draw_commands = m_cluster_draw_commands,
+        .cluster_draw_infos = m_cluster_draw_infos,
+        .draw_counts = m_draw_counts,
         .gbuffers = m_gbuffers,
-        .visibility_buffer = m_visibility_buffer,
         .depth_buffer = m_depth_buffer,
         .main_pass = main_pass,
+        .use_visibility_rendering = m_visibility_rendering_enabled,
         .debug_mode = debug_mode,
         .debug_output = m_debug_output,
     });
@@ -498,8 +540,7 @@ void deferred_renderer::add_shadow_pass(render_graph& graph)
         .vsm_buffer = m_vsm_buffer,
         .virtual_page_table = m_vsm_virtual_page_table,
         .physical_page_table = m_vsm_physical_page_table,
-        .physical_shadow_map_static = m_vsm_physical_shadow_map_static,
-        .physical_shadow_map_final = m_vsm_physical_shadow_map_final,
+        .physical_shadow_map = m_vsm_physical_shadow_map,
         .hzb = m_vsm_hzb,
         .vsm_directional_buffer = m_vsm_directional_buffer,
         .lru_state = graph.add_buffer("VSM LRU State", vsm->get_lru_state()),
@@ -537,7 +578,7 @@ void deferred_renderer::add_shading_pass(render_graph& graph)
         .shadow_light_buffer = m_shadow_light_buffer,
         .vsm_buffer = m_vsm_buffer,
         .vsm_virtual_page_table = m_vsm_virtual_page_table,
-        .vsm_physical_shadow_map = m_vsm_physical_shadow_map_final,
+        .vsm_physical_shadow_map = m_vsm_physical_shadow_map,
         .shadow_sample_mode = static_cast<std::uint32_t>(shadow->sample_mode),
         .shadow_sample_count = shadow->sample_count,
         .shadow_sample_radius = shadow->sample_radius,
@@ -705,7 +746,7 @@ void deferred_renderer::add_sky_lut_pass(render_graph& graph)
         {
             parameter.vsm_buffer = m_vsm_buffer;
             parameter.vsm_virtual_page_table = m_vsm_virtual_page_table;
-            parameter.vsm_physical_shadow_map = m_vsm_physical_shadow_map_final;
+            parameter.vsm_physical_shadow_map = m_vsm_physical_shadow_map;
         }
 
         const auto& camera_module = context.get_module<render_scene_camera>();

@@ -127,14 +127,14 @@ void mesh_system::update(render_scene_manager& scene_manager)
                     auto& sdf_module = mesh_meta.scene->get_module<render_scene_sdf>();
 
                     std::vector<std::pair<std::uint32_t, material*>> materials(
-                        mesh.submeshes.size());
+                        mesh.sections.size());
 
                     std::ranges::transform(
-                        mesh.submeshes,
+                        mesh.sections,
                         materials.begin(),
-                        [](const mesh_component::submesh& submesh)
+                        [](const mesh_component::section& section)
                         {
-                            return std::make_pair(submesh.index, submesh.material);
+                            return std::make_pair(section.index, section.material);
                         });
 
                     sdf_module.set_mesh(mesh_meta.sdf_instance_id, mesh.geometry, materials);
@@ -150,28 +150,28 @@ void mesh_system::update(render_scene_manager& scene_manager)
                         mesh.geometry);
                 }
 
-                std::size_t submesh_count = mesh.visible ? mesh.submeshes.size() : 0;
-                std::size_t instance_count = std::min(submesh_count, mesh_meta.instances.size());
+                std::size_t section_count = mesh.visible ? mesh.sections.size() : 0;
+                std::size_t instance_count = std::min(section_count, mesh_meta.instances.size());
 
                 for (std::size_t i = 0; i < instance_count; ++i)
                 {
                     mesh_module.set_instance_geometry(
                         mesh_meta.instances[i],
-                        mesh.submeshes[i].index);
+                        mesh.sections[i].index);
                     mesh_module.set_instance_material(
                         mesh_meta.instances[i],
-                        mesh.submeshes[i].material);
+                        mesh.sections[i].material);
                 }
 
-                for (std::size_t i = instance_count; i < submesh_count; ++i)
+                for (std::size_t i = instance_count; i < section_count; ++i)
                 {
                     render_id instance = mesh_module.add_instance(mesh_meta.mesh);
-                    mesh_module.set_instance_geometry(instance, mesh.submeshes[i].index);
-                    mesh_module.set_instance_material(instance, mesh.submeshes[i].material);
+                    mesh_module.set_instance_geometry(instance, mesh.sections[i].index);
+                    mesh_module.set_instance_material(instance, mesh.sections[i].material);
                     mesh_meta.instances.push_back(instance);
                 }
 
-                while (mesh_meta.instances.size() > submesh_count)
+                while (mesh_meta.instances.size() > section_count)
                 {
                     mesh_module.remove_instance(mesh_meta.instances.back());
                     mesh_meta.instances.pop_back();

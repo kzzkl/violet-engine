@@ -43,14 +43,9 @@ public:
         return m_physical_page_table.get();
     }
 
-    rhi_texture* get_physical_shadow_map_static()
+    rhi_texture* get_physical_shadow_map()
     {
-        return m_physical_shadow_map_static.get();
-    }
-
-    rhi_texture* get_physical_shadow_map_final()
-    {
-        return m_physical_shadow_map_final.get();
+        return m_physical_shadow_map.get();
     }
 
     rhi_texture* get_hzb()
@@ -104,8 +99,7 @@ private:
     rhi_ptr<rhi_buffer> m_virtual_page_table;
     rhi_ptr<rhi_buffer> m_physical_page_table;
 
-    rhi_ptr<rhi_texture> m_physical_shadow_map_static;
-    rhi_ptr<rhi_texture> m_physical_shadow_map_final;
+    rhi_ptr<rhi_texture> m_physical_shadow_map;
     rhi_ptr<rhi_texture> m_hzb;
 
     std::unordered_map<render_id, vsm_directional_light_data> m_directional_lights;

@@ -4,6 +4,7 @@
 
 struct constant_data
 {
+    uint vsm_info;
     uint vsm_buffer;
     uint vsm_bounds_buffer;
     uint virtual_page_table;
@@ -18,13 +19,13 @@ struct constant_data
     uint cluster_queue;
     uint cluster_queue_state;
 
-    uint draw_buffer;
-    uint draw_count_buffer;
-    uint draw_info_buffer;
+    uint cluster_batch_ranges;
 
-    uint max_cluster_count;
-    uint max_cluster_node_count;
-    uint max_draw_command_count;
+    uint visible_clusters;
+    uint visible_cluster_indirect_args;
+
+    uint max_cluster_nodes;
+    uint max_draw_instances;
 };
 PushConstant(constant_data, constant);
 
@@ -34,6 +35,15 @@ groupshared uint gs_queue_offset;
 groupshared uint gs_cluster_node_mask;
 groupshared uint3 gs_cluster_node[MAX_CLUSTER_NODE_PER_GROUP]; // x: child_offset, y: child_count, z: instance_id
 groupshared uint gs_vsms[MAX_CLUSTER_NODE_PER_GROUP];
+
+groupshared uint gs_visible_cluster_offset;
+groupshared uint gs_visible_cluster_count;
+
+groupshared uint gs_cluster_batch_mask[2048 / 32];
+groupshared uint gs_cluster_batch_instance_offsets[64];
+groupshared uint gs_cluster_batch_instance_counts[64];
+groupshared uint gs_cluster_batch_ids[64];
+groupshared uint gs_cluster_batch_count;
 
 struct cluster_node_item
 {
@@ -84,7 +94,7 @@ uint get_cluster_node_offset()
 
 uint get_cluster_offset()
 {
-    return constant.max_cluster_node_count;
+    return constant.max_cluster_nodes;
 }
 
 void process_cluster_node(uint group_index)
@@ -187,96 +197,92 @@ void process_cluster_node(uint group_index)
     }
 }
 
-void process_cluster(uint3 dtid)
+bool process_cluster(uint3 dtid, out uint cluster_id, out uint instance_id, out uint cluster_batch_id, out uint vsm_id)
 {
-    RWStructuredBuffer<uint2> cluster_queue = ResourceDescriptorHeap[constant.cluster_queue];
-    StructuredBuffer<cluster_data> clusters = ResourceDescriptorHeap[scene.cluster_buffer];
+    bool visible = true;
 
-    StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
-    StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
-    StructuredBuffer<geometry_data> geometries = ResourceDescriptorHeap[scene.geometry_buffer];
+    StructuredBuffer<cluster_queue_state_data> cluster_queue_state = ResourceDescriptorHeap[constant.cluster_queue_state];
 
-    cluster_item item = cluster_item::unpack(cluster_queue[dtid.x + get_cluster_offset()]);
-
-    instance_data instance = instances[item.instance_id];
-    mesh_data mesh = meshes[instance.mesh_id];
-    geometry_data geometry = geometries[instance.submesh_id];
-
-    cluster_data cluster = clusters[item.cluster_id];
-    if (cluster.index_count == 0)
+    if (dtid.x >= cluster_queue_state[0].cluster_queue_rear)
     {
-        return;
+        visible = false;
+    }
+
+    instance_data instance;
+    mesh_data mesh;
+    cluster_data cluster;
+
+    if (visible)
+    {
+        RWStructuredBuffer<uint2> cluster_queue = ResourceDescriptorHeap[constant.cluster_queue];
+        StructuredBuffer<cluster_data> clusters = ResourceDescriptorHeap[scene.cluster_buffer];
+
+        StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
+        StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
+
+        cluster_item item = cluster_item::unpack(cluster_queue[dtid.x + get_cluster_offset()]);
+        cluster_id = item.cluster_id;
+        instance_id = item.instance_id;
+        vsm_id = item.vsm_id;
+
+        instance = instances[item.instance_id];
+        cluster_batch_id = instance.shadow_batch_id;
+
+        mesh = meshes[instance.mesh_id];
+        cluster = clusters[item.cluster_id];
+    }
+    else
+    {
+        cluster_id = 0;
+        instance_id = 0;
+        cluster_batch_id = 0;
+        vsm_id = 0;
     }
 
     bool is_static = (mesh.flags & MESH_STATIC) != 0;
 
-    StructuredBuffer<vsm_data> vsms = ResourceDescriptorHeap[constant.vsm_buffer];
-    StructuredBuffer<vsm_bounds> vsm_bounds = ResourceDescriptorHeap[constant.vsm_bounds_buffer];
-    StructuredBuffer<uint> virtual_page_table = ResourceDescriptorHeap[constant.virtual_page_table];
+    uint4 page_bounds;
+    float4 sphere_vs;
 
-    vsm_data vsm = vsms[item.vsm_id];
-    uint4 page_bounds = is_static ? vsm_bounds[item.vsm_id].invalidated_bounds : vsm_bounds[item.vsm_id].required_bounds;
-
-    float4 sphere_vs = mul(vsm.matrix_v, mul(mesh.matrix_m, float4(cluster.bounding_sphere.xyz, 1.0)));
-    sphere_vs.w = cluster.bounding_sphere.w * mesh.scale.w;
-
-    camera_data camera;
-    camera.type = CAMERA_ORTHOGRAPHIC;
-    camera.matrix_v = vsm.matrix_v;
-    camera.near = -vsm.view_z_radius;
-    camera.texel_size_inv = vsm.texel_size_inv;
-    bool visible = cluster.check_lod(camera, mesh, constant.threshold);
+    vsm_data vsm;
 
     if (visible)
     {
+        StructuredBuffer<vsm_data> vsms = ResourceDescriptorHeap[constant.vsm_buffer];
+        StructuredBuffer<vsm_bounds> vsm_bounds = ResourceDescriptorHeap[constant.vsm_bounds_buffer];
+
+        vsm = vsms[vsm_id];
+        page_bounds = is_static ? vsm_bounds[vsm_id].invalidated_bounds : vsm_bounds[vsm_id].required_bounds;
+
+        sphere_vs = mul(vsm.matrix_v, mul(mesh.matrix_m, float4(cluster.bounding_sphere.xyz, 1.0)));
+        sphere_vs.w = cluster.bounding_sphere.w * mesh.scale.w;
+
+        camera_data camera;
+        camera.type = CAMERA_ORTHOGRAPHIC;
+        camera.matrix_v = vsm.matrix_v;
+        camera.near = -vsm.view_z_radius;
+        camera.texel_size_inv = vsm.texel_size_inv;
+        visible = cluster.check_lod(camera, mesh, constant.threshold);
+    }
+
+    if (visible)
+    {
+        StructuredBuffer<uint> virtual_page_table = ResourceDescriptorHeap[constant.virtual_page_table];
+
 #ifdef USE_OCCLUSION
         StructuredBuffer<uint4> physical_page_table = ResourceDescriptorHeap[constant.physical_page_table];
         Texture2D<float> hzb = ResourceDescriptorHeap[constant.hzb];
         SamplerState hzb_sampler = ResourceDescriptorHeap[constant.hzb_sampler];
-        if (!vsm_cull(item.vsm_id, page_bounds, sphere_vs, is_static, vsm, virtual_page_table, physical_page_table, hzb, hzb_sampler))
+        if (!vsm_cull(vsm_id, page_bounds, sphere_vs, is_static, vsm, virtual_page_table, physical_page_table, hzb, hzb_sampler))
 #else
-        if (!vsm_cull(item.vsm_id, page_bounds, sphere_vs, is_static, vsm, virtual_page_table))
+        if (!vsm_cull(vsm_id, page_bounds, sphere_vs, is_static, vsm, virtual_page_table))
 #endif
         {
             visible = false;
         }
     }
 
-    if (visible)
-    {
-        material_common material = load_material<material_common>(scene.material_buffer, instance.material_address);
-        uint command_offset;
-        uint count_offset;
-        get_shadow_draw_offset(is_static, material.get_shadow_batch(), command_offset, count_offset);
-
-        RWStructuredBuffer<uint> draw_counts = ResourceDescriptorHeap[constant.draw_count_buffer];
-
-        uint command_index = 0;
-        InterlockedAdd(draw_counts[count_offset], 1, command_index);
-
-        command_index += command_offset;
-
-        if (command_index < constant.max_draw_command_count)
-        {
-            draw_command command;
-            command.index_count = cluster.index_count;
-            command.instance_count = 1;
-            command.index_offset = geometry.index_offset + cluster.index_offset;
-            command.vertex_offset = 0;
-            command.instance_offset = command_index;
-
-            RWStructuredBuffer<draw_command> draw_commands = ResourceDescriptorHeap[constant.draw_buffer];
-            draw_commands[command_index] = command;
-
-            vsm_draw_info draw_info;
-            draw_info.vsm_id = item.vsm_id;
-            draw_info.instance_id = item.instance_id;
-            draw_info.cluster_id = item.cluster_id;
-
-            RWStructuredBuffer<vsm_draw_info> draw_infos = ResourceDescriptorHeap[constant.draw_info_buffer];
-            draw_infos[command_index] = draw_info;
-        }
-    }
+    return visible;
 }
 
 void cluster_node_cull(uint group_index)
@@ -315,13 +321,127 @@ void cluster_node_cull(uint group_index)
     }
 }
 
+bool mark_cluster_batch(uint cluster_batch_id)
+{
+    uint word_index = cluster_batch_id >> 5;
+    uint bit_index = cluster_batch_id & 31;
+
+    uint mask;
+    InterlockedOr(gs_cluster_batch_mask[word_index], 1u << bit_index, mask);
+
+    return (mask & (1u << bit_index)) == 0;
+}
+
 void cluster_cull(uint3 dtid, uint group_index)
 {
     RWStructuredBuffer<cluster_queue_state_data> cluster_queue_state = ResourceDescriptorHeap[constant.cluster_queue_state];
 
+    uint cluster_id;
+    uint instance_id;
+    uint cluster_batch_id;
+    uint vsm_id;
+    bool visible = false;
+
     if (dtid.x < cluster_queue_state[0].cluster_queue_rear)
     {
-        process_cluster(dtid);
+        visible = process_cluster(dtid, cluster_id, instance_id, cluster_batch_id, vsm_id);
+    }
+
+    if (group_index == 0)
+    {
+        gs_visible_cluster_count = 0;
+        gs_cluster_batch_count = 0;
+    }
+
+    gs_cluster_batch_mask[group_index] = 0;
+    gs_cluster_batch_instance_counts[group_index] = 0;
+
+    GroupMemoryBarrierWithGroupSync();
+
+    uint visible_cluster_index = 0xFFFFFFFF;
+    if (visible)
+    {
+        InterlockedAdd(gs_visible_cluster_count, 1, visible_cluster_index);
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+
+    if (group_index == 0 && gs_visible_cluster_count != 0)
+    {
+        RWStructuredBuffer<vsm_info> vsm_info = ResourceDescriptorHeap[constant.vsm_info];
+        InterlockedAdd(vsm_info[0].visible_cluster_count, gs_visible_cluster_count, gs_visible_cluster_offset);
+
+        if (gs_visible_cluster_offset + gs_visible_cluster_count > constant.max_draw_instances)
+        {
+            gs_visible_cluster_count = constant.max_draw_instances - min(gs_visible_cluster_offset, constant.max_draw_instances);
+        }
+
+        uint dispatch_group_count = get_dispatch_group_count(gs_visible_cluster_offset, gs_visible_cluster_count, 64);
+        if (dispatch_group_count > 0)
+        {
+            RWStructuredBuffer<dispatch_command> visible_mesh_indirect_args = ResourceDescriptorHeap[constant.visible_cluster_indirect_args];
+            InterlockedAdd(visible_mesh_indirect_args[0].x, dispatch_group_count);
+        }
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+
+    visible_cluster_index += gs_visible_cluster_offset;
+
+    visible = visible && visible_cluster_index < constant.max_draw_instances;
+
+    if (visible)
+    {
+        if (mark_cluster_batch(cluster_batch_id))
+        {
+            uint cluster_batch_index;
+            InterlockedAdd(gs_cluster_batch_count, 1, cluster_batch_index);
+            gs_cluster_batch_ids[cluster_batch_index] = cluster_batch_id;
+        }
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+
+    uint instance_offset = 0xFFFFFFFF;
+    uint cluster_batch_index;
+
+    if (visible)
+    {
+        for (uint i = 0; i < gs_cluster_batch_count; ++i)
+        {
+            if (cluster_batch_id == gs_cluster_batch_ids[i])
+            {
+                cluster_batch_index = i;
+                InterlockedAdd(gs_cluster_batch_instance_counts[cluster_batch_index], 1, instance_offset);
+                break;
+            }
+        }
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+
+    if (group_index < gs_cluster_batch_count)
+    {
+        RWStructuredBuffer<cluster_batch_range> cluster_batch_ranges = ResourceDescriptorHeap[constant.cluster_batch_ranges];
+
+        InterlockedAdd(
+            cluster_batch_ranges[gs_cluster_batch_ids[group_index]].instance_count,
+            gs_cluster_batch_instance_counts[group_index],
+            gs_cluster_batch_instance_offsets[group_index]);
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+
+    if (visible)
+    {
+        vsm_visible_cluster visible;
+        visible.instance_id = instance_id;
+        visible.cluster_id = cluster_id;
+        visible.instance_offset = instance_offset + gs_cluster_batch_instance_offsets[cluster_batch_index];
+        visible.vsm_id = vsm_id;
+
+        RWStructuredBuffer<vsm_visible_cluster> visible_clusters = ResourceDescriptorHeap[constant.visible_clusters];
+        visible_clusters[visible_cluster_index] = visible;
     }
 }
 

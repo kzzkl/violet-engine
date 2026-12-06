@@ -271,7 +271,7 @@ bool gltf_loader::load(std::string_view path, mesh_loader::scene_data& scene_dat
                     tangents.end());
             }
 
-            geometry_data.submeshes.push_back({
+            geometry_data.sections.push_back({
                 .vertex_offset = vertex_offset,
                 .index_offset = index_offset,
                 .index_count = index_count,
@@ -331,7 +331,7 @@ bool gltf_loader::load(std::string_view path, mesh_loader::scene_data& scene_dat
 
         for (std::uint32_t i = 0; i < mesh.primitives.size(); ++i)
         {
-            mesh_data.submeshes.push_back(i);
+            mesh_data.sections.push_back(i);
             mesh_data.materials.push_back(mesh.primitives[i].material);
         }
 

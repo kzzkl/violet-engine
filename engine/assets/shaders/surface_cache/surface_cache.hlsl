@@ -4,13 +4,17 @@ struct constant_data
 {
     float4x4 matrix_vp;
 
-    uint submesh_id;
+    uint section_id;
+    uint section_buffer;
 
-    uint geometry_buffer;
     uint vertex_buffer;
+
+    uint cluster_stream;
+    uint cluster_buffer;
 
     uint material_buffer;
     uint material_address;
+
 };
 PushConstant(constant_data, constant);
 
@@ -20,32 +24,72 @@ struct vs_output
 
     uint material_address : MATERIAL_ADDRESS;
 
-#ifdef VIOLET_OPACITY_CUTOFF
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
     uint opacity_mask : OPACITY_MASK;
     uint opacity_cutoff : OPACITY_CUTOFF;
 #endif
 };
 
-vs_output vs_main(uint vertex_id : SV_VertexID)
+vs_output vs_main(uint vertex_id : SV_VertexID, uint cluster_id : SV_InstanceID)
 {
-    StructuredBuffer<geometry_data> geometries = ResourceDescriptorHeap[constant.geometry_buffer];
+    vs_output output;
+    output.material_address = constant.material_address;
 
     mesh mesh;
-    mesh.geometry = geometries[constant.submesh_id];
+
     mesh.data.matrix_m = float4x4(
         1, 0, 0, 0,
         0, 1, 0, 0,
         0, 0, 1, 0,
         0, 0, 0, 1);
-    mesh.vertex_buffer_id = constant.vertex_buffer;
-    mesh.vertex_id = vertex_id;
+    mesh.data.prev_matrix_m = mesh.data.matrix_m;
+    mesh.data.scale = float4(1.0, 1.0, 1.0, 1.0);
+    mesh.data.flags = MESH_STATIC;
 
-    vs_output output;
-    output.material_address = constant.material_address;
+    mesh.material_address = constant.material_address;
+
+#ifdef SHADER_VARIANT_CLUSTER
+    StructuredBuffer<cluster_data> clusters = ResourceDescriptorHeap[constant.cluster_buffer];
+    cluster_data cluster = clusters[cluster_id];
+
+    ByteAddressBuffer cluster_stream = ResourceDescriptorHeap[constant.cluster_stream];
+    cluster_stream_header cluster_header = cluster_stream.Load<cluster_stream_header>(cluster.stream_offset);
+
+    if (vertex_id >= cluster_header.index_count)
+    {
+        output.varying.position_cs = float4(0.0, 0.0, 0.0, 1.0);
+        return output;
+    }
+
+    [unroll]
+    for (uint i = 0; i < GEOMETRY_ATTRIBUTE_COUNT; ++i)
+    {
+        uint attribute_offset = cluster_header.get_attribute_offset((geometry_attribute)i);
+
+        mesh.attribute_offsets[i] = attribute_offset + cluster.stream_offset;
+        mesh.attribute_buffers[i] = attribute_offset == 0xFFFF ? 0xFFFFFFFF : constant.cluster_stream;
+    }
+
+    mesh.vertex_id = cluster_stream.Load<uint>(
+        cluster_header.get_index_offset() + cluster.stream_offset + vertex_id * sizeof(uint));
+#else
+    StructuredBuffer<section_data> sections = ResourceDescriptorHeap[constant.section_buffer];
+    section_data section = sections[constant.section_id];
+
+    [unroll]
+    for (uint i = 0; i < GEOMETRY_ATTRIBUTE_COUNT; ++i)
+    {
+        mesh.attribute_offsets[i] = section.get_attribute_offset(i);
+        mesh.attribute_buffers[i] =
+            section.is_attribute_valid(i) ? section.get_attribute_buffer(i) : 0xFFFFFFFF;
+    }
+
+    mesh.vertex_id = vertex_id;
+#endif
 
     material_data material = load_material<material_data>(constant.material_buffer, constant.material_address);
 
-#ifdef VIOLET_OPACITY_CUTOFF
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
     output.opacity_mask = material.common.get_opacity_mask();
     output.opacity_cutoff = material.common.get_opacity_cutoff();
 #endif
@@ -64,7 +108,7 @@ struct fs_output
 
 fs_output fs_main(vs_output input)
 {
-#ifdef VIOLET_OPACITY_CUTOFF
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
     Texture2D<float4> opacity_mask = ResourceDescriptorHeap[input.opacity_mask];
     SamplerState point_repeat_sampler = get_point_repeat_sampler();
 

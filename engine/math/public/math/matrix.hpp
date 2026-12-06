@@ -577,7 +577,8 @@ struct matrix
             _mm_and_ps(s, simd::mask_v<1, 0, 0, 0>),
             _mm_and_ps(s, simd::mask_v<0, 1, 0, 0>),
             _mm_and_ps(s, simd::mask_v<0, 0, 1, 0>),
-            _mm_setr_ps(0.0f, 0.0f, 0.0f, 1.0f)};
+            _mm_setr_ps(0.0f, 0.0f, 0.0f, 1.0f),
+        };
     }
 
     template <typename T>
@@ -593,17 +594,17 @@ struct matrix
         float z2 = axis[2] * axis[2];
 
         mat4f result;
-        result[0][0] = x2 * (1.0f - cos) + cos;
+        result[0][0] = (x2 * (1.0f - cos)) + cos;
         result[0][1] = xy * (1.0f - cos) + axis[2] * sin;
         result[0][2] = xz * (1.0f - cos) - axis[1] * sin;
 
         result[1][0] = xy * (1.0f - cos) - axis[2] * sin;
-        result[1][1] = y2 * (1.0f - cos) + cos;
+        result[1][1] = (y2 * (1.0f - cos)) + cos;
         result[1][2] = yz * (1.0f - cos) + axis[0] * sin;
 
         result[2][0] = xz * (1.0f - cos) + axis[1] * sin;
         result[2][1] = yz * (1.0f - cos) - axis[0] * sin;
-        result[2][2] = z2 * (1.0f - cos) + cos;
+        result[2][2] = (z2 * (1.0f - cos)) + cos;
 
         result[3][3] = 1.0f;
 
@@ -628,7 +629,8 @@ struct matrix
             {1.0f - yyd - zzd, xyd + zwd, xzd - ywd, 0.0f},
             {xyd - zwd, 1.0f - xxd - zzd, yzd + xwd, 0.0f},
             {xzd + ywd, yzd - xwd, 1.0f - xxd - yyd, 0.0f},
-            {0.0f, 0.0f, 0.0f, 1.0f}};
+            {0.0f, 0.0f, 0.0f, 1.0f},
+        };
     }
 
     [[nodiscard]] static mat4f_simd rotation_quaternion(vec4f_simd quaternion)
@@ -686,7 +688,8 @@ struct matrix
             {1.0f, 0.0f, 0.0f, 0.0f},
             {0.0f, 1.0f, 0.0f, 0.0f},
             {0.0f, 0.0f, 1.0f, 0.0f},
-            {translation[0], translation[1], translation[2], 1.0f}};
+            {translation[0], translation[1], translation[2], 1.0f},
+        };
     }
 
     [[nodiscard]] static mat4f_simd translation(vec4f_simd translation)
@@ -714,7 +717,8 @@ struct matrix
             {scale[0] * r[0][0], scale[0] * r[0][1], scale[0] * r[0][2], 0.0f},
             {scale[1] * r[1][0], scale[1] * r[1][1], scale[1] * r[1][2], 0.0f},
             {scale[2] * r[2][0], scale[2] * r[2][1], scale[2] * r[2][2], 0.0f},
-            {translation[0], translation[1], translation[2], 1.0f}};
+            {translation[0], translation[1], translation[2], 1.0f},
+        };
     }
 
     [[nodiscard]] static mat4f_simd affine_transform(
@@ -749,7 +753,8 @@ struct matrix
             vector::mul(m[0], 1.0f / scale[0]),
             vector::mul(m[1], 1.0f / scale[1]),
             vector::mul(m[2], 1.0f / scale[2]),
-            {0.0f, 0.0f, 0.0f, 1.0f}};
+            {0.0f, 0.0f, 0.0f, 1.0f},
+        };
         rotation = quaternion::from_matrix(r);
 
         translation = {m[3].x, m[3].y, m[3].z};
@@ -773,7 +778,8 @@ struct matrix
             _mm_div_ps(m[0], s0),
             _mm_div_ps(m[1], s1),
             _mm_div_ps(m[2], s2),
-            _mm_setr_ps(0.0f, 0.0f, 0.0f, 1.0f)};
+            _mm_setr_ps(0.0f, 0.0f, 0.0f, 1.0f),
+        };
         rotation = quaternion::from_matrix(r);
 
         translation = m[3];
@@ -813,7 +819,8 @@ struct matrix
                 {2.0f / width, 0.0f, 0.0f, 0.0f},
                 {0.0f, 2.0f / height, 0.0f, 0.0f},
                 {0.0f, 0.0f, d, 0.0f},
-                {0.0f, 0.0f, near_z * -d, 1.0f}};
+                {0.0f, 0.0f, near_z * -d, 1.0f},
+            };
         }
     }
 
@@ -855,7 +862,8 @@ struct matrix
                 {w + w, value_type(0), value_type(0), value_type(0)},
                 {value_type(0), h + h, value_type(0), value_type(0)},
                 {value_type(0), 0, d, value_type(0)},
-                {(left + right) * -w, (bottom + top) * -h, near_z * -d, value_type(1)}};
+                {(left + right) * -w, (bottom + top) * -h, near_z * -d, value_type(1)},
+            };
         }
     }
 
@@ -944,10 +952,12 @@ struct matrix
                 {x_axis.x, y_axis.x, z_axis.x, 0.0f},
                 {x_axis.y, y_axis.y, z_axis.y, 0.0f},
                 {x_axis.z, y_axis.z, z_axis.z, 0.0f},
-                {vector::dot(x_axis, position),
-                 vector::dot(y_axis, position),
-                 vector::dot(z_axis, position),
-                 1.0f},
+                {
+                    vector::dot(x_axis, position),
+                    vector::dot(y_axis, position),
+                    vector::dot(z_axis, position),
+                    1.0f,
+                },
             };
         }
     }
@@ -974,7 +984,8 @@ struct matrix
             vector::set(m00, m01, m02, m03),
             vector::set(m10, m11, m12, m13),
             vector::set(m20, m21, m22, m23),
-            vector::set(m30, m31, m32, m33)};
+            vector::set(m30, m31, m32, m33),
+        };
     }
 
     [[nodiscard]] static mat4f_simd set(vec4f_simd r0, vec4f_simd r1, vec4f_simd r2, vec4f_simd r3)

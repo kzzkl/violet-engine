@@ -17,14 +17,14 @@ using mesh_flags = std::uint32_t;
 
 struct mesh_component
 {
-    struct submesh
+    struct section
     {
         std::uint32_t index;
         material* material;
     };
 
     geometry* geometry{nullptr};
-    std::vector<submesh> submeshes;
+    std::vector<section> sections;
 
     mesh_flags flags{MESH_NONE};
 

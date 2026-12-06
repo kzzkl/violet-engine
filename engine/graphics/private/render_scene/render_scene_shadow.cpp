@@ -60,14 +60,9 @@ rhi_buffer* render_scene_shadow::get_physical_page_table() const noexcept
     return m_vsm_manager->get_physical_page_table();
 }
 
-rhi_texture* render_scene_shadow::get_physical_shadow_map_static() const noexcept
+rhi_texture* render_scene_shadow::get_physical_shadow_map() const noexcept
 {
-    return m_vsm_manager->get_physical_shadow_map_static();
-}
-
-rhi_texture* render_scene_shadow::get_physical_shadow_map_final() const noexcept
-{
-    return m_vsm_manager->get_physical_shadow_map_final();
+    return m_vsm_manager->get_physical_shadow_map();
 }
 
 render_id render_scene_shadow::get_vsm_id(render_id light_id, render_id camera_id) const

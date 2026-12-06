@@ -4,6 +4,8 @@
 
 namespace violet
 {
+namespace
+{
 struct ssgi_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/ssgi/ssgi.hlsl";
@@ -69,6 +71,7 @@ struct ssgi_bilateral_denoise_cs : public shader_cs
         {.space = 0, .desc = bindless},
     };
 };
+} // namespace
 
 void ssgi_pass::add(render_graph& graph, const parameter& parameter)
 {

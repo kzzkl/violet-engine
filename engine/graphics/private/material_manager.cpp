@@ -1,11 +1,13 @@
 #include "graphics/material_manager.hpp"
 #include "gpu_buffer_uploader.hpp"
+#include "math/math.hpp"
+#include <cassert>
+#include <utility>
 
 namespace violet
 {
 material_manager::material_manager(std::size_t material_buffer_size)
-    : m_raster_pipeline_id_allocator(1, 0xFFFFFF),
-      m_resolve_pipeline_id_allocator(1, 0xFFFFFF)
+    : m_resolve_allocator(1)
 {
     m_material_buffer = std::make_unique<persistent_buffer>(
         material_buffer_size,
@@ -14,151 +16,236 @@ material_manager::material_manager(std::size_t material_buffer_size)
 
 material_manager::~material_manager() {}
 
-render_id material_manager::add_material(material* material)
+material_id material_manager::add_material(material* material)
 {
     std::scoped_lock lock(m_mutex);
 
-    render_id material_id = m_material_allocator.allocate();
-    if (m_materials.size() <= material_id)
+    material_id id;
+
+    if (m_free_material_ids.empty())
     {
-        m_materials.resize(material_id + 1);
+        id = material_id(static_cast<std::uint32_t>(m_materials.size()));
+        m_materials.emplace_back();
+    }
+    else
+    {
+        id = m_free_material_ids.back();
+        m_free_material_ids.pop_back();
     }
 
-    m_materials[material_id] = {
+    m_materials[id.get_index()] = {
         .material = material,
     };
 
-    return material_id;
+    return id;
 }
 
-void material_manager::remove_material(render_id material_id)
+void material_manager::remove_material(material_id material_id)
 {
     std::scoped_lock lock(m_mutex);
 
-    if (m_materials[material_id].constant_allocation.offset != buffer_allocator::no_space)
+    auto& material_info = m_materials[material_id.get_index()];
+
+    if (material_info.constant_allocation.offset != buffer_allocator::no_space)
     {
-        m_material_buffer->free(m_materials[material_id].constant_allocation);
+        m_material_buffer->free(material_info.constant_allocation);
     }
 
-    m_materials[material_id] = {};
-    m_material_allocator.free(material_id);
+    if (material_info.shader_id != INVALID_RENDER_ID)
+    {
+        release_shader(material_info.shader_id);
+    }
+
+    material_info = {};
+
+    m_free_material_ids.emplace_back(material_id.recycle());
 }
 
-render_id material_manager::add_raster_pipeline(const rdg_raster_pipeline& pipeline)
+render_id material_manager::acquire_resolve(const std::vector<std::wstring>& defines)
 {
-    std::scoped_lock lock(m_mutex);
+    resolve_key key = {
+        .defines = defines,
+    };
 
-    auto iter = m_raster_pipeline_ids.find(pipeline);
-    if (iter != m_raster_pipeline_ids.end())
+    auto iter = m_resolve_map.find(key);
+    if (iter != m_resolve_map.end())
     {
-        ++m_raster_pipelines[iter->second].second;
         return iter->second;
     }
 
-    render_id pipeline_id = m_raster_pipeline_id_allocator.allocate();
-    if (pipeline_id == buffer_allocator::no_space)
+    render_id resolve_id = m_resolve_allocator.allocate();
+    assert(resolve_id != index_allocator::no_space);
+
+    if (resolve_id >= m_resolves.size())
     {
-        assert(false);
-        return 0;
+        m_resolves.resize(math::next_power_of_two(resolve_id + 1));
     }
 
-    if (m_raster_pipelines.size() <= pipeline_id)
-    {
-        m_raster_pipelines.resize(pipeline_id + 1);
-    }
+    m_resolves[resolve_id] = {
+        .defines = defines,
+        .reference_count = 0,
+    };
 
-    m_raster_pipelines[pipeline_id] = std::make_pair(pipeline, 1);
+    m_resolve_map.emplace(std::move(key), resolve_id);
 
-    m_raster_pipeline_ids[pipeline] = pipeline_id;
-
-    m_max_raster_pipeline_id = std::max(m_max_raster_pipeline_id, pipeline_id);
-
-    return pipeline_id;
+    return resolve_id;
 }
 
-void material_manager::remove_raster_pipeline(render_id pipeline_id)
+void material_manager::release_resolve(render_id resolve_id)
 {
-    std::scoped_lock lock(m_mutex);
+    auto& resolve = m_resolves[resolve_id];
 
-    assert(m_raster_pipelines.size() > pipeline_id && m_raster_pipelines[pipeline_id].second > 0);
+    assert(resolve.reference_count > 0);
 
-    auto& [pipeline, reference_count] = m_raster_pipelines.at(pipeline_id);
-
-    --reference_count;
-    if (reference_count == 0)
+    if (--resolve.reference_count > 0)
     {
-        m_raster_pipeline_ids.erase(pipeline);
-        m_raster_pipeline_id_allocator.free(pipeline_id);
+        return;
     }
 
-    while (m_max_raster_pipeline_id > 0 && m_raster_pipelines[m_max_raster_pipeline_id].second == 0)
-    {
-        --m_max_raster_pipeline_id;
-    }
+    resolve_key key = {
+        .defines = resolve.defines,
+    };
+
+    m_resolve_map.erase(key);
+
+    std::erase_if(
+        m_material_resolve_pipelines,
+        [resolve_id](const auto& pipeline)
+        {
+            return pipeline.first.shader_id == resolve_id;
+        });
+
+    resolve = {};
+
+    m_resolve_allocator.free(resolve_id);
 }
 
-const rdg_raster_pipeline& material_manager::get_raster_pipeline(render_id pipeline_id) const
+render_id material_manager::acquire_shader(render_id resolve_id, const material_shader& shader)
 {
-    return m_raster_pipelines[pipeline_id].first;
-}
+    shader_key key = {
+        .resolve_id = resolve_id,
+        .variant_flags = shader.variant_flags,
+    };
 
-render_id material_manager::add_resolve_pipeline(const rdg_compute_pipeline& pipeline)
-{
-    std::scoped_lock lock(m_mutex);
-
-    auto iter = m_resolve_pipeline_ids.find(pipeline.compute_shader);
-    if (iter != m_resolve_pipeline_ids.end())
+    auto iter = m_shader_map.find(key);
+    if (iter != m_shader_map.end())
     {
-        ++m_resolve_pipelines[iter->second].second;
         return iter->second;
     }
 
-    render_id pipeline_id = m_resolve_pipeline_id_allocator.allocate();
-    if (pipeline_id == buffer_allocator::no_space)
+    shader_info entry = {
+        .resolve_id = resolve_id,
+        .reference_count = 0,
+        .shader = shader,
+    };
+
+    render_id shader_id = m_shader_allocator.allocate();
+    assert(shader_id != index_allocator::no_space);
+
+    if (shader_id >= m_shaders.size())
     {
-        assert(false);
-        return 0;
+        m_shaders.resize(math::next_power_of_two(shader_id + 1));
     }
 
-    if (m_resolve_pipelines.size() <= pipeline_id)
-    {
-        m_resolve_pipelines.resize(pipeline_id + 1);
-    }
+    m_shaders[shader_id] = std::move(entry);
 
-    m_resolve_pipelines[pipeline_id] = std::make_pair(pipeline, 1);
+    m_shader_map.emplace(key, shader_id);
 
-    m_resolve_pipeline_ids[pipeline.compute_shader] = pipeline_id;
+    ++m_resolves[resolve_id].reference_count;
 
-    m_max_resolve_pipeline_id = std::max(m_max_resolve_pipeline_id, pipeline_id);
-
-    return pipeline_id;
+    return shader_id;
 }
 
-void material_manager::remove_resolve_pipeline(render_id pipeline_id)
+void material_manager::release_shader(render_id shader_id)
+{
+    auto& shader_entry = m_shaders[shader_id];
+
+    assert(shader_entry.reference_count > 0);
+
+    if (--shader_entry.reference_count > 0)
+    {
+        return;
+    }
+
+    shader_key key = {
+        .resolve_id = shader_entry.resolve_id,
+        .variant_flags = shader_entry.shader.variant_flags,
+    };
+
+    m_shader_map.erase(key);
+
+    std::erase_if(
+        m_material_raster_pipelines,
+        [shader_id](const auto& pipeline)
+        {
+            return pipeline.first.shader_id == shader_id;
+        });
+
+    shader_entry = {};
+
+    m_shader_allocator.free(shader_id);
+
+    release_resolve(key.resolve_id);
+}
+
+render_id material_manager::set_material_shader(
+    material_id material_id,
+    const material_shader& shader)
 {
     std::scoped_lock lock(m_mutex);
 
-    assert(m_resolve_pipelines.size() > pipeline_id && m_resolve_pipelines[pipeline_id].second > 0);
+    render_id resolve_id = acquire_resolve(shader.defines);
+    render_id shader_id = acquire_shader(resolve_id, shader);
 
-    auto& [pipeline, reference_count] = m_resolve_pipelines.at(pipeline_id);
+    auto& material_info = m_materials[material_id.get_index()];
 
-    --reference_count;
-    if (reference_count == 0)
+    if (material_info.shader_id == shader_id)
     {
-        m_resolve_pipeline_ids.erase(pipeline.compute_shader);
-        m_resolve_pipeline_id_allocator.free(pipeline_id);
+        return shader_id;
     }
 
-    while (m_max_resolve_pipeline_id > 0 &&
-           m_resolve_pipelines[m_max_resolve_pipeline_id].second == 0)
+    ++m_shaders[shader_id].reference_count;
+
+    if (material_info.shader_id != INVALID_RENDER_ID)
     {
-        --m_max_resolve_pipeline_id;
+        release_shader(material_info.shader_id);
     }
+
+    material_info.shader_id = shader_id;
+
+    return shader_id;
 }
 
-const rdg_compute_pipeline& material_manager::get_resolve_pipeline(render_id pipeline_id) const
+render_id material_manager::set_material_render_state(
+    material_id material_id,
+    const material_render_state& render_state)
 {
-    return m_resolve_pipelines[pipeline_id].first;
+    std::scoped_lock lock(m_mutex);
+
+    render_id render_state_id;
+
+    auto iter = m_render_state_map.find(render_state);
+
+    if (iter != m_render_state_map.end())
+    {
+        render_state_id = iter->second;
+    }
+    else
+    {
+        render_state_id = m_render_state_allocator.allocate();
+        m_render_state_map.emplace(render_state, render_state_id);
+
+        if (render_state_id >= m_render_states.size())
+        {
+            m_render_states.resize(math::next_power_of_two(render_state_id + 1));
+        }
+
+        m_render_states[render_state_id] = render_state;
+    }
+
+    m_materials[material_id.get_index()].render_state_id = render_state_id;
+
+    return render_state_id;
 }
 
 void material_manager::set_shading_model(
@@ -213,9 +300,9 @@ void material_manager::upload(gpu_buffer_uploader* uploader)
         RHI_ACCESS_SHADER_READ);
 }
 
-void material_manager::update_constant(render_id material_id, const void* data, std::size_t size)
+void material_manager::update_constant(material_id material_id, const void* data, std::size_t size)
 {
-    auto& material_info = m_materials[material_id];
+    auto& material_info = m_materials[material_id.get_index()];
 
     if (material_info.constant_allocation.offset == buffer_allocator::no_space)
     {
@@ -232,9 +319,9 @@ void material_manager::update_constant(render_id material_id, const void* data, 
     m_material_buffer->copy(data, size, material_info.constant_allocation.offset);
 }
 
-void material_manager::mark_dirty(render_id material_id)
+void material_manager::mark_dirty(material_id material_id)
 {
     std::scoped_lock lock(m_mutex);
-    m_dirty_materials[0].emplace_back(material_id, 0);
+    m_dirty_materials[0].emplace_back(material_id.get_index(), 0);
 }
 } // namespace violet

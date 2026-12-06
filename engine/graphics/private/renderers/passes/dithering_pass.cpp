@@ -3,6 +3,8 @@
 
 namespace violet
 {
+namespace
+{
 struct dithering_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/dithering.hlsl";
@@ -21,6 +23,7 @@ struct dithering_cs : public shader_cs
         {.space = 0, .desc = bindless},
     };
 };
+} // namespace
 
 void dithering_pass::add(render_graph& graph, const parameter& parameter)
 {

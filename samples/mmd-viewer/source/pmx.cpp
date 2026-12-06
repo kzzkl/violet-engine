@@ -308,12 +308,12 @@ bool pmx::load_material(std::ifstream& fin, std::string_view root_path)
     }
 
     std::size_t offset = 0;
-    submeshes.resize(materials.size());
+    sections.resize(materials.size());
     for (std::size_t i = 0; i < materials.size(); ++i)
     {
-        submeshes[i].index_offset = offset;
-        submeshes[i].index_count = materials[i].index_count;
-        submeshes[i].material_index = i;
+        sections[i].index_offset = offset;
+        sections[i].index_count = materials[i].index_count;
+        sections[i].material_index = i;
 
         offset += materials[i].index_count;
     }

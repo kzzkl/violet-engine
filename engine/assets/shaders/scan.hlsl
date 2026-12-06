@@ -18,13 +18,9 @@ void scan(uint gi : SV_GroupIndex, uint3 gid : SV_GroupID)
 {
     RWStructuredBuffer<uint> buffer = ResourceDescriptorHeap[constant.buffer];
 
-    uint buffer_offset = gid.x * GROUP_SIZE;
-    if (buffer_offset + gi >= constant.size)
-    {
-        return;
-    }
+    uint offset = gid.x * GROUP_SIZE + gi;
 
-    uint value = buffer_offset + gi > constant.size ? 0 : buffer[buffer_offset + gi];
+    uint value = offset >= constant.size ? 0 : buffer[offset];
     gs_data[gi] = value;
 
     GroupMemoryBarrierWithGroupSync();
@@ -41,7 +37,10 @@ void scan(uint gi : SV_GroupIndex, uint3 gid : SV_GroupID)
         GroupMemoryBarrierWithGroupSync();
     }
 
-    buffer[buffer_offset + gi] = gs_data[gi] - value;
+    if (offset < constant.size)
+    {
+        buffer[offset] = gs_data[gi] - value;
+    }
 
 #if defined(OUTPUT_OFFSET)
     if (gi == 0)

@@ -59,13 +59,13 @@ private:
     mouse_cursor_type m_mouse_cursor{MOUSE_CURSOR_ARROW};
     std::vector<HCURSOR> m_mouse_cursor_handles;
 
-    vec2i m_mouse_position{};
+    vec2i m_mouse_position;
     bool m_mouse_move{false};
 
     int m_mouse_wheel{0};
     bool m_mouse_wheel_move{false};
 
-    vec2u m_window_size{};
+    vec2u m_window_size;
     bool m_window_resize{false};
     bool m_window_destroy{false};
 

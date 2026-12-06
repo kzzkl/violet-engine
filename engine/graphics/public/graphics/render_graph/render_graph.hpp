@@ -4,6 +4,7 @@
 #include "graphics/render_graph/rdg_pass.hpp"
 #include "graphics/render_graph/rdg_resource.hpp"
 #include "graphics/render_scene/render_scene.hpp"
+#include "rhi/rhi_utils.hpp"
 
 namespace violet
 {
@@ -45,7 +46,7 @@ public:
     rdg_buffer* add_buffer(std::string_view name, std::size_t size, rhi_buffer_flags flags);
 
     template <typename T>
-    auto add_pass(const typename T::parameter& parameter)
+    auto add_pass(const T::parameter& parameter)
         requires render_graph_pass<T, render_graph>
     {
         T pass;
@@ -98,24 +99,50 @@ public:
         return *m_context;
     }
 
-    const std::vector<rdg_resource*>& get_resources() const noexcept
-    {
-        return m_resources;
-    }
-
     void set_profiling(rdg_profiling* profiling) noexcept
     {
         m_profiling = profiling;
     }
 
 private:
+    struct resource_entry
+    {
+        explicit resource_entry(rhi_texture* texture)
+            : type(RDG_RESOURCE_TEXTURE),
+              resource(texture)
+        {
+        }
+
+        explicit resource_entry(rhi_buffer* buffer)
+            : type(RDG_RESOURCE_BUFFER),
+              resource(buffer)
+        {
+        }
+
+        rdg_resource_type type;
+        void* resource; // rhi_texture or rhi_buffer
+        std::vector<rdg_reference*> references;
+    };
+
+    struct batch
+    {
+        std::vector<rhi_texture_barrier> texture_barriers;
+        std::vector<rhi_buffer_barrier> buffer_barriers;
+
+        rhi_render_pass* render_pass;
+        std::vector<rhi_attachment> attachments;
+
+        rdg_pass* begin_pass;
+        rdg_pass* end_pass;
+    };
+
     void cull();
     void allocate_resources();
     void merge_passes();
     void build_barriers();
 
-    void build_texture_barriers(rdg_texture* texture);
-    void build_buffer_barriers(rdg_buffer* buffer);
+    void build_texture_barriers(const resource_entry& entry);
+    void build_buffer_barriers(const resource_entry& entry);
 
     void add_texture_barrier(
         const rdg_reference* prev_reference,
@@ -136,23 +163,15 @@ private:
         m_group_offset.push_back(m_groups.size());
     }
 
-    std::vector<rdg_resource*> m_resources;
     std::vector<rdg_pass*> m_passes;
+
+    std::vector<resource_entry> m_resources;
+    std::unordered_multimap<rhi_texture_desc, std::uint32_t, rhi_texture_hash> m_texture_map;
+    std::unordered_multimap<rhi_buffer_desc, std::uint32_t, rhi_buffer_hash> m_buffer_map;
 
     std::vector<std::size_t> m_group_offset;
     std::vector<std::string> m_groups;
 
-    struct batch
-    {
-        std::vector<rhi_texture_barrier> texture_barriers;
-        std::vector<rhi_buffer_barrier> buffer_barriers;
-
-        rhi_render_pass* render_pass;
-        std::vector<rhi_attachment> attachments;
-
-        rdg_pass* begin_pass;
-        rdg_pass* end_pass;
-    };
     std::vector<batch> m_batches;
 
     rdg_pass* m_final_pass;

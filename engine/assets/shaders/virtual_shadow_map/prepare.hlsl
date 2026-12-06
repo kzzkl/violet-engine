@@ -12,8 +12,10 @@ struct constant_data
     uint vsm_info;
     uint lru_state;
     uint lru_curr_index;
-    uint draw_count_buffer;
     uint cluster_queue_state;
+
+    uint visible_mesh_indirect_args;
+    uint visible_cluster_indirect_args;
 };
 PushConstant(constant_data, constant);
 
@@ -35,6 +37,18 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
     command.z = 1;
     visible_virtual_page_indirect_args[0] = command;
 
+    if (constant.visible_mesh_indirect_args != 0)
+    {
+        RWStructuredBuffer<dispatch_command> visible_mesh_indirect_args = ResourceDescriptorHeap[constant.visible_mesh_indirect_args];
+        visible_mesh_indirect_args[0] = command;
+    }
+
+    if (constant.visible_cluster_indirect_args != 0)
+    {
+        RWStructuredBuffer<dispatch_command> visible_cluster_indirect_args = ResourceDescriptorHeap[constant.visible_cluster_indirect_args];
+        visible_cluster_indirect_args[0] = command;
+    }
+
     command.x = PAGE_RESOLUTION / 16;
     command.y = PAGE_RESOLUTION / 16;
     command.z = 0;
@@ -50,13 +64,9 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
     lru_states[constant.lru_curr_index].head = 0;
     lru_states[constant.lru_curr_index].tail = 0;
 
-    // Reset static and dynamic draw counts.
-    RWStructuredBuffer<uint> draw_counts = ResourceDescriptorHeap[constant.draw_count_buffer];
-    for (uint i = 0; i < SHADOW_BATCH_COUNT * 2; i++)
+    if (constant.cluster_queue_state != 0)
     {
-        draw_counts[i] = 0;
+        RWStructuredBuffer<cluster_queue_state_data> cluster_queue_states = ResourceDescriptorHeap[constant.cluster_queue_state];
+        cluster_queue_states[0] = (cluster_queue_state_data)0;
     }
-
-    RWStructuredBuffer<cluster_queue_state_data> cluster_queue_states = ResourceDescriptorHeap[constant.cluster_queue_state];
-    cluster_queue_states[0] = (cluster_queue_state_data)0;
 }

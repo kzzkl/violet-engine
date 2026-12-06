@@ -1,10 +1,9 @@
 #pragma once
 
-#include "common/allocator.hpp"
 #include "gpu_array.hpp"
 #include "graphics/geometry.hpp"
+#include "graphics/geometry_arena.hpp"
 #include "graphics/resources/persistent_buffer.hpp"
-#include "math/box.hpp"
 #include "math/sphere.hpp"
 #include <mutex>
 
@@ -13,59 +12,61 @@ namespace violet
 class gpu_buffer_uploader;
 class gpu_geometry_buffer;
 
+enum geometry_buffer_type
+{
+    GEOMETRY_BUFFER_MESH_VERTEX,
+    GEOMETRY_BUFFER_MESH_INDEX,
+    GEOMETRY_BUFFER_CLUSTER_STREAM,
+    GEOMETRY_BUFFER_COUNT,
+};
+
 class geometry_manager
 {
 public:
     geometry_manager();
     ~geometry_manager();
 
-    render_id add_geometry(geometry* geometry);
-    void remove_geometry(render_id geometry_id);
+    geometry_id add_geometry(geometry* geometry);
+    void remove_geometry(geometry_id geometry_id);
 
-    render_id add_submesh(
-        render_id geometry_id,
-        std::uint32_t vertex_offset,
-        std::uint32_t index_offset,
-        std::uint32_t index_count);
-    render_id add_submesh(
-        render_id geometry_id,
-        std::span<const cluster> clusters,
-        std::span<const cluster_node> cluster_nodes);
-    void remove_submesh(render_id submesh_id);
+    const geometry* get_geometry(geometry_id geometry_id) const
+    {
+        return m_geometries[geometry_id.get_index()].geometry;
+    }
 
-    box3f get_bounding_box(render_id submesh_id) const;
-    sphere3f get_bounding_sphere(render_id submesh_id) const;
+    section_id add_section(geometry_id geometry_id, std::uint32_t section_index);
+    void remove_section(section_id section_id);
 
-    void set_buffer(
-        render_id geometry_id,
+    render_id get_section_cluster_id(section_id section_id) const
+    {
+        return m_sections[section_id].cluster_id;
+    }
+
+    void add_attribute(geometry_id geometry_id, geometry_buffer_type type, std::uint32_t size);
+
+    void set_attribute(
+        geometry_id geometry_id,
         geometry_buffer_type type,
         const void* data,
-        std::size_t size,
-        std::size_t stride);
-    void set_shared_buffer(
-        render_id dst_geometry_id,
-        render_id src_geometry_id,
-        geometry_buffer_type type);
+        std::uint32_t size,
+        std::uint32_t offset);
 
-    std::size_t get_buffer_offset(render_id geometry_id, geometry_buffer_type type) const;
+    rhi_buffer* get_vertex_buffer(geometry_id geometry_id) const;
+    rhi_buffer* get_index_buffer(geometry_id geometry_id) const;
+
+    std::uint32_t get_vertex_buffer_offset(geometry_id geometry_id) const;
+    std::uint32_t get_index_buffer_offset(geometry_id geometry_id) const;
+
+    rhi_buffer* get_cluster_stream() const;
+    std::uint32_t get_cluster_stream_offset(geometry_id geometry_id) const;
 
     void upload(gpu_buffer_uploader* uploader);
 
-    void mark_dirty(render_id geometry_id);
+    void mark_dirty(geometry_id geometry_id);
 
-    raw_buffer* get_vertex_buffer() const noexcept
+    raw_buffer* get_section_buffer() const noexcept
     {
-        return m_vertex_buffer.get();
-    }
-
-    raw_buffer* get_index_buffer() const noexcept
-    {
-        return m_index_buffer.get();
-    }
-
-    raw_buffer* get_geometry_buffer() const noexcept
-    {
-        return m_submeshes.get_buffer();
+        return m_sections.get_buffer();
     }
 
     raw_buffer* get_cluster_buffer() const noexcept
@@ -93,61 +94,24 @@ public:
         return m_cluster_node_depth;
     }
 
-    std::uint32_t get_buffer_address(
-        render_id geometry_id,
-        geometry_buffer_type type,
-        std::uint32_t offset = 0) const
-    {
-        const auto& buffer = m_geometries[geometry_id].buffers[type];
-
-        if (buffer.src_geometry_id != INVALID_RENDER_ID)
-        {
-            return get_buffer_address(buffer.src_geometry_id, type, offset);
-        }
-
-        if (buffer.size == 0)
-        {
-            return 0xFFFFFFFF;
-        }
-
-        return static_cast<std::uint32_t>(buffer.offset + (buffer.stride * offset));
-    }
-
-    std::uint32_t get_buffer_size(render_id geometry_id, geometry_buffer_type type) const
-    {
-        return static_cast<std::uint32_t>(m_geometries[geometry_id].buffers[type].size);
-    }
-
 private:
-    struct geometry_buffer
-    {
-        buffer_allocation allocation;
-
-        std::uint32_t offset;
-        std::size_t size;
-        std::size_t stride;
-
-        render_id src_geometry_id{INVALID_RENDER_ID};
-    };
-
     struct geometry_info
     {
-        geometry* geometry;
-        std::array<geometry_buffer, GEOMETRY_BUFFER_COUNT> buffers;
+        geometry* geometry{nullptr};
+        geometry_id src_geometry_id{INVALID_RENDER_ID};
+
+        std::array<geometry_arena_allocation, GEOMETRY_BUFFER_COUNT> arenas;
+        std::array<rhi_ptr<rhi_buffer>, GEOMETRY_BUFFER_COUNT> buffers;
     };
 
-    struct gpu_geometry
+    struct gpu_section
     {
-        using gpu_type = shader::geometry_data;
+        using gpu_type = shader::section_data;
 
-        render_id submesh_id;
-        render_id geometry_id;
-        std::uint32_t vertex_offset;
-        std::uint32_t index_offset;
-        std::uint32_t index_count;
+        section_id section_id;
+        geometry_id geometry_id;
 
-        box3f bounding_box;
-        sphere3f bounding_sphere;
+        std::uint32_t section_index;
 
         render_id cluster_id{INVALID_RENDER_ID};
         render_id cluster_node_id{INVALID_RENDER_ID};
@@ -160,13 +124,10 @@ private:
             vec4f bounding_sphere;
             vec4f lod_bounds;
             float lod_error;
-            std::uint32_t index_offset;
-            std::uint32_t index_count;
             std::uint32_t cluster_node;
+            std::uint32_t stream_offset;
+            std::uint32_t padding;
         };
-
-        std::uint32_t index_offset;
-        std::uint32_t index_count;
 
         sphere3f bounding_sphere;
 
@@ -174,6 +135,8 @@ private:
         float lod_error;
 
         std::uint32_t cluster_node;
+
+        std::uint32_t stream_offset;
     };
 
     struct gpu_cluster_node
@@ -207,18 +170,39 @@ private:
         std::uint32_t child_count;
     };
 
+    void add_clusters(
+        gpu_section& section,
+        std::span<const cluster> clusters,
+        std::span<const cluster_node> cluster_nodes);
+
+    void remove_buffer(geometry_id geometry_id, geometry_buffer_type type);
+
     std::vector<geometry_info> m_geometries;
-    index_allocator m_allocator;
+    std::vector<geometry_id> m_free_geometry_ids;
 
-    std::vector<render_id> m_dirty_geometries;
+    std::vector<geometry_id> m_dirty_geometries;
 
-    std::unique_ptr<persistent_buffer> m_vertex_buffer;
-    std::unique_ptr<persistent_buffer> m_index_buffer;
+    std::unique_ptr<geometry_arena_pool<slab_allocator>> m_mesh_vertex_pool;
+    std::unique_ptr<geometry_arena_pool<slab_allocator>> m_mesh_index_pool;
 
-    gpu_sparse_array<gpu_geometry> m_submeshes;
+    std::unique_ptr<geometry_arena_pool<page_allocator>> m_cluster_stream;
+
+    std::array<rhi_buffer_flags, GEOMETRY_BUFFER_COUNT> m_buffer_flags;
+
+    gpu_sparse_array<gpu_section> m_sections;
     gpu_block_sparse_array<gpu_cluster> m_clusters;
     gpu_block_sparse_array<gpu_cluster_node> m_cluster_nodes;
     std::uint32_t m_cluster_node_depth{0};
+
+    struct attribute_upload_request
+    {
+        geometry_id geometry_id;
+        geometry_buffer_type type;
+        const void* data;
+        std::uint32_t size;
+        std::uint32_t offset;
+    };
+    std::vector<attribute_upload_request> m_attribute_upload_requests;
 
     std::mutex m_mutex;
 };

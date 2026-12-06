@@ -3,6 +3,8 @@
 
 namespace violet
 {
+namespace
+{
 struct histogram_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/eye_adaptation/histogram.hlsl";
@@ -72,6 +74,7 @@ struct eye_adaptation_debug_cs : public shader_cs
         {.space = 0, .desc = bindless},
     };
 };
+} // namespace
 
 void eye_adaptation_pass::add(render_graph& graph, const parameter& parameter)
 {
@@ -141,10 +144,7 @@ void eye_adaptation_pass::prepare(render_graph& graph, const parameter& paramete
         },
         [](const pass_data& data, rdg_command& command)
         {
-            rhi_buffer_region region = {
-                .size = data.histogram.get_size(),
-            };
-            command.fill_buffer(data.histogram.get_rhi(), region, 0);
+            command.zero_buffer(data.histogram.get_rhi());
         });
 }
 

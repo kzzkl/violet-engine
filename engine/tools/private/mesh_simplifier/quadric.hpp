@@ -197,7 +197,7 @@ public:
 private:
     std::size_t get_quadric_size() const noexcept
     {
-        return (sizeof(quadric) + m_attribute_count * sizeof(vec4f)) / sizeof(float);
+        return (sizeof(quadric) + (m_attribute_count * sizeof(vec4f))) / sizeof(float);
     }
 
     std::vector<float> m_data;

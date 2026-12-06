@@ -18,7 +18,7 @@ public:
     bool initialize(const rhi_desc& desc) override;
 
     rhi_command* allocate_command() override;
-    void execute(rhi_command_batch* batchs, std::uint32_t batch_count) override;
+    void execute(rhi_command_batch* batches, std::uint32_t batch_count) override;
     void execute_sync(rhi_command* command) override;
 
     void begin_frame() override;

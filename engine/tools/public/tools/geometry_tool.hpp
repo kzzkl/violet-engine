@@ -45,7 +45,7 @@ public:
 
     struct cluster_input
     {
-        struct submesh
+        struct section
         {
             std::uint32_t vertex_offset;
             std::uint32_t index_offset;
@@ -57,23 +57,19 @@ public:
         std::span<const vec4f> tangents;
         std::span<const vec2f> uvs;
         std::span<const std::uint32_t> indexes;
-        std::vector<submesh> submeshes;
+        std::vector<section> sections;
     };
 
     struct cluster_output
     {
-        struct submesh
+        struct section
         {
             std::vector<cluster> clusters;
             std::vector<cluster_node> cluster_nodes;
         };
 
-        std::vector<vec3f> positions;
-        std::vector<vec3f> normals;
-        std::vector<vec4f> tangents;
-        std::vector<vec2f> uvs;
-        std::vector<std::uint32_t> indexes;
-        std::vector<submesh> submeshes;
+        std::vector<std::byte> data;
+        std::vector<section> sections;
     };
 
     static cluster_output generate_clusters(const cluster_input& input);

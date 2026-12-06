@@ -6,9 +6,8 @@ struct constant_data
     uint vsm_buffer;
     uint virtual_page_table;
     uint physical_shadow_map;
-    uint draw_info_buffer;
+    uint draw_infos;
     float slope_scale_depth_bias;
-    uint render_static_pages;
 };
 PushConstant(constant_data, constant);
 
@@ -22,34 +21,50 @@ struct vs_output
 
     float2 uv : TEXCOORD;
 
-#ifdef VIOLET_OPACITY_CUTOFF
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
     uint opacity_mask : OPACITY_MASK;
     uint opacity_cutoff : OPACITY_CUTOFF;
 #endif
+
+    bool is_static : IS_STATIC;
 };
 
 vs_output vs_main(uint vertex_id : SV_VertexID, uint draw_id : SV_InstanceID)
 {
-    StructuredBuffer<vsm_draw_info> draw_infos = ResourceDescriptorHeap[constant.draw_info_buffer];
-    uint vsm_id = draw_infos[draw_id].vsm_id;
-    uint instance_id = draw_infos[draw_id].instance_id;
+    vs_output output;
+
+#ifndef SHADER_VARIANT_CLUSTER
+    StructuredBuffer<vsm_mesh_draw_info> mesh_draw_infos = ResourceDescriptorHeap[constant.draw_infos];
+    vsm_mesh_draw_info draw_info = mesh_draw_infos[draw_id];
+
+    mesh mesh = load_mesh(draw_info, vertex_id, scene.mesh_buffer, scene.section_buffer);
+#else
+    StructuredBuffer<vsm_cluster_draw_info> cluster_draw_infos = ResourceDescriptorHeap[constant.draw_infos];
+    vsm_cluster_draw_info draw_info = cluster_draw_infos[draw_id];
+
+    bool is_degenerate;
+    mesh mesh = load_cluster(draw_info, vertex_id, scene.mesh_buffer, scene.cluster_stream, is_degenerate);
+
+    if (is_degenerate)
+    {
+        output.position_cs = float4(0.0, 0.0, 0.0, 1.0);
+        return output;
+    }
+#endif
 
     StructuredBuffer<vsm_data> vsms = ResourceDescriptorHeap[constant.vsm_buffer];
-    vsm_data vsm = vsms[vsm_id];
+    vsm_data vsm = vsms[draw_info.vsm_id];
 
-    mesh mesh = mesh::create(instance_id, scene, vertex_id);
-    mesh.vertex_id = vertex_id;
+    float4 position_cs = mul(vsm.matrix_vp, mul(mesh.get_model_matrix(), float4(mesh.get_position(), 1.0)));
 
-    float4 position_cs = mul(vsm.matrix_vp, mul(mesh.get_model_matrix(), float4(mesh.vertex.position, 1.0)));
-
-    vs_output output;
     output.position_cs = position_cs;
     output.position_ndc = position_cs.xyz / position_cs.w;
-    output.vsm_id = vsm_id;
+    output.vsm_id = draw_info.vsm_id;
 
-    output.uv = mesh.vertex.uv;
+    output.uv = mesh.get_uv();
+    output.is_static = mesh.is_static();
 
-#ifdef VIOLET_OPACITY_CUTOFF
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
     material_common material = load_material<material_common>(scene.material_buffer, mesh.get_material_address());
     output.opacity_mask = material.get_opacity_mask();
     output.opacity_cutoff = material.get_opacity_cutoff();
@@ -60,7 +75,7 @@ vs_output vs_main(uint vertex_id : SV_VertexID, uint draw_id : SV_InstanceID)
 
 void fs_main(vs_output input)
 {
-#ifdef VIOLET_OPACITY_CUTOFF
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
     Texture2D<float4> opacity_mask = ResourceDescriptorHeap[input.opacity_mask];
     SamplerState point_repeat_sampler = get_point_repeat_sampler();
 
@@ -83,13 +98,13 @@ void fs_main(vs_output input)
     float slope_scale_depth_bias = max(abs(ddx(position_ndc.z)), abs(ddy(position_ndc.z))) * constant.slope_scale_depth_bias;
     position_ndc.z -= slope_scale_depth_bias;
 
-    if ((constant.render_static_pages != 0 && (virtual_page.flags & VIRTUAL_PAGE_FLAG_RENDERING) == 0) ||
-        (constant.render_static_pages == 0 && !virtual_page.valid()))
+    if ((input.is_static && (virtual_page.flags & VIRTUAL_PAGE_FLAG_RENDERING) == 0) ||
+        (!input.is_static && !virtual_page.valid()))
     {
         return;
     }
 
     uint2 physical_texel = virtual_page.get_physical_texel(virtual_page_local_uv);
-    RWTexture2D<uint> physical_shadow_map = ResourceDescriptorHeap[constant.physical_shadow_map];
-    InterlockedMax(physical_shadow_map[physical_texel], asuint(position_ndc.z));
+    RWTexture2DArray<uint> physical_shadow_map = ResourceDescriptorHeap[constant.physical_shadow_map];
+    InterlockedMax(physical_shadow_map[uint3(physical_texel, input.is_static ? 1 : 0)], asuint(position_ndc.z));
 }

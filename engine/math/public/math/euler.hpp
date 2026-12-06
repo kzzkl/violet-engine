@@ -10,7 +10,7 @@ class euler
 public:
     [[nodiscard]] static vec3f from_quaternion(const vec4f& q)
     {
-        float sp = -2.0f * (q[1] * q[2] - q[3] * q[0]);
+        float sp = -2.0f * ((q[1] * q[2]) - (q[3] * q[0]));
         if (std::fabs(sp) > 0.9999f)
         {
             return {

@@ -1,8 +1,6 @@
 #include "cluster.hlsli"
 #include "cull/cull.hlsli"
-
-ConstantBuffer<scene_data> scene : register(b0, space1);
-ConstantBuffer<camera_data> camera : register(b0, space2);
+#include "cull/cull_common.hlsli"
 
 struct constant_data
 {
@@ -15,20 +13,34 @@ struct constant_data
     uint cluster_queue;
     uint cluster_queue_state;
 
-    uint draw_buffer;
-    uint draw_count_buffer;
-    uint draw_info_buffer;
+    uint cull_state;
 
-    uint max_cluster_count;
-    uint max_cluster_node_count;
-    uint max_draw_command_count;
+    uint cluster_batch_ranges;
+
+    uint visible_clusters;
+    uint visible_cluster_indirect_args;
+
+    uint max_cluster_nodes;
+    uint max_draw_instances;
 };
 PushConstant(constant_data, constant);
+
+ConstantBuffer<scene_data> scene : register(b0, space1);
+ConstantBuffer<camera_data> camera : register(b0, space2);
 
 groupshared uint gs_queue_offset;
 groupshared uint gs_cluster_node_mask;
 groupshared uint3 gs_cluster_node[MAX_CLUSTER_NODE_PER_GROUP]; // x: child_offset, y: child_count, z: instance_id
 groupshared uint gs_recheck_mask[MAX_CLUSTER_NODE_PER_GROUP];
+
+groupshared uint gs_visible_cluster_offset;
+groupshared uint gs_visible_cluster_count;
+
+groupshared uint gs_cluster_batch_mask[MAX_PIPELINE_COUNT / 32];
+groupshared uint gs_cluster_batch_instance_offsets[64];
+groupshared uint gs_cluster_batch_instance_counts[64];
+groupshared uint gs_cluster_batch_ids[64];
+groupshared uint gs_cluster_batch_count;
 
 #ifndef CULL_CLUSTER_NODE
 #define CULL_CLUSTER_NODE 0
@@ -73,17 +85,11 @@ uint get_cluster_node_offset()
 
 uint get_cluster_offset()
 {
-    return constant.max_cluster_node_count;
+    return constant.max_cluster_nodes;
 }
 
 void process_cluster_node(uint group_index)
 {
-    StructuredBuffer<cluster_node_data> cluster_nodes = ResourceDescriptorHeap[constant.cluster_node_buffer];
-    RWStructuredBuffer<cluster_queue_state_data> cluster_queue_state = ResourceDescriptorHeap[constant.cluster_queue_state];
-
-    StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
-    StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
-
     uint parent_index = group_index / MAX_CLUSTER_NODE_PER_GROUP;
     uint child_index = group_index % MAX_CLUSTER_NODE_PER_GROUP;
 
@@ -111,9 +117,13 @@ void process_cluster_node(uint group_index)
 
     uint cluster_node_id = child_index + child_offset;
 
+    StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
     instance_data instance = instances[instance_id];
+
+    StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
     mesh_data mesh = meshes[instance.mesh_id];
 
+    StructuredBuffer<cluster_node_data> cluster_nodes = ResourceDescriptorHeap[constant.cluster_node_buffer];
     cluster_node_data cluster_node = cluster_nodes[cluster_node_id];
 
     Texture2D<float> hzb = ResourceDescriptorHeap[constant.hzb];
@@ -154,6 +164,7 @@ void process_cluster_node(uint group_index)
 
     if (visible)
     {
+        RWStructuredBuffer<cluster_queue_state_data> cluster_queue_state = ResourceDescriptorHeap[constant.cluster_queue_state];
         RWStructuredBuffer<uint2> cluster_queue = ResourceDescriptorHeap[constant.cluster_queue];
 
         if (cluster_node.is_leaf == 0)
@@ -176,7 +187,7 @@ void process_cluster_node(uint group_index)
     }
 }
 
-void process_cluster(uint3 dtid)
+bool process_cluster(uint3 dtid, out uint cluster_id, out uint instance_id, out uint cluster_batch_id)
 {
     RWStructuredBuffer<uint2> cluster_queue = ResourceDescriptorHeap[constant.cluster_queue];
     RWStructuredBuffer<cluster_queue_state_data> cluster_queue_state = ResourceDescriptorHeap[constant.cluster_queue_state];
@@ -184,21 +195,19 @@ void process_cluster(uint3 dtid)
 
     StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
     StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
-    StructuredBuffer<geometry_data> geometries = ResourceDescriptorHeap[scene.geometry_buffer];
 
-    uint cluster_id;
-    uint instance_id;
     bool recheck;
     unpack_cluster_item(cluster_queue[dtid.x + get_cluster_offset()], cluster_id, instance_id, recheck);
 
     instance_data instance = instances[instance_id];
+    cluster_batch_id = instance.render_batch_id;
+
     mesh_data mesh = meshes[instance.mesh_id];
-    geometry_data geometry = geometries[instance.submesh_id];
 
     cluster_data cluster = clusters[cluster_id];
-    if (cluster.index_count == 0)
+    if (!cluster.ready())
     {
-        return;
+        return false;
     }
 
     bool visible = true;
@@ -243,36 +252,7 @@ void process_cluster(uint3 dtid)
     visible = visible && occlusion_cull(sphere_vs, hzb, hzb_sampler, camera.matrix_p, camera.near, camera.type);
 #endif
 
-    if (visible)
-    {
-        StructuredBuffer<uint> batch_buffer = ResourceDescriptorHeap[scene.batch_buffer];
-        RWStructuredBuffer<uint> draw_counts = ResourceDescriptorHeap[constant.draw_count_buffer];
-
-        uint batch_index = instance.batch_index;
-        uint command_index = 0;
-        InterlockedAdd(draw_counts[batch_index], 1, command_index);
-        command_index += batch_buffer[batch_index];
-
-        if (command_index < constant.max_draw_command_count)
-        {
-            draw_command command;
-            command.index_count = cluster.index_count;
-            command.instance_count = 1;
-            command.index_offset = geometry.index_offset + cluster.index_offset;
-            command.vertex_offset = 0;
-            command.instance_offset = command_index;
-
-            RWStructuredBuffer<draw_command> draw_commands = ResourceDescriptorHeap[constant.draw_buffer];
-            draw_commands[command_index] = command;
-
-            draw_info info;
-            info.instance_id = instance_id;
-            info.cluster_id = cluster_id;
-
-            RWStructuredBuffer<draw_info> draw_infos = ResourceDescriptorHeap[constant.draw_info_buffer];
-            draw_infos[command_index] = info;
-        }
-    }
+    return visible;
 }
 
 void cluster_node_cull(uint group_index)
@@ -312,13 +292,11 @@ void cluster_node_cull(uint group_index)
         gs_recheck_mask[group_index] = recheck_mask;
 #endif
     }
+
     GroupMemoryBarrierWithGroupSync();
 
 #if CULL_MAIN_PASS
-    if (gs_cluster_node_mask != 0)
-    {
-        process_cluster_node(group_index);
-    }
+    process_cluster_node(group_index);
 
     GroupMemoryBarrierWithGroupSync();
 
@@ -327,24 +305,129 @@ void cluster_node_cull(uint group_index)
         cluster_queue[queue_index] = pack_cluster_node_item(cluster_id, instance_id, gs_recheck_mask[group_index]);
     }
 #else
-#if CULL_RECHECK
-    if (gs_cluster_node_mask != 0 && gs_recheck_mask[group_index] != 0)
-#else
-    if (gs_cluster_node_mask != 0)
+    process_cluster_node(group_index);
 #endif
-    {
-        process_cluster_node(group_index);
-    }
-#endif
+}
+
+bool mark_cluster_batch(uint cluster_batch_id)
+{
+    uint word_index = cluster_batch_id >> 5;
+    uint bit_index = cluster_batch_id & 31;
+
+    uint mask;
+    InterlockedOr(gs_cluster_batch_mask[word_index], 1u << bit_index, mask);
+
+    return (mask & (1u << bit_index)) == 0;
 }
 
 void cluster_cull(uint3 dtid, uint group_index)
 {
     RWStructuredBuffer<cluster_queue_state_data> cluster_queue_state = ResourceDescriptorHeap[constant.cluster_queue_state];
 
+    uint cluster_id;
+    uint instance_id;
+    uint cluster_batch_id;
+    bool visible = false;
+
     if (dtid.x < cluster_queue_state[0].cluster_queue_rear)
     {
-        process_cluster(dtid);
+        visible = process_cluster(dtid, cluster_id, instance_id, cluster_batch_id);
+    }
+
+    if (group_index == 0)
+    {
+        gs_visible_cluster_count = 0;
+        gs_cluster_batch_count = 0;
+    }
+
+    gs_cluster_batch_mask[group_index] = 0;
+    gs_cluster_batch_instance_counts[group_index] = 0;
+
+    GroupMemoryBarrierWithGroupSync();
+
+    uint visible_cluster_index = 0xFFFFFFFF;
+    if (visible)
+    {
+        InterlockedAdd(gs_visible_cluster_count, 1, visible_cluster_index);
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+
+    if (group_index == 0 && gs_visible_cluster_count != 0)
+    {
+        RWStructuredBuffer<cull_state> cull_state = ResourceDescriptorHeap[constant.cull_state];
+        InterlockedAdd(cull_state[0].visible_cluster_count, gs_visible_cluster_count, gs_visible_cluster_offset);
+
+        if (gs_visible_cluster_offset + gs_visible_cluster_count > constant.max_draw_instances)
+        {
+            gs_visible_cluster_count = constant.max_draw_instances - min(gs_visible_cluster_offset, constant.max_draw_instances);
+        }
+
+        uint dispatch_group_count = get_dispatch_group_count(gs_visible_cluster_offset, gs_visible_cluster_count, 64);
+        if (dispatch_group_count > 0)
+        {
+            RWStructuredBuffer<dispatch_command> visible_mesh_indirect_args = ResourceDescriptorHeap[constant.visible_cluster_indirect_args];
+            InterlockedAdd(visible_mesh_indirect_args[0].x, dispatch_group_count);
+        }
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+
+    visible_cluster_index += gs_visible_cluster_offset;
+
+    visible = visible && visible_cluster_index < constant.max_draw_instances;
+
+    if (visible)
+    {
+        if (mark_cluster_batch(cluster_batch_id))
+        {
+            uint cluster_batch_index;
+            InterlockedAdd(gs_cluster_batch_count, 1, cluster_batch_index);
+            gs_cluster_batch_ids[cluster_batch_index] = cluster_batch_id;
+        }
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+
+    uint instance_offset = 0xFFFFFFFF;
+    uint cluster_batch_index;
+
+    if (visible)
+    {
+        for (uint i = 0; i < gs_cluster_batch_count; ++i)
+        {
+            if (cluster_batch_id == gs_cluster_batch_ids[i])
+            {
+                cluster_batch_index = i;
+                InterlockedAdd(gs_cluster_batch_instance_counts[cluster_batch_index], 1, instance_offset);
+                break;
+            }
+        }
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+
+    if (group_index < gs_cluster_batch_count)
+    {
+        RWStructuredBuffer<cluster_batch_range> cluster_batch_ranges = ResourceDescriptorHeap[constant.cluster_batch_ranges];
+
+        InterlockedAdd(
+            cluster_batch_ranges[gs_cluster_batch_ids[group_index]].instance_count,
+            gs_cluster_batch_instance_counts[group_index],
+            gs_cluster_batch_instance_offsets[group_index]);
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+
+    if (visible)
+    {
+        visible_cluster visible;
+        visible.instance_id = instance_id;
+        visible.cluster_id = cluster_id;
+        visible.instance_offset = instance_offset + gs_cluster_batch_instance_offsets[cluster_batch_index];
+
+        RWStructuredBuffer<visible_cluster> visible_clusters = ResourceDescriptorHeap[constant.visible_clusters];
+        visible_clusters[visible_cluster_index] = visible;
     }
 }
 

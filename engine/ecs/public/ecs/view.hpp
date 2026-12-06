@@ -86,8 +86,8 @@ public:
     template <typename T>
     auto read()
     {
-        using new_parameter_list = typename parameter_list::template append<const T>;
-        using new_include_list = typename include_list::template append<T>;
+        using new_parameter_list = parameter_list::template append<const T>;
+        using new_include_list = include_list::template append<T>;
         using result_view = view<new_parameter_list, new_include_list, exclude_list>;
         return result_view(get_world());
     }
@@ -96,8 +96,8 @@ public:
     auto write()
         requires(!std::is_same_v<T, entity>)
     {
-        using new_parameter_list = typename parameter_list::template append<T>;
-        using new_include_list = typename include_list::template append<T>;
+        using new_parameter_list = parameter_list::template append<T>;
+        using new_include_list = include_list::template append<T>;
         using result_view = view<new_parameter_list, new_include_list, exclude_list>;
         return result_view(get_world());
     }
@@ -105,7 +105,7 @@ public:
     template <typename T>
     auto with()
     {
-        using new_include_list = typename include_list::template append<T>;
+        using new_include_list = include_list::template append<T>;
         using result_view = view<parameter_list, new_include_list, exclude_list>;
         return result_view(get_world());
     }
@@ -113,7 +113,7 @@ public:
     template <typename T>
     auto without()
     {
-        using new_exclude_list = typename exclude_list::template append<T>;
+        using new_exclude_list = exclude_list::template append<T>;
         using result_view = view<parameter_list, include_list, new_exclude_list>;
         return result_view(get_world());
     }

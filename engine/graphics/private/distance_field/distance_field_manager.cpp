@@ -58,7 +58,7 @@ render_id distance_field_manager::add_distance_field(const distance_field& dista
         std::uint32_t block_offset = active_brick_index % block_size;
 
         upload_request.brick_table[i] =
-            distance_field.blocks[block_index] * block_size + block_offset;
+            (distance_field.blocks[block_index] * block_size) + block_offset;
 
         std::size_t brick_data_size = SDF_BRICK_VOXEL_COUNT * sizeof(std::uint8_t);
         std::memcpy(

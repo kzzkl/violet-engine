@@ -3,6 +3,8 @@
 
 namespace violet
 {
+namespace
+{
 struct imgui_vs : public shader_vs
 {
     static constexpr std::string_view path = "assets/shaders/imgui.hlsl";
@@ -36,6 +38,7 @@ struct imgui_fs : public shader_fs
         {.space = 1, .desc = imgui_vs::parameter},
     };
 };
+} // namespace
 
 imgui_pass::imgui_pass()
 {

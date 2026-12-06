@@ -3,34 +3,266 @@
 #include "common/container.hpp"
 #include "graphics/cluster.hpp"
 #include "graphics/distance_field/distance_field.hpp"
+#include "graphics/graphics_commom.hpp"
 #include "graphics/morph_target.hpp"
 #include "graphics/render_device.hpp"
 #include <array>
 
 namespace violet
 {
-enum geometry_buffer_type
+using geometry_id = render_version_id;
+static constexpr geometry_id INVALID_GEOMETRY_ID = {};
+
+using section_id = render_id;
+
+enum geometry_attribute_type
 {
-    GEOMETRY_BUFFER_POSITION,
-    GEOMETRY_BUFFER_NORMAL,
-    GEOMETRY_BUFFER_TANGENT,
-    GEOMETRY_BUFFER_UV,
-    GEOMETRY_BUFFER_CUSTOM_0,
-    GEOMETRY_BUFFER_CUSTOM_1,
-    GEOMETRY_BUFFER_CUSTOM_2,
-    GEOMETRY_BUFFER_CUSTOM_3,
-    GEOMETRY_BUFFER_INDEX,
-    GEOMETRY_BUFFER_COUNT,
+    GEOMETRY_ATTRIBUTE_POSITION,
+    GEOMETRY_ATTRIBUTE_NORMAL,
+    GEOMETRY_ATTRIBUTE_TANGENT,
+    GEOMETRY_ATTRIBUTE_UV,
+    GEOMETRY_ATTRIBUTE_CUSTOM_0,
+    GEOMETRY_ATTRIBUTE_CUSTOM_1,
+    GEOMETRY_ATTRIBUTE_CUSTOM_2,
+    GEOMETRY_ATTRIBUTE_CUSTOM_3,
+    GEOMETRY_ATTRIBUTE_INDEX,
+    GEOMETRY_ATTRIBUTE_COUNT,
 };
+static constexpr std::size_t MAX_CUSTOM_ATTRIBUTE_COUNT = 4;
 
 enum geometry_flag
 {
-    GEOMETRY_FLAG_NONE,
-    GEOMETRY_FLAG_SDF,
-    GEOMETRY_FLAG_BLAS,
-    GEOMETRY_FLAG_MORPH,
+    GEOMETRY_FLAG_NONE = 0,
+    GEOMETRY_FLAG_CLUSTERED = 1 << 0,
+    GEOMETRY_FLAG_SDF = 1 << 1,
+    GEOMETRY_FLAG_BLAS = 1 << 2,
+    GEOMETRY_FLAG_MORPH = 1 << 3,
+    GEOMETRY_FLAG_STREAMING = 1 << 4,
 };
 using geometry_flags = std::uint32_t;
+
+struct geometry_section
+{
+    std::uint32_t vertex_offset;
+    std::uint32_t index_offset;
+    std::uint32_t index_count;
+
+    std::vector<cluster> clusters;
+    std::vector<cluster_node> cluster_nodes;
+
+    box3f bounding_box;
+    sphere3f bounding_sphere;
+};
+
+struct geometry_attribute_desc
+{
+    const void* data{nullptr};
+    std::uint32_t stride{0};
+
+    bool shared{false};
+};
+
+class geometry;
+
+class geometry_builder
+{
+public:
+    geometry_builder& add_flags(geometry_flags flags)
+    {
+        m_flags |= flags;
+        return *this;
+    }
+
+    geometry_builder& set_vertex_count(std::size_t vertex_count)
+    {
+        m_vertex_count = static_cast<std::uint32_t>(vertex_count);
+        return *this;
+    }
+
+    geometry_builder& set_index_count(std::size_t index_count)
+    {
+        m_index_count = static_cast<std::uint32_t>(index_count);
+        return *this;
+    }
+
+    template <std::ranges::contiguous_range R>
+    geometry_builder& set_positions(R&& positions)
+    {
+        return set_attribute(GEOMETRY_ATTRIBUTE_POSITION, positions);
+    }
+
+    geometry_builder& set_position_stride(std::size_t stride)
+    {
+        return set_attribute_stride(GEOMETRY_ATTRIBUTE_POSITION, stride);
+    }
+
+    geometry_builder& set_positions_shared()
+    {
+        return set_attribute_shared(GEOMETRY_ATTRIBUTE_POSITION);
+    }
+
+    template <std::ranges::contiguous_range R>
+    geometry_builder& set_normals(R&& normals)
+    {
+        return set_attribute(GEOMETRY_ATTRIBUTE_NORMAL, normals);
+    }
+
+    geometry_builder& set_normal_stride(std::size_t stride)
+    {
+        return set_attribute_stride(GEOMETRY_ATTRIBUTE_NORMAL, stride);
+    }
+
+    geometry_builder& set_normals_shared()
+    {
+        return set_attribute_shared(GEOMETRY_ATTRIBUTE_NORMAL);
+    }
+
+    template <std::ranges::contiguous_range R>
+    geometry_builder& set_tangents(R&& tangents)
+    {
+        return set_attribute(GEOMETRY_ATTRIBUTE_TANGENT, tangents);
+    }
+
+    geometry_builder& set_tangent_stride(std::size_t stride)
+    {
+        return set_attribute_stride(GEOMETRY_ATTRIBUTE_TANGENT, stride);
+    }
+
+    geometry_builder& set_tangents_shared()
+    {
+        return set_attribute_shared(GEOMETRY_ATTRIBUTE_TANGENT);
+    }
+
+    template <std::ranges::contiguous_range R>
+    geometry_builder& set_uvs(R&& uvs)
+    {
+        return set_attribute(GEOMETRY_ATTRIBUTE_UV, uvs);
+    }
+
+    geometry_builder& set_uv_stride(std::size_t stride)
+    {
+        return set_attribute_stride(GEOMETRY_ATTRIBUTE_UV, stride);
+    }
+
+    geometry_builder& set_uvs_shared()
+    {
+        return set_attribute_shared(GEOMETRY_ATTRIBUTE_UV);
+    }
+
+    template <std::ranges::contiguous_range R>
+    geometry_builder& set_custom(std::size_t index, R&& attribute)
+    {
+        return set_attribute(
+            static_cast<geometry_attribute_type>(GEOMETRY_ATTRIBUTE_CUSTOM_0 + index),
+            attribute);
+    }
+
+    geometry_builder& set_custom_stride(std::size_t index, std::size_t stride)
+    {
+        return set_attribute_stride(
+            static_cast<geometry_attribute_type>(GEOMETRY_ATTRIBUTE_CUSTOM_0 + index),
+            stride);
+    }
+
+    geometry_builder& set_custom_shared(std::size_t index)
+    {
+        return set_attribute_shared(
+            static_cast<geometry_attribute_type>(GEOMETRY_ATTRIBUTE_CUSTOM_0 + index));
+    }
+
+    template <std::ranges::contiguous_range R>
+    geometry_builder& set_indexes(R&& indexes)
+    {
+        return set_attribute(GEOMETRY_ATTRIBUTE_INDEX, indexes);
+    }
+
+    geometry_builder& set_index_stride(std::size_t stride)
+    {
+        return set_attribute_stride(GEOMETRY_ATTRIBUTE_INDEX, stride);
+    }
+
+    template <std::ranges::contiguous_range R>
+    geometry_builder& set_attribute(geometry_attribute_type type, R&& attribute)
+    {
+        using T = std::remove_cvref_t<decltype(*attribute.data())>;
+
+        m_attributes[type] = {
+            .data = attribute.data(),
+            .stride = static_cast<std::uint32_t>(sizeof(T)),
+        };
+
+        if (type == GEOMETRY_ATTRIBUTE_INDEX)
+        {
+            m_index_count = static_cast<std::uint32_t>(attribute.size());
+        }
+        else if (type == GEOMETRY_ATTRIBUTE_POSITION)
+        {
+            m_vertex_count = static_cast<std::uint32_t>(attribute.size());
+        }
+
+        return *this;
+    }
+
+    geometry_builder& set_attribute_stride(geometry_attribute_type type, std::size_t stride)
+    {
+        m_attributes[type].stride = static_cast<std::uint32_t>(stride);
+        return *this;
+    }
+
+    geometry_builder& set_attribute_shared(geometry_attribute_type type)
+    {
+        m_attributes[type] = {
+            .shared = true,
+        };
+
+        return *this;
+    }
+
+    geometry_builder& set_attribute_source(geometry* attribute_source)
+    {
+        m_attribute_source = attribute_source;
+        return *this;
+    }
+
+    geometry_builder& set_cluster_data(std::span<const std::byte> cluster_data)
+    {
+        m_cluster_data = std::vector<std::byte>(cluster_data.begin(), cluster_data.end());
+        return *this;
+    }
+
+    geometry_builder& add_section(const geometry_section& section)
+    {
+        m_sections.emplace_back(section);
+        return *this;
+    }
+
+    geometry_builder& add_sections(std::span<const geometry_section> sections)
+    {
+        m_sections.insert(m_sections.end(), sections.begin(), sections.end());
+        return *this;
+    }
+
+    geometry_builder& reserve_sections(std::size_t capacity)
+    {
+        m_sections.reserve(capacity);
+        return *this;
+    }
+
+private:
+    geometry_flags m_flags{GEOMETRY_FLAG_NONE};
+
+    std::uint32_t m_vertex_count{0};
+    std::uint32_t m_index_count{0};
+
+    std::array<geometry_attribute_desc, GEOMETRY_ATTRIBUTE_COUNT> m_attributes;
+    geometry* m_attribute_source{nullptr};
+
+    std::vector<std::byte> m_cluster_data;
+
+    std::vector<geometry_section> m_sections;
+
+    friend class geometry;
+};
 
 class geometry_sdf
 {
@@ -115,51 +347,36 @@ private:
     std::unique_ptr<morph_target_buffer> m_morph_target_buffer;
 };
 
+struct geometry_attribute
+{
+    std::vector<std::uint8_t> data;
+
+    std::uint32_t stride{0};
+    std::uint32_t offset{0};
+    bool shared{false};
+};
+
 class geometry
 {
 public:
-    static constexpr std::size_t max_custom_attribute = 4;
-
-    struct submesh
-    {
-        std::uint32_t vertex_offset;
-        std::uint32_t index_offset;
-        std::uint32_t index_count;
-
-        std::vector<cluster> clusters;
-        std::vector<cluster_node> cluster_nodes;
-
-        bool has_cluster() const noexcept
-        {
-            return !clusters.empty() && !cluster_nodes.empty();
-        }
-
-        std::uint32_t get_draw_call_count() const noexcept
-        {
-            return has_cluster() ? static_cast<std::uint32_t>(clusters.size()) : 1;
-        }
-    };
-
-    geometry(geometry_flags flags = GEOMETRY_FLAG_NONE);
+    geometry();
     geometry(const geometry&) = delete;
     virtual ~geometry();
 
     geometry& operator=(const geometry&) = delete;
 
+    void initialize(const geometry_builder& builder);
+
     void set_positions(std::span<const vec3f> positions);
-    void set_positions_shared(geometry* src_geometry);
     std::span<const vec3f> get_positions() const noexcept;
 
     void set_normals(std::span<const vec3f> normals);
-    void set_normals_shared(geometry* src_geometry);
     std::span<const vec3f> get_normals() const noexcept;
 
     void set_tangents(std::span<const vec4f> tangents);
-    void set_tangents_shared(geometry* src_geometry);
     std::span<const vec4f> get_tangents() const noexcept;
 
     void set_uvs(std::span<const vec2f> uvs);
-    void set_uvs_shared(geometry* src_geometry);
     std::span<const vec2f> get_uvs() const noexcept;
 
     template <std::ranges::contiguous_range R>
@@ -167,17 +384,13 @@ public:
     {
         using type = decltype(*attribute.data());
 
-        set_buffer(
-            static_cast<geometry_buffer_type>(GEOMETRY_BUFFER_CUSTOM_0 + index),
+        set_attribute(
+            static_cast<geometry_attribute_type>(GEOMETRY_ATTRIBUTE_CUSTOM_0 + index),
             attribute.data(),
-            attribute.size() * sizeof(type),
-            sizeof(type));
+            attribute.size() * sizeof(type));
     }
 
-    void set_custom_shared(std::size_t index, geometry* src_geometry);
-
     void set_indexes(std::span<const std::uint32_t> indexes);
-    void set_indexes_shared(geometry* src_geometry);
     std::span<const std::uint32_t> get_indexes() const noexcept;
 
     std::uint32_t get_vertex_count() const noexcept
@@ -190,25 +403,19 @@ public:
         return m_index_count;
     }
 
-    std::uint32_t add_submesh(
-        std::uint32_t vertex_offset,
-        std::uint32_t index_offset,
-        std::uint32_t index_count);
-
-    std::uint32_t add_submesh(
-        std::span<const cluster> clusters,
-        std::span<const cluster_node> cluster_nodes);
-
-    void clear_submeshes();
-
-    const submesh& get_submesh(std::uint32_t submesh_index) const noexcept
+    const geometry_section& get_section(std::uint32_t section_index) const noexcept
     {
-        return m_submeshes[submesh_index];
+        return m_sections[section_index];
     }
 
-    const std::vector<submesh>& get_submeshes() const noexcept
+    const std::vector<geometry_section>& get_sections() const noexcept
     {
-        return m_submeshes;
+        return m_sections;
+    }
+
+    std::uint32_t get_section_count() const noexcept
+    {
+        return static_cast<std::uint32_t>(m_sections.size());
     }
 
     void set_additional_buffer(
@@ -253,88 +460,132 @@ public:
         return m_morph.get();
     }
 
-    render_id get_geometry_id() const noexcept
+    geometry_id get_geometry_id() const noexcept
     {
         return m_geometry_id;
     }
 
-    render_id get_submesh_id(std::uint32_t submesh_index) const
+    section_id get_section_id(std::uint32_t section_index) const
     {
-        return m_submesh_ids[submesh_index];
+        return m_section_ids[section_index];
     }
 
-    box3f get_bounding_box(std::uint32_t submesh_index) const;
+    std::uint32_t get_attribute_buffer_offset(geometry_attribute_type type) const
+    {
+        return m_attributes[type].offset;
+    }
 
-    sphere3f get_bounding_sphere(std::uint32_t submesh_index) const;
+    std::uint32_t get_attribute_buffer_offset(
+        geometry_attribute_type type,
+        std::uint32_t section_index) const
+    {
+        const auto& section = m_sections[section_index];
+
+        std::uint32_t section_offset =
+            type == GEOMETRY_ATTRIBUTE_INDEX ? section.index_offset : section.vertex_offset;
+
+        return m_attributes[type].offset + (section_offset * m_attributes[type].stride);
+    }
 
     void update();
+
+    bool is_clustered() const noexcept
+    {
+        return m_flags & GEOMETRY_FLAG_CLUSTERED;
+    }
+
+    bool has_attribute(geometry_attribute_type type) const
+    {
+        return m_attributes[type].stride != 0;
+    }
+
+    bool is_attribute_shared(geometry_attribute_type type) const
+    {
+        return m_attributes[type].shared;
+    }
+
+    geometry* get_attribute_source() const noexcept
+    {
+        return m_attribute_source;
+    }
 
 private:
     enum dirty_flag
     {
         DIRTY_FLAG_NONE = 0,
         DIRTY_FLAG_BUFFER = 1 << 0,
-        DIRTY_FLAG_SUBMESH = 1 << 1,
+        DIRTY_FLAG_SECTION = 1 << 1,
         DIRTY_FLAG_DISTANCE_FIELD = 1 << 2,
         DIRTY_FLAG_BLAS = 1 << 3,
     };
     using dirty_flags = std::uint32_t;
 
-    struct geometry_buffer
-    {
-        std::vector<std::uint8_t> buffer;
-        std::size_t stride{0};
+    void initialize_mesh(const geometry_builder& builder);
+    void initialize_cluster(const geometry_builder& builder);
 
-        geometry* src_geometry{nullptr};
-        bool dirty{false};
-    };
-
-    void set_buffer(
-        geometry_buffer_type type,
-        const void* data,
-        std::size_t size,
-        std::size_t stride);
-    void set_buffer_shared(geometry_buffer_type type, geometry* src_geometry);
+    void set_attribute(geometry_attribute_type type, const void* data, std::size_t size);
 
     template <typename T>
-    std::span<const T> get_buffer(geometry_buffer_type type) const
+    std::span<const T> get_attribute(geometry_attribute_type type) const
     {
-        const auto& geometry_buffer = m_geometry_buffers[type];
-        assert(geometry_buffer.stride == sizeof(T));
+        const auto& attribute = m_attributes[type];
+        assert(attribute.stride == sizeof(T));
 
-        if (geometry_buffer.src_geometry != nullptr)
+        if (attribute.data.empty() && m_attribute_source != nullptr)
         {
-            return geometry_buffer.src_geometry->get_buffer<T>(type);
+            return m_attribute_source->get_attribute<T>(type);
         }
 
         return {
-            reinterpret_cast<const T*>(geometry_buffer.buffer.data()),
-            type == GEOMETRY_BUFFER_INDEX ? m_index_count : m_vertex_count,
+            reinterpret_cast<const T*>(attribute.data.data()),
+            type == GEOMETRY_ATTRIBUTE_INDEX ? m_index_count : m_vertex_count,
         };
     }
 
+    std::size_t get_buffer_size(geometry_attribute_type type) const
+    {
+        const auto& attribute = m_attributes[type];
+
+        if (attribute.data.empty() && m_attribute_source != nullptr)
+        {
+            return m_attribute_source->get_buffer_size(type);
+        }
+
+        return attribute.data.size();
+    }
+
     void update_buffer();
-    void update_submesh();
+    void update_section();
     void update_distance_field();
     void update_blas();
 
     void mark_dirty(dirty_flags dirty_flags);
 
-    std::array<geometry_buffer, GEOMETRY_BUFFER_COUNT> m_geometry_buffers;
+    std::array<geometry_attribute, GEOMETRY_ATTRIBUTE_COUNT> m_attributes;
+    std::array<std::uint8_t, GEOMETRY_ATTRIBUTE_COUNT> m_attribute_dirty_flags{};
+
+    geometry* m_attribute_source{nullptr};
 
     std::uint32_t m_vertex_count{0};
+    std::uint32_t m_vertex_size{0};
+
     std::uint32_t m_index_count{0};
+    std::uint32_t m_index_size{0};
 
     string_map<std::unique_ptr<raw_buffer>> m_additional_buffers;
 
-    std::vector<submesh> m_submeshes;
-    std::vector<render_id> m_submesh_ids;
+    std::vector<std::byte> m_cluster_data;
+
+    std::vector<geometry_section> m_sections;
+    std::vector<section_id> m_section_ids;
 
     std::unique_ptr<geometry_sdf> m_sdf;
     std::unique_ptr<geometry_blas> m_blas;
     std::unique_ptr<geometry_morph> m_morph;
 
-    render_id m_geometry_id{INVALID_RENDER_ID};
+    geometry_id m_geometry_id{INVALID_RENDER_ID};
+
+    geometry_flags m_flags{GEOMETRY_FLAG_NONE};
 
     dirty_flags m_dirty_flags{DIRTY_FLAG_NONE};
 };

@@ -69,7 +69,7 @@ public:
     {
         for (auto& module : m_modules)
         {
-            module->reset();
+            (*module).reset();
         }
     }
 

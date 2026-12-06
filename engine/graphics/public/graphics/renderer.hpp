@@ -96,6 +96,8 @@ public:
     }
 
 protected:
+    virtual void on_render(render_graph& graph) = 0;
+
     template <typename T>
     T* add_feature()
     {
@@ -120,8 +122,6 @@ protected:
     }
 
 private:
-    virtual void on_render(render_graph& graph) = 0;
-
     std::vector<std::unique_ptr<render_feature_base>> m_features;
     std::unique_ptr<rdg_profiling> m_profiling;
 

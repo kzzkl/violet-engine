@@ -2,6 +2,8 @@
 
 namespace violet
 {
+namespace
+{
 struct tone_mapping_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/tone_mapping.hlsl";
@@ -16,6 +18,7 @@ struct tone_mapping_cs : public shader_cs
         {.space = 0, .desc = bindless},
     };
 };
+} // namespace
 
 void tone_mapping_pass::add(render_graph& graph, const parameter& parameter)
 {

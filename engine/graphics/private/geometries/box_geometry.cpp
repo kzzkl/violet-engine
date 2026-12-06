@@ -11,8 +11,6 @@ box_geometry::box_geometry(
     std::size_t height_segments,
     std::size_t depth_segments)
 {
-    // https://github.com/mrdoob/three.js/blob/master/src/geometries/BoxGeometry.js
-
     std::vector<vec3f> positions;
     std::vector<vec3f> normals;
     std::vector<vec4f> tangents;
@@ -116,12 +114,16 @@ box_geometry::box_geometry(
     build_plane(0, 1, 2, 1, -1, 1);   // pz
     build_plane(0, 1, 2, -1, -1, -1); // nz
 
-    set_positions(positions);
-    set_normals(normals);
-    set_tangents(tangents);
-    set_uvs(uvs);
-    set_indexes(indexes);
+    geometry_builder builder;
+    builder.set_positions(positions)
+        .set_normals(normals)
+        .set_tangents(tangents)
+        .set_uvs(uvs)
+        .set_indexes(indexes)
+        .add_section({
+            .index_count = static_cast<std::uint32_t>(indexes.size()),
+        });
 
-    add_submesh(0, 0, static_cast<std::uint32_t>(indexes.size()));
+    initialize(builder);
 }
 } // namespace violet

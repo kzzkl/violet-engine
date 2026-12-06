@@ -14,7 +14,7 @@ public:
         COMMAND_CREATE,
         COMMAND_DESTROY,
         COMMAND_ADD_COMPONENT,
-        COMMAND_REMOVE_COMPONENT
+        COMMAND_REMOVE_COMPONENT,
     };
 
     struct command

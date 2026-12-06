@@ -329,7 +329,7 @@ public:
 
     bool load(std::string_view path, bool flip_winding = true);
 
-    struct submesh
+    struct section
     {
         std::size_t index_offset;
         std::size_t index_count;
@@ -372,7 +372,7 @@ public:
     std::vector<std::string> textures;
     std::vector<pmx_material> materials;
 
-    std::vector<submesh> submeshes;
+    std::vector<section> sections;
 
     std::vector<pmx_bone> bones;
     std::vector<pmx_morph> morphs;

@@ -1,5 +1,4 @@
 #include "graphics/render_graph/rdg_command.hpp"
-#include "graphics/geometry_manager.hpp"
 #include "graphics/render_scene/render_scene.hpp"
 #include <cassert>
 
@@ -53,13 +52,5 @@ void rdg_command::set_viewport()
 void rdg_command::set_scissor()
 {
     set_scissor(m_context->get_scissor_rects());
-}
-
-void rdg_command::set_index_buffer()
-{
-    auto& device = render_device::instance();
-    m_command->set_index_buffer(
-        device.get_geometry_manager()->get_index_buffer()->get_rhi(),
-        sizeof(std::uint32_t));
 }
 } // namespace violet

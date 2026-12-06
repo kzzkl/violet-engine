@@ -57,7 +57,7 @@ void rdg_profiling::reset(std::uint32_t leaf_count)
         });
     }
 
-    query_pool->reset();
+    (*query_pool).reset();
 
     m_leaf_count = leaf_count;
     m_resolved = false;

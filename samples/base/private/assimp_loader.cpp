@@ -68,8 +68,8 @@ void process_mesh(aiMesh* mesh, mesh_loader::scene_data& scene_data)
         }
     }
 
-    geometry_data.submeshes.emplace_back(
-        mesh_loader::submesh_data{
+    geometry_data.sections.emplace_back(
+        mesh_loader::section_data{
             .vertex_offset = 0,
             .index_offset = 0,
             .index_count = static_cast<std::uint32_t>(geometry_data.indexes.size()),
@@ -102,7 +102,7 @@ void process_node(aiNode* node, std::int32_t parnet, mesh_loader::scene_data& sc
         mesh_loader::mesh_data mesh_data = {
             .geometry = node->mMeshes[i],
         };
-        mesh_data.submeshes.push_back(0);
+        mesh_data.sections.push_back(0);
         mesh_data.materials.push_back(-1);
         scene_data.meshes.push_back(mesh_data);
     }

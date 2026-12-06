@@ -1,4 +1,5 @@
 #include "sample/sample_system.hpp"
+#include "common/log.hpp"
 #include "components/atmosphere_component.hpp"
 #include "components/camera_component.hpp"
 #include "components/first_person_control_component.hpp"
@@ -26,6 +27,97 @@ namespace violet
 {
 namespace
 {
+sample_system::load_options get_load_options(
+    const dictionary& settings,
+    sample_system::load_options options)
+{
+    auto set_option = [&](const char* key, sample_system::load_option option)
+    {
+        if (!settings.contains(key))
+        {
+            return;
+        }
+
+        if (settings[key].get<bool>())
+        {
+            options |= static_cast<sample_system::load_options>(option);
+        }
+        else
+        {
+            options &= ~static_cast<sample_system::load_options>(option);
+        }
+    };
+
+    set_option("generate_cluster", sample_system::LOAD_OPTION_GENERATE_CLUSTERS);
+    set_option("generate_texture_mipmap", sample_system::LOAD_OPTION_GENERATE_MIPMAPS);
+    set_option("generate_distance_field", sample_system::LOAD_OPTION_GENERATE_DISTANCE_FIELD);
+    set_option("compress_texture", sample_system::LOAD_OPTION_COMPRESS_TEXTURES);
+
+    return options;
+}
+
+vec3f get_vec3(const dictionary& settings, const char* key, const vec3f& fallback)
+{
+    if (!settings.contains(key))
+    {
+        return fallback;
+    }
+
+    const auto& value = settings[key];
+
+    if (!value.is_array() || value.size() != 3u)
+    {
+        log::warn("Invalid '{}' in model settings, expected [x, y, z].", key);
+        return fallback;
+    }
+
+    return {
+        value[0].get<float>(),
+        value[1].get<float>(),
+        value[2].get<float>(),
+    };
+}
+
+vec3f get_model_scale(const dictionary& settings)
+{
+    if (settings.contains("scale") && settings["scale"].is_number())
+    {
+        return {settings["scale"].get<float>()};
+    }
+
+    return get_vec3(settings, "scale", vec3f{1.0f, 1.0f, 1.0f});
+}
+
+vec4f get_model_rotation(const dictionary& settings)
+{
+    if (!settings.contains("rotation"))
+    {
+        return quaternion::identity<float>();
+    }
+
+    const auto& value = settings["rotation"];
+
+    // [x, y, z, w] is a quaternion, [x, y, z] is euler angles in degrees.
+    if (value.is_array() && value.size() == 4u)
+    {
+        return {
+            value[0].get<float>(),
+            value[1].get<float>(),
+            value[2].get<float>(),
+            value[3].get<float>(),
+        };
+    }
+
+    vec3f euler = get_vec3(settings, "rotation", vec3f{0.0f, 0.0f, 0.0f});
+
+    return quaternion::from_euler(
+        vec3f{
+            math::to_radians(euler.x),
+            math::to_radians(euler.y),
+            math::to_radians(euler.z),
+        });
+}
+
 void imgui_profiling_event(
     const std::vector<rdg_profiling::node>& nodes,
     std::uint32_t index,
@@ -149,31 +241,49 @@ entity sample_system::load_model(std::string_view model_path, load_options optio
     for (const auto& geometry_data : scene_data.geometries)
     {
         geometry_flags flags = GEOMETRY_FLAG_NONE;
+        flags |= geometry_data.cluster_data.empty() ? 0 : GEOMETRY_FLAG_CLUSTERED;
         flags |= geometry_data.distance_field != -1 ? GEOMETRY_FLAG_SDF : 0;
         flags |= enable_ray_tracing ? GEOMETRY_FLAG_BLAS : 0;
 
-        auto model_geometry = std::make_unique<geometry>(flags);
+        geometry_builder builder;
+        builder.add_flags(flags).reserve_sections(geometry_data.sections.size());
 
-        model_geometry->set_positions(geometry_data.positions);
-        model_geometry->set_normals(geometry_data.normals);
-        model_geometry->set_tangents(geometry_data.tangents);
-        model_geometry->set_uvs(geometry_data.uvs);
-        model_geometry->set_indexes(geometry_data.indexes);
-
-        for (const auto& submesh_data : geometry_data.submeshes)
+        if (flags & GEOMETRY_FLAG_CLUSTERED)
         {
-            if (submesh_data.clusters.empty())
+            builder.set_cluster_data(geometry_data.cluster_data);
+
+            for (const auto& section_data : geometry_data.sections)
             {
-                model_geometry->add_submesh(
-                    submesh_data.vertex_offset,
-                    submesh_data.index_offset,
-                    submesh_data.index_count);
-            }
-            else
-            {
-                model_geometry->add_submesh(submesh_data.clusters, submesh_data.cluster_nodes);
+                builder.add_section({
+                    .clusters = section_data.clusters,
+                    .cluster_nodes = section_data.cluster_nodes,
+                    .bounding_box = section_data.bounding_box,
+                    .bounding_sphere = section_data.bounding_sphere,
+                });
             }
         }
+        else
+        {
+            builder.set_positions(geometry_data.positions)
+                .set_normals(geometry_data.normals)
+                .set_tangents(geometry_data.tangents)
+                .set_uvs(geometry_data.uvs)
+                .set_indexes(geometry_data.indexes);
+
+            for (const auto& section_data : geometry_data.sections)
+            {
+                builder.add_section({
+                    .vertex_offset = section_data.vertex_offset,
+                    .index_offset = section_data.index_offset,
+                    .index_count = section_data.index_count,
+                    .bounding_box = section_data.bounding_box,
+                    .bounding_sphere = section_data.bounding_sphere,
+                });
+            }
+        }
+
+        auto model_geometry = std::make_unique<geometry>();
+        model_geometry->initialize(builder);
 
         if (geometry_data.distance_field != -1)
         {
@@ -259,13 +369,13 @@ entity sample_system::load_model(std::string_view model_path, load_options optio
             entity_mesh.geometry = m_geometries[mesh_data.geometry + geometry_offset].get();
             entity_mesh.flags |= options & LOAD_OPTION_DYNAMIC_MESH ? 0 : MESH_STATIC;
 
-            for (std::size_t j = 0; j < mesh_data.submeshes.size(); ++j)
+            for (std::size_t j = 0; j < mesh_data.sections.size(); ++j)
             {
                 std::size_t material_index =
                     mesh_data.materials[j] == -1 ? 0 : mesh_data.materials[j] + material_offset;
 
-                entity_mesh.submeshes.push_back({
-                    .index = mesh_data.submeshes[j],
+                entity_mesh.sections.push_back({
+                    .index = mesh_data.sections[j],
                     .material = m_materials[material_index].get(),
                 });
             }
@@ -282,6 +392,53 @@ entity sample_system::load_model(std::string_view model_path, load_options optio
     }
 
     return root;
+}
+
+std::vector<entity> sample_system::load_models(const dictionary& config)
+{
+    auto& world = get_world();
+
+    std::vector<entity> entities;
+
+    load_options default_options = LOAD_OPTION_NONE;
+
+    if (config.contains("default_settings"))
+    {
+        default_options = get_load_options(config["default_settings"], default_options);
+    }
+
+    if (config.contains("models") && config["models"].is_array())
+    {
+        for (const auto& model : config["models"])
+        {
+            if (!model.contains("path"))
+            {
+                log::warn("Skip model without path.");
+                continue;
+            }
+
+            std::string model_path = model["path"].get<std::string>();
+
+            load_options options = get_load_options(model, default_options);
+
+            entity root = load_model(model_path, options);
+
+            if (root == INVALID_ENTITY)
+            {
+                log::warn("Failed to load model: {}", model_path);
+                continue;
+            }
+
+            auto& transform = world.get_component<transform_component>(root);
+            transform.set_position(get_vec3(model, "position", vec3f{0.0f, 0.0f, 0.0f}));
+            transform.set_rotation(get_model_rotation(model));
+            transform.set_scale(get_model_scale(model));
+
+            entities.push_back(root);
+        }
+    }
+
+    return entities;
 }
 
 void sample_system::imgui_profiling(rdg_profiling* profiling)

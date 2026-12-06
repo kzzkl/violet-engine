@@ -62,8 +62,6 @@ public:
             static_cast<std::uint32_t>(vertex_buffers.size()));
     }
 
-    void set_index_buffer();
-
     void set_index_buffer(rhi_buffer* index_buffer, std::size_t index_size)
     {
         m_command->set_index_buffer(index_buffer, index_size);
@@ -76,6 +74,21 @@ public:
         std::uint32_t instance_count = 1)
     {
         m_command->draw(vertex_offset, vertex_count, instance_offset, instance_count);
+    }
+
+    void draw_indirect(
+        rhi_buffer* command_buffer,
+        std::size_t command_buffer_offset,
+        rhi_buffer* count_buffer,
+        std::size_t count_buffer_offset,
+        std::uint32_t max_draw_count)
+    {
+        m_command->draw_indirect(
+            command_buffer,
+            command_buffer_offset,
+            count_buffer,
+            count_buffer_offset,
+            max_draw_count);
     }
 
     void draw_indexed(
@@ -185,9 +198,14 @@ public:
         m_command->blit_texture(src, src_region, dst, dst_region, filter);
     }
 
-    void fill_buffer(rhi_buffer* buffer, const rhi_buffer_region& region, std::uint32_t value)
+    void fill_buffer(rhi_buffer* buffer, const rhi_buffer_region& region, std::uint32_t value = 0)
     {
         m_command->fill_buffer(buffer, region, value);
+    }
+
+    void zero_buffer(rhi_buffer* buffer)
+    {
+        m_command->zero_buffer(buffer);
     }
 
     rhi_command* get_rhi() const noexcept

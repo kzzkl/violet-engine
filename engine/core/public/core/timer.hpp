@@ -14,7 +14,7 @@ public:
         PRE_FRAME_END,
         FRAME_START,
         FRAME_END,
-        NUM_TIME_POINT
+        NUM_TIME_POINT,
     };
 
     using steady_time_point = std::chrono::time_point<std::chrono::steady_clock>;

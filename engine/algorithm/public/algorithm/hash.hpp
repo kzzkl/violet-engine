@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <type_traits>
 
 namespace violet
 {
@@ -14,6 +15,13 @@ struct hash
     }
 
     static std::uint64_t xx_hash(const void* data, std::size_t size);
+
+    template <typename T>
+        requires std::is_trivially_copyable_v<T> && std::has_unique_object_representations_v<T>
+    static std::uint64_t xx_hash(const T& data)
+    {
+        return xx_hash(&data, sizeof(T));
+    }
 
     static std::uint32_t murmur_mix_32(std::uint32_t hash) noexcept
     {
@@ -37,7 +45,7 @@ struct hash
 
             hash ^= element;
             hash = (hash << 13) | (hash >> (32 - 13));
-            hash = hash * 5 + 0xe6546b64;
+            hash = (hash * 5) + 0xe6546b64;
         }
 
         return murmur_mix_32(hash);

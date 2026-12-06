@@ -15,14 +15,14 @@ vs_output vs_main(uint vertex_id : SV_VertexID)
     StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
     instance_data instance = instances[vertex_id];
 
-    StructuredBuffer<geometry_data> geometries = ResourceDescriptorHeap[scene.geometry_buffer];
-    geometry_data geometry = geometries[instance.submesh_id];
+    StructuredBuffer<section_data> sections = ResourceDescriptorHeap[scene.section_buffer];
+    section_data section = sections[instance.section_id];
 
     StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
     mesh_data mesh = meshes[instance.mesh_id];
 
-    float4 sphere_vs = mul(camera.matrix_v, mul(mesh.matrix_m, float4(geometry.bounding_sphere.xyz, 1.0)));
-    sphere_vs.w = geometry.bounding_sphere.w * mesh.scale.w;
+    float4 sphere_vs = mul(camera.matrix_v, mul(mesh.matrix_m, float4(section.bounding_sphere.xyz, 1.0)));
+    sphere_vs.w = section.bounding_sphere.w * mesh.scale.w;
 
     bool visible = true;
 

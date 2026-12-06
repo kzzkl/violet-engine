@@ -30,6 +30,8 @@ public:
 protected:
     entity load_model(std::string_view model_path, load_options options = LOAD_OPTION_NONE);
 
+    std::vector<entity> load_models(const dictionary& config);
+
     entity get_sky() const noexcept
     {
         return m_sky;

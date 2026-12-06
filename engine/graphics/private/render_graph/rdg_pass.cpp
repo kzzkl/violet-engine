@@ -61,6 +61,8 @@ rdg_texture_srv rdg_pass::add_texture_srv(
     reference->texture.layer_count = layer_count == 0 ? texture->get_layer_count() : layer_count;
     reference->texture.srv.dimension = dimension;
 
+    assert(dimension != RHI_TEXTURE_DIMENSION_2D || reference->texture.layer_count == 1);
+
     m_references.push_back(reference);
 
     return rdg_texture_srv(reference);

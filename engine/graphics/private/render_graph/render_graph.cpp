@@ -173,28 +173,6 @@ struct texture_slice
     }
 };
 
-bool is_first_reference(const rdg_reference* reference) noexcept
-{
-    return reference->resource->get_references().front() == reference;
-}
-
-bool is_last_reference(const rdg_reference* reference) noexcept
-{
-    return reference->resource->get_references().back() == reference;
-}
-
-rdg_reference* get_prev_reference(const rdg_reference* reference)
-{
-    assert(!is_first_reference(reference));
-    return reference->resource->get_references()[reference->index - 1];
-}
-
-rdg_reference* get_next_reference(const rdg_reference* reference)
-{
-    assert(!is_last_reference(reference));
-    return reference->resource->get_references()[reference->index + 1];
-}
-
 void add_attachment(
     rhi_render_pass_desc& render_pass_desc,
     const rdg_reference* first_reference,
@@ -213,14 +191,14 @@ void add_attachment(
     auto& begin_dependency = render_pass_desc.begin_dependency;
     auto& end_dependency = render_pass_desc.end_dependency;
 
-    if (is_first_reference(first_reference))
+    if (first_reference->is_first_reference())
     {
         initial_layout = texture->get_initial_layout();
         begin_dependency.src_stages |= RHI_PIPELINE_STAGE_END;
     }
     else
     {
-        const auto* prev_reference = get_prev_reference(first_reference);
+        const auto* prev_reference = first_reference->prev;
         initial_layout = prev_reference->texture.layout;
 
         begin_dependency.src_access |= prev_reference->access;
@@ -229,7 +207,7 @@ void add_attachment(
     begin_dependency.dst_access |= first_reference->access;
     begin_dependency.dst_stages |= first_reference->stages;
 
-    if (is_last_reference(last_reference))
+    if (last_reference->is_last_reference())
     {
         final_layout = texture->get_final_layout() == RHI_TEXTURE_LAYOUT_UNDEFINED ?
                            last_reference->texture.layout :
@@ -239,14 +217,14 @@ void add_attachment(
     }
     else
     {
-        const auto* next_reference = get_next_reference(last_reference);
+        const auto* next_reference = last_reference->next;
         final_layout = next_reference->texture.layout;
 
         end_dependency.dst_access |= next_reference->access;
         end_dependency.dst_stages |= next_reference->stages;
     }
-    end_dependency.src_access |= first_reference->access;
-    end_dependency.src_stages |= first_reference->stages;
+    end_dependency.src_access |= last_reference->access;
+    end_dependency.src_stages |= last_reference->stages;
 
     rhi_attachment_load_op load_op = first_reference->type == RDG_REFERENCE_TEXTURE_RTV ?
                                          first_reference->texture.rtv.load_op :
@@ -325,8 +303,9 @@ rdg_texture* render_graph::add_texture(
     resource->set_initial_layout(initial_layout);
     resource->set_final_layout(final_layout);
     resource->set_rhi(texture);
+    resource->set_index(static_cast<std::uint32_t>(m_resources.size()));
 
-    m_resources.push_back(resource);
+    m_resources.emplace_back(texture);
 
     if (final_layout != RHI_TEXTURE_LAYOUT_UNDEFINED)
     {
@@ -358,8 +337,6 @@ rdg_texture* render_graph::add_texture(
     resource->set_final_layout(RHI_TEXTURE_LAYOUT_UNDEFINED);
     resource->set_rhi(nullptr);
 
-    m_resources.push_back(resource);
-
     return resource;
 }
 
@@ -373,8 +350,9 @@ rdg_buffer* render_graph::add_buffer(std::string_view name, rhi_buffer* buffer)
     resource->set_size(buffer->get_size());
     resource->set_flags(buffer->get_flags());
     resource->set_rhi(buffer);
+    resource->set_index(static_cast<std::uint32_t>(m_resources.size()));
 
-    m_resources.push_back(resource);
+    m_resources.emplace_back(buffer);
 
     return resource;
 }
@@ -392,8 +370,6 @@ rdg_buffer* render_graph::add_buffer(
     resource->set_size(size);
     resource->set_flags(flags);
     resource->set_rhi(nullptr);
-
-    m_resources.push_back(resource);
 
     return resource;
 }
@@ -539,70 +515,114 @@ void render_graph::record(rhi_command* command)
 
 void render_graph::cull()
 {
-    /*auto iter = std::remove_if(
-        m_resources.begin(),
-        m_resources.end(),
-        [](const std::unique_ptr<rdg_resource>& resource)
-        {
-            return !resource->is_external() && resource->get_references().empty();
-        });
+    // auto iter = std::remove_if(
+    //     m_resources.begin(),
+    //     m_resources.end(),
+    //     [](const std::unique_ptr<rdg_resource>& resource)
+    //     {
+    //         return !resource->is_external() && resource->get_references().empty();
+    //     });
 
-    m_resources.erase(iter, m_resources.end());*/
+    // m_resources.erase(iter, m_resources.end());
 
-    for (auto* pass : m_passes)
-    {
-        if (pass->is_culled())
-        {
-            continue;
-        }
+    // for (auto* pass : m_passes)
+    // {
+    //     if (pass->is_culled())
+    //     {
+    //         continue;
+    //     }
 
-        pass->each_reference(
-            [](rdg_reference* reference)
-            {
-                reference->index = reference->resource->add_reference(reference);
-            });
-    }
+    //     pass->each_reference(
+    //         [](rdg_reference* reference)
+    //         {
+    //             reference->index = reference->resource->add_reference(reference);
+    //         });
+    // }
 }
 
 void render_graph::allocate_resources()
 {
-    auto allocate_rhi = [](rdg_resource* resource)
+    auto allocate_rhi = [this](rdg_resource* resource)
     {
         if (resource->get_type() == RDG_RESOURCE_TEXTURE)
         {
             auto* texture = static_cast<rdg_texture*>(resource);
 
-            rhi_texture_desc desc = {};
-            desc.extent = texture->get_extent();
-            desc.format = texture->get_format();
-            desc.flags = texture->get_flags();
-            desc.level_count = texture->get_level_count();
-            desc.layer_count = texture->get_layer_count();
-            desc.samples = texture->get_samples();
-            texture->set_rhi(render_device::instance().allocate_texture(desc));
+            rhi_texture_desc desc = {
+                .extent = texture->get_extent(),
+                .format = texture->get_format(),
+                .flags = texture->get_flags(),
+                .level_count = texture->get_level_count(),
+                .layer_count = texture->get_layer_count(),
+                .samples = texture->get_samples(),
+            };
+
+            auto range = m_texture_map.equal_range(desc);
+            if (range.first != range.second)
+            {
+                texture->set_index(range.first->second);
+                m_texture_map.erase(range.first);
+            }
+            else
+            {
+                texture->set_index(static_cast<std::uint32_t>(m_resources.size()));
+                m_resources.emplace_back(render_device::instance().allocate_texture(desc));
+            }
+
+            texture->set_rhi(static_cast<rhi_texture*>(m_resources[texture->get_index()].resource));
         }
         else if (resource->get_type() == RDG_RESOURCE_BUFFER)
         {
             auto* buffer = static_cast<rdg_buffer*>(resource);
 
-            rhi_buffer_desc desc = {};
-            desc.size = buffer->get_size();
-            desc.flags = buffer->get_flags();
-            buffer->set_rhi(render_device::instance().allocate_buffer(desc));
+            rhi_buffer_desc desc = {
+                .size = buffer->get_size(),
+                .flags = buffer->get_flags(),
+            };
+
+            auto range = m_buffer_map.equal_range(desc);
+            if (range.first != range.second)
+            {
+                buffer->set_index(range.first->second);
+                m_buffer_map.erase(range.first);
+            }
+            else
+            {
+                buffer->set_index(static_cast<std::uint32_t>(m_resources.size()));
+                m_resources.emplace_back(render_device::instance().allocate_buffer(desc));
+            }
+
+            buffer->set_rhi(static_cast<rhi_buffer*>(m_resources[buffer->get_index()].resource));
         }
     };
 
-    auto free_rhi = [](rdg_resource* resource)
+    auto free_rhi = [this](rdg_resource* resource)
     {
         if (resource->get_type() == RDG_RESOURCE_TEXTURE)
         {
             auto* texture = static_cast<rdg_texture*>(resource);
-            render_device::instance().free_texture(texture->get_rhi());
+
+            rhi_texture_desc desc = {
+                .extent = texture->get_extent(),
+                .format = texture->get_format(),
+                .flags = texture->get_flags(),
+                .level_count = texture->get_level_count(),
+                .layer_count = texture->get_layer_count(),
+                .samples = texture->get_samples(),
+            };
+
+            m_texture_map.emplace(desc, texture->get_index());
         }
         else if (resource->get_type() == RDG_RESOURCE_BUFFER)
         {
             auto* buffer = static_cast<rdg_buffer*>(resource);
-            render_device::instance().free_buffer(buffer->get_rhi());
+
+            rhi_buffer_desc desc = {
+                .size = buffer->get_size(),
+                .flags = buffer->get_flags(),
+            };
+
+            m_buffer_map.emplace(desc, buffer->get_index());
         }
     };
 
@@ -681,22 +701,56 @@ void render_graph::allocate_resources()
         pass->each_reference(
             [&](rdg_reference* reference)
             {
-                if (!reference->resource->is_external() && is_first_reference(reference))
+                reference->resource->add_reference(reference);
+            });
+    }
+
+    for (auto* pass : m_passes)
+    {
+        if (pass->is_culled())
+        {
+            continue;
+        }
+
+        pass->each_reference(
+            [&](rdg_reference* reference)
+            {
+                if (!reference->resource->is_external() &&
+                    reference->resource->get_first_reference() == reference)
                 {
                     allocate_rhi(reference->resource);
                 }
 
                 update_reference_rhi(reference);
+
+                m_resources[reference->resource->get_index()].references.push_back(reference);
             });
 
         pass->each_reference(
             [&](rdg_reference* reference)
             {
-                if (!reference->resource->is_external() && is_last_reference(reference))
+                if (!reference->resource->is_external() &&
+                    reference->resource->get_last_reference() == reference)
                 {
                     free_rhi(reference->resource);
                 }
             });
+    }
+
+    for (auto& resource : m_resources)
+    {
+        rdg_reference* prev = nullptr;
+
+        for (auto* reference : resource.references)
+        {
+            if (prev)
+            {
+                prev->next = reference;
+                reference->prev = prev;
+            }
+
+            prev = reference;
+        }
     }
 }
 
@@ -801,20 +855,27 @@ void render_graph::build_barriers()
 {
     for (auto& resource : m_resources)
     {
-        if (resource->get_type() == RDG_RESOURCE_TEXTURE)
+        if (resource.references.empty())
         {
-            build_texture_barriers(static_cast<rdg_texture*>(resource));
+            continue;
+        }
+
+        if (resource.type == RDG_RESOURCE_TEXTURE)
+        {
+            build_texture_barriers(resource);
         }
         else
         {
-            build_buffer_barriers(static_cast<rdg_buffer*>(resource));
+            build_buffer_barriers(resource);
         }
     }
 }
 
-void render_graph::build_texture_barriers(rdg_texture* texture)
+void render_graph::build_texture_barriers(const resource_entry& entry)
 {
     std::vector<texture_slice> texture_slices;
+
+    auto* texture = static_cast<rdg_texture*>(entry.references[0]->resource);
 
     const rdg_reference initial_reference = {
         .type = RDG_REFERENCE_TEXTURE,
@@ -839,7 +900,7 @@ void render_graph::build_texture_barriers(rdg_texture* texture)
         });
     }
 
-    for (const auto* reference : texture->get_references())
+    for (const auto* reference : entry.references)
     {
         texture_slice curr_slice = {
             .a = {reference->texture.layer, reference->texture.level},
@@ -928,10 +989,10 @@ void render_graph::build_texture_barriers(rdg_texture* texture)
     }
 }
 
-void render_graph::build_buffer_barriers(rdg_buffer* buffer)
+void render_graph::build_buffer_barriers(const resource_entry& entry)
 {
     const rdg_reference* prev_reference = nullptr;
-    for (const auto* curr_reference : buffer->get_references())
+    for (const auto* curr_reference : entry.references)
     {
         if (prev_reference != nullptr)
         {

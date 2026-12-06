@@ -10,6 +10,8 @@
 
 namespace violet
 {
+namespace
+{
 struct shading_init_worklist_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/shading/init_worklist.hlsl";
@@ -116,6 +118,7 @@ struct shading_model_cs : public shader_cs
         {.space = 2, .desc = camera},
     };
 };
+} // namespace
 
 void shading_pass::add(render_graph& graph, const parameter& parameter)
 {
@@ -402,7 +405,8 @@ void shading_pass::add_tile_shading_pass(
 
             data.mesh_module = &context.get_module<render_scene_mesh>();
         },
-        [tile_count = m_tile_count](const pass_data& data, rdg_command& command)
+        [tile_count = m_tile_count,
+         shading_model_count = m_shading_model_count](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -439,37 +443,40 @@ void shading_pass::add_tile_shading_pass(
             constant.ao_buffer = data.ao_buffer ? data.ao_buffer.get_bindless() : 0;
             constant.depth_buffer = data.depth_buffer.get_bindless();
 
-            data.mesh_module->each_shading_model(
-                [&](std::uint32_t shading_model_id, shading_model* shading_model)
+            for (std::uint32_t shading_model_id = 1; shading_model_id < shading_model_count;
+                 ++shading_model_id)
+            {
+                shading_model* shading_model =
+                    device.get_material_manager()->get_shading_model(shading_model_id);
+
+                rdg_compute_pipeline pipeline = {
+                    .compute_shader = device.get_shader<shading_model_cs>(
+                        shading_model->get_defines(),
+                        shading_model->get_constant_size()),
+                };
+
+                constant.shading_model = shading_model_id;
+                constant.worklist_offset = shading_model_id * tile_count;
+
+                command.set_pipeline(pipeline);
+                command.set_constant(constant);
+
+                if (shading_model->get_constant_size() != 0)
                 {
-                    rdg_compute_pipeline pipeline = {
-                        .compute_shader = device.get_shader<shading_model_cs>(
-                            shading_model->get_defines(),
-                            shading_model->get_constant_size()),
-                    };
+                    command.set_constant(
+                        shading_model->get_constant_data(),
+                        shading_model->get_constant_size(),
+                        sizeof(shading_model_cs::constant_data));
+                }
 
-                    constant.shading_model = shading_model_id;
-                    constant.worklist_offset = shading_model_id * tile_count;
+                command.set_parameter(0, RDG_PARAMETER_BINDLESS);
+                command.set_parameter(1, RDG_PARAMETER_SCENE);
+                command.set_parameter(2, RDG_PARAMETER_CAMERA);
 
-                    command.set_pipeline(pipeline);
-                    command.set_constant(constant);
-
-                    if (shading_model->get_constant_size() != 0)
-                    {
-                        command.set_constant(
-                            shading_model->get_constant_data(),
-                            shading_model->get_constant_size(),
-                            sizeof(shading_model_cs::constant_data));
-                    }
-
-                    command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-                    command.set_parameter(1, RDG_PARAMETER_SCENE);
-                    command.set_parameter(2, RDG_PARAMETER_CAMERA);
-
-                    command.dispatch_indirect(
-                        data.shading_dispatch_buffer.get_rhi(),
-                        shading_model_id * sizeof(shader::dispatch_command));
-                });
+                command.dispatch_indirect(
+                    data.shading_dispatch_buffer.get_rhi(),
+                    shading_model_id * sizeof(shader::dispatch_command));
+            }
         });
 }
 
@@ -511,7 +518,12 @@ void shading_pass::add_shadow_mask_pass(
                 pass.add_buffer_srv(parameter.vsm_virtual_page_table, RHI_PIPELINE_STAGE_FRAGMENT);
             data.vsm_physical_shadow_map = pass.add_texture_srv(
                 parameter.vsm_physical_shadow_map,
-                RHI_PIPELINE_STAGE_FRAGMENT);
+                RHI_PIPELINE_STAGE_FRAGMENT,
+                RHI_TEXTURE_DIMENSION_2D,
+                0,
+                0,
+                0,
+                1);
             data.shadow_light_buffer =
                 pass.add_buffer_srv(parameter.shadow_light_buffer, RHI_PIPELINE_STAGE_FRAGMENT);
 

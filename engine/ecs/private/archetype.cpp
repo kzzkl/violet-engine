@@ -20,9 +20,8 @@ archetype::archetype(const archetype_layout& layout, archetype_chunk_allocator* 
         m_mask.set(id);
     }
 
-    std::sort(
-        m_components.begin(),
-        m_components.end(),
+    std::ranges::sort(
+        m_components,
         [](const component_info& a, const component_info& b)
         {
             std::size_t a_align = a.builder->get_align();
@@ -36,7 +35,7 @@ archetype::archetype(const archetype_layout& layout, archetype_chunk_allocator* 
         entity_size += component.builder->get_size();
     }
 
-    m_chunk_capacity = archetype_chunk::size / entity_size;
+    m_chunk_capacity = archetype_chunk::size / std::max<std::size_t>(entity_size, 1);
 
     std::size_t chunk_offset = 0;
     for (auto& component : m_components)

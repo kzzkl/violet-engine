@@ -3,6 +3,8 @@
 
 namespace violet
 {
+namespace
+{
 struct hzb_reduce_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/hzb.hlsl";
@@ -34,6 +36,7 @@ struct hzb_copy_cs : public shader_cs
         {.space = 0, .desc = bindless},
     };
 };
+} // namespace
 
 void hzb_pass::add(render_graph& graph, const parameter& parameter)
 {

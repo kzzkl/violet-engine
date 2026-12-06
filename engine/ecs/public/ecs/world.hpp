@@ -33,12 +33,12 @@ public:
 
         if constexpr (is_companion_component<Component>)
         {
-            using MainComponent = typename component_trait<Component>::main_component;
+            using main_component = component_trait<Component>::main_component;
 
-            assert(is_component_register<MainComponent>() == true);
-            static_assert(!is_companion_component<MainComponent>);
+            assert(is_component_register<main_component>() == true);
+            static_assert(!is_companion_component<main_component>);
 
-            auto& main_component_info = m_components[component_index::value<MainComponent>()];
+            auto& main_component_info = m_components[component_index::value<main_component>()];
             main_component_info.add_companion_component(component_id);
 
             if (builder)

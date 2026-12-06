@@ -2,6 +2,7 @@
 
 #include "components/camera_component.hpp"
 #include "ecs/component.hpp"
+#include "graphics/graphics_commom.hpp"
 #include "graphics/render_device.hpp"
 
 namespace violet

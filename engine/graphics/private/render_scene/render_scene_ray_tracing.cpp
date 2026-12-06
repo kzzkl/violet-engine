@@ -3,7 +3,7 @@
 
 namespace violet
 {
-render_scene_ray_tracing::render_scene_ray_tracing() {}
+render_scene_ray_tracing::render_scene_ray_tracing() = default;
 
 render_id render_scene_ray_tracing::add_instance()
 {

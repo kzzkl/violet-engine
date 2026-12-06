@@ -50,7 +50,7 @@ void gpu_buffer_uploader::upload(
             .dst = buffer,
             .dst_region =
                 {
-                    .offset = static_cast<std::uint32_t>(region.offset + size - pending_size),
+                    .offset = region.offset + size - pending_size,
                     .size = upload_size,
                 },
         });

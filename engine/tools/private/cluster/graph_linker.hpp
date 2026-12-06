@@ -75,7 +75,7 @@ public:
 
         for (std::uint32_t i = 0; i < element_count; ++i)
         {
-            std::uint32_t element_index = sorted_to_index[i];   
+            std::uint32_t element_index = sorted_to_index[i];
             std::uint32_t island_index = disjoint_set.find(element_index);
 
             // if (island_ranges[i].second - island_ranges[i].first > min_island_size)
@@ -86,12 +86,12 @@ public:
 
             vec3f center = get_position(element_index);
 
-            static constexpr std::uint32_t MAX_LINKS = 5;
+            static constexpr std::uint32_t max_links = 5;
 
-            std::array<std::uint32_t, MAX_LINKS> closest_elements;
+            std::array<std::uint32_t, max_links> closest_elements;
             closest_elements.fill(~0u);
 
-            std::array<float, MAX_LINKS> closest_distances;
+            std::array<float, max_links> closest_distances;
             closest_distances.fill(std::numeric_limits<float>::max());
 
             for (int step = -1; step <= 1; step += 2)

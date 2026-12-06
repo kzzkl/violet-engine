@@ -38,7 +38,7 @@ private:
         render_graph& graph,
         geometry* geometry,
         material* material,
-        std::uint32_t submesh_index,
+        std::uint32_t section_index,
         std::uint32_t face,
         std::uint32_t width,
         std::uint32_t height,

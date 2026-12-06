@@ -5,6 +5,8 @@
 
 namespace violet
 {
+namespace
+{
 struct sdf_clear_clipmap_cs : public shader_cs
 {
     static constexpr std::string_view path = "assets/shaders/distance_field/clear_clipmap.hlsl";
@@ -267,6 +269,7 @@ struct sdf_debug_global_sdf_cs : public shader_cs
         {.space = 1, .desc = camera},
     };
 };
+} // namespace
 
 void sdf_pass::add(render_graph& graph, const parameter& parameter)
 {

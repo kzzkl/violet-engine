@@ -12,8 +12,8 @@ public:
         std::uint32_t cache_hit;
         std::uint32_t rendered;
         std::uint32_t unmapped;
-        std::uint32_t padding;
-        std::array<std::uint32_t, 12> draw_calls;
+        std::uint32_t mesh_draw_count;
+        std::uint32_t cluster_draw_count;
     };
 
     vsm_feature();

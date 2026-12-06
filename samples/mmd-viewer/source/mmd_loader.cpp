@@ -232,28 +232,28 @@ void mmd_loader::load_mesh(scene_data& scene, world& world)
     // TODO: Update skinning mesh bounding box.
     root_mesh.flags = MESH_SKIP_FRUSTUM_CULL | MESH_SKIP_OCCLUSION_CULL;
     root_mesh.geometry = scene.geometries[0].get();
-    for (const auto& submesh : m_pmx.submeshes)
+    for (const auto& section : m_pmx.sections)
     {
-        std::uint32_t submesh_index = root_mesh.geometry->add_submesh(
+        std::uint32_t section_index = root_mesh.geometry->add_section(
             0,
-            static_cast<std::uint32_t>(submesh.index_offset),
-            static_cast<std::uint32_t>(submesh.index_count));
+            static_cast<std::uint32_t>(section.index_offset),
+            static_cast<std::uint32_t>(section.index_count));
 
-        root_mesh.submeshes.push_back({
-            .index = submesh_index,
-            .material = scene.materials[submesh.material_index].get(),
+        root_mesh.sections.push_back({
+            .index = section_index,
+            .material = scene.materials[section.material_index].get(),
         });
     }
 
-    for (std::uint32_t submesh_index = 0; submesh_index < m_pmx.submeshes.size(); ++submesh_index)
+    for (std::uint32_t section_index = 0; section_index < m_pmx.sections.size(); ++section_index)
     {
-        const auto& submesh = m_pmx.submeshes[submesh_index];
+        const auto& section = m_pmx.sections[section_index];
 
-        if (scene.outline_materials[submesh.material_index] != nullptr)
+        if (scene.outline_materials[section.material_index] != nullptr)
         {
-            root_mesh.submeshes.push_back({
-                .index = submesh_index,
-                .material = scene.outline_materials[submesh.material_index].get(),
+            root_mesh.sections.push_back({
+                .index = section_index,
+                .material = scene.outline_materials[section.material_index].get(),
             });
         }
     }
