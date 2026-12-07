@@ -35,7 +35,7 @@ groupshared uint gs_visible_cluster_offset;
 groupshared uint gs_visible_cluster_count;
 
 #ifndef CULL_MAIN_PASS
-#define CULL_MAIN_PASS 0
+#define CULL_MAIN_PASS 1
 #endif
 
 [shader("compute")]
@@ -93,19 +93,27 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 #if CULL_MAIN_PASS
     if (visible && (mesh.flags & MESH_SKIP_FRUSTUM_CULL) == 0)
     {
-        float4 sphere_vs = mul(camera.matrix_v, mul(mesh.matrix_m, float4(section.bounding_sphere.xyz, 1.0)));
-        sphere_vs.w = section.bounding_sphere.w * mesh.scale.w;
-        visible = sphere_vs.w > 0.0;
-        visible = visible && frustum_cull(sphere_vs, camera);
+        float4x4 matrix_mv = mul(camera.matrix_v, mesh.matrix_m);
+
+        float3 bounds_center;
+        float3 bounds_extent;
+        transform_aabb(matrix_mv, section.bounds_center, section.bounds_extent, bounds_center, bounds_extent);
+
+        visible = visible && frustum_cull(bounds_center, bounds_extent, camera);
     }
 
     uint recheck_offset = 0xFFFFFFFF;
     if (visible && (mesh.flags & MESH_SKIP_OCCLUSION_CULL) == 0)
     {
-        float4 prev_sphere_vs = mul(camera.prev_matrix_v, mul(mesh.prev_matrix_m, float4(section.bounding_sphere.xyz, 1.0)));
-        prev_sphere_vs.w = section.bounding_sphere.w * mesh.scale.w;
+        float4x4 prev_matrix_mv = mul(camera.prev_matrix_v, mesh.prev_matrix_m);
+
+        float3 bounds_center;
+        float3 bounds_extent;
+        transform_aabb(prev_matrix_mv, section.bounds_center, section.bounds_extent, bounds_center, bounds_extent);
+
         if (!occlusion_cull(
-                prev_sphere_vs,
+                bounds_center,
+                bounds_extent,
                 hzb,
                 hzb_sampler,
                 camera.prev_matrix_p,
@@ -141,10 +149,15 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 #else
     if (visible)
     {
-        float4 sphere_vs = mul(camera.matrix_v, mul(mesh.matrix_m, float4(section.bounding_sphere.xyz, 1.0)));
-        sphere_vs.w = section.bounding_sphere.w * mesh.scale.w;
+        float4x4 matrix_mv = mul(camera.matrix_v, mesh.matrix_m);
+
+        float3 bounds_center;
+        float3 bounds_extent;
+        transform_aabb(matrix_mv, section.bounds_center, section.bounds_extent, bounds_center, bounds_extent);
+
         visible = occlusion_cull(
-            sphere_vs,
+            bounds_center,
+            bounds_extent,
             hzb,
             hzb_sampler,
             camera.matrix_p,

@@ -54,7 +54,16 @@ public:
 private:
     struct mesh
     {
-        using gpu_type = shader::mesh_data;
+        struct gpu_type
+        {
+            mat4f matrix_m;
+            vec4f scale;
+            mat4f prev_matrix_m;
+            std::uint32_t flags;
+            std::uint32_t padding0;
+            std::uint32_t padding1;
+            std::uint32_t padding2;
+        };
 
         mat4f matrix_m;
         mat4f prev_matrix_m;
@@ -67,7 +76,14 @@ private:
 
     struct instance
     {
-        using gpu_type = shader::instance_data;
+        struct gpu_type
+        {
+            std::uint32_t mesh_id;
+            std::uint32_t section_id;
+            std::uint32_t material_address;
+            std::uint32_t render_batch_id;
+            std::uint32_t shadow_batch_id;
+        };
 
         std::uint32_t material{UINT32_MAX};
 

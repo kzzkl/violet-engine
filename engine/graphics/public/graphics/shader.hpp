@@ -2,7 +2,6 @@
 
 #include "math/types.hpp"
 #include "rhi/rhi.hpp"
-#include <array>
 #include <cassert>
 #include <initializer_list>
 #include <string_view>
@@ -92,51 +91,6 @@ struct shader
         std::uint32_t material_address;
         std::uint32_t cluster_id;
         std::uint32_t stream_offset;
-    };
-
-    struct section_data
-    {
-        std::array<std::uint32_t, 8> attributes; // bit 0: is shared attribute, bits 1-32: offset
-
-        std::uint32_t index_offset;
-        std::uint32_t index_count;
-        std::uint32_t cluster_root;
-        std::uint32_t vertex_buffer;
-        vec3f bounding_box_min;
-        std::uint32_t source_buffer;
-        vec3f bounding_box_max;
-        std::uint32_t index_buffer;
-        vec4f bounding_sphere;
-    };
-
-    struct mesh_data
-    {
-        mat4f matrix_m;
-        vec4f scale;
-        mat4f prev_matrix_m;
-        std::uint32_t flags;
-        std::uint32_t padding0;
-        std::uint32_t padding1;
-        std::uint32_t padding2;
-    };
-
-    struct instance_data
-    {
-        std::uint32_t mesh_id;
-        std::uint32_t section_id;
-        std::uint32_t material_address;
-        std::uint32_t render_batch_id;
-        std::uint32_t shadow_batch_id;
-    };
-
-    struct light_data
-    {
-        vec3f position;
-        std::uint32_t type;
-        vec3f direction;
-        std::uint32_t cast_shadow;
-        vec3f color;
-        std::uint32_t padding;
     };
 
     struct scene_data

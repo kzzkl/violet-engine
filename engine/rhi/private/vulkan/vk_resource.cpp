@@ -315,15 +315,14 @@ vk_texture::view& vk_texture::get_or_create_view(
     level_count = level_count == 0 ? m_level_count : level_count;
     layer_count = layer_count == 0 ? m_layer_count : layer_count;
 
-    view_key key = {};
-    key.dimension = dimension;
-    key.level = level;
-    key.level_count = level_count;
-    key.layer = layer;
-    key.layer_count = layer_count;
-
-    auto iter = m_views.find(key);
-    if (iter != m_views.end())
+    auto [iter, inserted] = m_views.try_emplace({
+        .dimension = dimension,
+        .level = level,
+        .level_count = level_count,
+        .layer = layer,
+        .layer_count = layer_count,
+    });
+    if (!inserted)
     {
         return iter->second;
     }
@@ -370,9 +369,9 @@ vk_texture::view& vk_texture::get_or_create_view(
         m_context->get_device(),
         &image_view_info,
         nullptr,
-        &m_views[key].image_view));
+        &iter->second.image_view));
 
-    return m_views[key];
+    return iter->second;
 }
 
 vk_buffer_descriptor::vk_buffer_descriptor(
@@ -637,12 +636,12 @@ vk_buffer::view& vk_buffer::get_or_create_view(
 {
     size = size == 0 ? m_buffer_size : size;
 
-    view_key key = {};
-    key.offset = offset;
-    key.size = size;
-
-    auto iter = m_views.find(key);
-    if (iter != m_views.end())
+    auto [iter, inserted] = m_views.try_emplace({
+        .offset = offset,
+        .size = size,
+        .format = format,
+    });
+    if (!inserted)
     {
         return iter->second;
     }
@@ -662,10 +661,10 @@ vk_buffer::view& vk_buffer::get_or_create_view(
             m_context->get_device(),
             &buffer_view_info,
             nullptr,
-            &m_views[key].buffer_view));
+            &iter->second.buffer_view));
     }
 
-    return m_views[key];
+    return iter->second;
 }
 
 vk_sampler::vk_sampler(const rhi_sampler_desc& desc, vk_context* context)

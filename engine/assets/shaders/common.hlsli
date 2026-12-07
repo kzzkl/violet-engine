@@ -76,9 +76,9 @@ struct section_data
     uint index_count;
     uint cluster_root;
     uint vertex_buffer;
-    float3 bounding_box_min;
+    float3 bounds_center;
     uint source_buffer;
-    float3 bounding_box_max;
+    float3 bounds_extent;
     uint index_buffer;
     float4 bounding_sphere;
 

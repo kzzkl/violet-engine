@@ -317,14 +317,14 @@ void geometry_manager::upload(gpu_buffer_uploader* uploader)
     };
 
     m_sections.update(
-        [&](const gpu_section& gpu_section) -> shader::section_data
+        [&](const gpu_section& gpu_section) -> gpu_section::gpu_type
         {
             const auto* geometry = m_geometries[gpu_section.geometry_id.get_index()].geometry;
             const auto& section = geometry->get_section(gpu_section.section_index);
 
-            shader::section_data data = {
-                .bounding_box_min = section.bounding_box.min,
-                .bounding_box_max = section.bounding_box.max,
+            gpu_section::gpu_type data = {
+                .bounds_center = (section.bounding_box.min + section.bounding_box.max) * 0.5f,
+                .bounds_extent = (section.bounding_box.max - section.bounding_box.min) * 0.5f,
                 .bounding_sphere = section.bounding_sphere,
             };
 

@@ -323,7 +323,7 @@ void render_scene_mesh::update_material()
 void render_scene_mesh::update_meshes(render_scene_context& context, gpu_buffer_uploader& uploader)
 {
     m_meshes.update(
-        [](const mesh& mesh) -> shader::mesh_data
+        [](const mesh& mesh) -> mesh::gpu_type
         {
             return {
                 .matrix_m = mesh.matrix_m,
@@ -367,7 +367,7 @@ void render_scene_mesh::update_instances(
     material_manager* material_manager = render_device::instance().get_material_manager();
 
     m_instances.update(
-        [&](const instance& instance) -> shader::instance_data
+        [&](const instance& instance) -> instance::gpu_type
         {
             const auto& mesh = m_meshes[instance.mesh_id];
             const auto* geometry = m_geometries[mesh.geometry].source;

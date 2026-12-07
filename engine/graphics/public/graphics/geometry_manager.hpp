@@ -106,7 +106,20 @@ private:
 
     struct gpu_section
     {
-        using gpu_type = shader::section_data;
+        struct gpu_type
+        {
+            std::array<std::uint32_t, 8> attributes; // bit 0: shared flag, bits 1-32: offset
+
+            std::uint32_t index_offset;
+            std::uint32_t index_count;
+            std::uint32_t cluster_root;
+            std::uint32_t vertex_buffer;
+            vec3f bounds_center;
+            std::uint32_t source_buffer;
+            vec3f bounds_extent;
+            std::uint32_t index_buffer;
+            vec4f bounding_sphere;
+        };
 
         section_id section_id;
         geometry_id geometry_id;

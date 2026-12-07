@@ -40,7 +40,7 @@ void render_scene_light::set_light_shadow(render_id light_id, bool cast_shadow)
 void render_scene_light::upload(render_scene_context& context, gpu_buffer_uploader& uploader)
 {
     m_lights.update(
-        [&](const light_data& light) -> shader::light_data
+        [&](const light_data& light) -> light_data::gpu_type
         {
             return {
                 .position = light.position,
