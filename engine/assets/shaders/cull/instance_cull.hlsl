@@ -46,15 +46,6 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 {
     RWStructuredBuffer<cull_state> cull_state = ResourceDescriptorHeap[constant.cull_state];
 
-    StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
-    instance_data instance;
-
-    StructuredBuffer<section_data> sections = ResourceDescriptorHeap[scene.section_buffer];
-    section_data section;
-
-    StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
-    mesh_data mesh;
-
     Texture2D<float> hzb = ResourceDescriptorHeap[constant.hzb];
     SamplerState hzb_sampler = SamplerDescriptorHeap[constant.hzb_sampler];
 
@@ -74,10 +65,19 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
     }
 #endif
 
+    instance_data instance;
+    section_data section;
+    mesh_data mesh;
+
     if (instance_id != 0xFFFFFFFF)
     {
+        StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
         instance = instances[instance_id];
+
+        StructuredBuffer<section_data> sections = ResourceDescriptorHeap[scene.section_buffer];
         section = sections[instance.section_id];
+
+        StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
         mesh = meshes[instance.mesh_id];
     }
 

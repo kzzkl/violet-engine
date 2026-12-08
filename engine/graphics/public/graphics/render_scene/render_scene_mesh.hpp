@@ -150,7 +150,7 @@ private:
 
     void mark_batch_dirty(render_id instance_id);
 
-    gpu_sparse_array<mesh> m_meshes;
+    gpu_dense_array<mesh> m_meshes;
     gpu_append_array<mesh_prev_matrix> m_mesh_prev_matrices;
 
     gpu_dense_array<instance> m_instances;

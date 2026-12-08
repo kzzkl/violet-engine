@@ -59,7 +59,6 @@ struct shadow_mask_fs : public shader_fs
         std::uint32_t shadow_light_buffer;
         float normal_bias;
         float constant_bias;
-        std::uint32_t sample_mode;
         std::uint32_t sample_count;
         float sample_radius;
     };
@@ -540,9 +539,15 @@ void shading_pass::add_shadow_mask_pass(
         {
             auto& device = render_device::instance();
 
+            std::vector<std::wstring> defines;
+            if (data.sample_mode == 1)
+            {
+                defines.emplace_back(L"-DSHADOW_SAMPLE_MODE_PCF");
+            }
+
             command.set_pipeline({
                 .vertex_shader = device.get_shader<fullscreen_vs>(),
-                .fragment_shader = device.get_shader<shadow_mask_fs>(),
+                .fragment_shader = device.get_shader<shadow_mask_fs>(defines),
             });
 
             command.set_viewport();
@@ -559,7 +564,6 @@ void shading_pass::add_shadow_mask_pass(
                     .shadow_light_buffer = data.shadow_light_buffer.get_bindless(),
                     .normal_bias = data.normal_bias,
                     .constant_bias = data.constant_bias,
-                    .sample_mode = data.sample_mode,
                     .sample_count = data.sample_count,
                     .sample_radius = data.sample_radius,
                 });

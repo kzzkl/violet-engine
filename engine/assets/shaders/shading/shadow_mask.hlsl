@@ -12,7 +12,6 @@ struct constant_data
     uint shadow_light_buffer;
     float normal_bias;
     float constant_bias;
-    uint sample_mode;
     uint sample_count;
     float sample_radius;
 };
@@ -41,42 +40,48 @@ float random(float2 uv)
 
 float sample_shadow_pcf(
     uint vsm_id,
-    uint cascade_offset,
-    float3 position_ws,
-    float2 position_ls_xy,
-    float depth_bias,
+    float3 position_ls,
     float sample_radius,
-    StructuredBuffer<vsm_data> vsms,
     Texture2D<uint> physical_shadow_map,
     StructuredBuffer<uint> virtual_page_table)
 {
-    float2 poisson_disk[PCF_SAMPLE_COUNT];
+    float angle = random(position_ls.xy) * TWO_PI;
     float angle_step = TWO_PI * float(10) / float(PCF_SAMPLE_COUNT);
 
-    float angle = random(position_ls_xy) * TWO_PI;
-    float radius = 1.0 / float(PCF_SAMPLE_COUNT);
-    float radius_step = radius;
+    float2 direction;
+    sincos(angle, direction.y, direction.x);
 
-    for(int i = 0; i < PCF_SAMPLE_COUNT; i++)
-    {
-        poisson_disk[i] = float2(cos(angle), sin(angle)) * pow(radius, 0.75);
-        radius += radius_step;
-        angle += angle_step;
-    }
+    float2 rotation;
+    sincos(angle_step, rotation.y, rotation.x);
+
+    float radius = 1.0 / PCF_SAMPLE_COUNT;
+    float radius_step = radius;
 
     float visibility = 0.0;
     uint sample_count = 0.0;
+
     for(int i = 0; i < PCF_SAMPLE_COUNT; i++)
     {
-        float2 offset = poisson_disk[i] * sample_radius;
+        float r = radius * rsqrt(sqrt(radius));
+        float2 offset = direction * r * sample_radius;
 
-        vsm_sample_result result = vsm_sample_shadow(vsm_id, cascade_offset, position_ws, offset, depth_bias, vsms, physical_shadow_map, virtual_page_table);
+        vsm_sample_result result = vsm_sample_depth(
+            vsm_id,
+            position_ls.xy + offset,
+            physical_shadow_map,
+            virtual_page_table);
 
         if (result.valid)
         {
-            visibility += result.shadow;
+            visibility += result.depth > position_ls.z ? 0.0 : 1.0;
             ++sample_count;
         }
+
+        direction = float2(
+            direction.x * rotation.x - direction.y * rotation.y,
+            direction.x * rotation.y + direction.y * rotation.x);
+
+        radius += radius_step;
     }
 
     return sample_count == 0 ? 1.0 : visibility / sample_count;
@@ -119,19 +124,31 @@ float fs_main(vs_output input) : SV_TARGET
     float normal_bias = constant.normal_bias * (1.0 + ceil(sample_radius)) * vsm.texel_size * 0.5;
     position_ws += normal_bias * normal_ws;
 
+    float depth_bias = constant.constant_bias * VIRTUAL_TEXEL_SIZE;
+
+#ifdef SHADOW_SAMPLE_MODE_PCF
     float4 position_ls = mul(vsm.matrix_vp, float4(position_ws, 1.0));
     position_ls /= position_ls.w;
     position_ls.xy = position_ls.xy * 0.5 + 0.5;
-    float depth_bias = constant.constant_bias * VIRTUAL_TEXEL_SIZE;
     position_ls.z += depth_bias;
 
-    if (constant.sample_mode == 1)
-    {
-        return sample_shadow_pcf(vsm_id, cascade, position_ws, position_ls.xy, depth_bias, sample_radius * VIRTUAL_TEXEL_SIZE, vsms, physical_shadow_map, virtual_page_table);
-    }
-    else
-    {
-        vsm_sample_result result = vsm_sample_shadow(vsm_id, cascade, position_ws, float2(0.0, 0.0), depth_bias, vsms, physical_shadow_map, virtual_page_table);
-        return result.shadow;
-    }
+    return sample_shadow_pcf(
+        vsm_id + cascade,
+        position_ls.xyz,
+        sample_radius * VIRTUAL_TEXEL_SIZE,
+        physical_shadow_map,
+        virtual_page_table);
+#else
+    vsm_sample_result result = vsm_sample_shadow(
+        vsm_id,
+        cascade,
+        position_ws,
+        float2(0.0, 0.0),
+        depth_bias,
+        vsms,
+        physical_shadow_map,
+        virtual_page_table);
+
+    return result.shadow;
+#endif
 }

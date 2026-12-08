@@ -62,7 +62,14 @@ void render_scene_mesh::remove_mesh(render_id mesh_id)
         remove_instance(mesh.instances.back());
     }
 
-    m_meshes.remove(mesh_id);
+    render_id moved_mesh_id = m_meshes.remove(mesh_id);
+    if (moved_mesh_id != mesh_id)
+    {
+        for (render_id instance_id : m_meshes[moved_mesh_id].instances)
+        {
+            m_instances.mark_dirty(instance_id);
+        }
+    }
 }
 
 void render_scene_mesh::set_mesh_flags(render_id mesh_id, std::uint32_t flags)
@@ -421,7 +428,7 @@ void render_scene_mesh::update_instances(
             const auto* material = m_materials[instance.material].source;
 
             return {
-                .mesh_id = instance.mesh_id,
+                .mesh_id = m_meshes.get_index(instance.mesh_id),
                 .section_id = instance.section_index == UINT32_MAX ?
                                   UINT32_MAX :
                                   geometry->get_section_id(instance.section_index),

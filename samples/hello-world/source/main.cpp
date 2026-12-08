@@ -12,12 +12,12 @@
 #include "graphics/renderers/features/atmosphere_feature.hpp"
 #include "graphics/renderers/features/bloom_feature.hpp"
 #include "graphics/renderers/features/cluster_feature.hpp"
-#include "graphics/renderers/features/dithering_feature.hpp"
 #include "graphics/renderers/features/eye_adaptation_feature.hpp"
 #include "graphics/renderers/features/gtao_feature.hpp"
 #include "graphics/renderers/features/shadow_feature.hpp"
 #include "graphics/renderers/features/ssgi_feature.hpp"
 #include "graphics/renderers/features/taa_feature.hpp"
+#include "graphics/renderers/features/tone_mapping_feature.hpp"
 #include "graphics/renderers/features/vsm_feature.hpp"
 #include "math/euler.hpp"
 #include "sample/sample_system.hpp"
@@ -344,22 +344,28 @@ private:
             ImGui::Checkbox("Render Coarse Page", &shadow->render_coarse_page);
         }
 
-        if (ImGui::CollapsingHeader("Dithering"))
+        if (ImGui::CollapsingHeader("Tone Mapping"))
         {
             auto& main_camera = world.get_component<camera_component>(get_camera());
-            auto* dithering = main_camera.renderer->get_feature<dithering_feature>();
+            auto* tone_mapping = main_camera.renderer->get_feature<tone_mapping_feature>();
 
-            static bool enable_dithering = dithering->is_enable();
-            if (ImGui::Checkbox("Enable##Dithering", &enable_dithering))
+            static bool enable_tone_mapping = tone_mapping->is_enable();
+
+            if (ImGui::Checkbox("Enable##ToneMapping", &enable_tone_mapping))
             {
-                if (enable_dithering)
+                if (enable_tone_mapping)
                 {
-                    dithering->enable();
+                    tone_mapping->enable();
                 }
                 else
                 {
-                    dithering->disable();
+                    tone_mapping->disable();
                 }
+            }
+
+            if (enable_tone_mapping)
+            {
+                ImGui::Checkbox("Dithering", &tone_mapping->dithering);
             }
         }
 
