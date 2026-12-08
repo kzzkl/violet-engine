@@ -460,9 +460,6 @@ void deferred_renderer::add_gbuffer_pass(render_graph& graph, bool main_pass)
     case DEBUG_MODE_CLUSTER:
         debug_mode = gbuffer_pass::DEBUG_MODE_CLUSTER;
         break;
-    case DEBUG_MODE_CLUSTER_NODE:
-        debug_mode = gbuffer_pass::DEBUG_MODE_CLUSTER_NODE;
-        break;
     case DEBUG_MODE_TRIANGLE:
         debug_mode = gbuffer_pass::DEBUG_MODE_TRIANGLE;
         break;

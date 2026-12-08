@@ -45,7 +45,7 @@ public:
 
         auto& world = get_world();
 
-        load_models(config);
+        m_roots = load_models(config);
 
         auto& main_camera = world.get_component<camera_component>(get_camera());
         main_camera.renderer->set_profiling(true);
@@ -529,7 +529,6 @@ private:
             const char* debug_mode_items[] = {
                 "None",
                 "Cluster",
-                "Cluster Node",
                 "Triangle",
                 "VSM Page",
                 "VSM Page Cache",

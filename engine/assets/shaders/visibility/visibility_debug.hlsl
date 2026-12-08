@@ -17,8 +17,7 @@ ConstantBuffer<camera_data> camera : register(b0, space2);
 #endif
 
 #define DEBUG_MODE_CLUSTER 1
-#define DEBUG_MODE_CLUSTER_NODE 2
-#define DEBUG_MODE_TRIANGLE 3
+#define DEBUG_MODE_TRIANGLE 2
 
 struct vs_output
 {
@@ -26,8 +25,6 @@ struct vs_output
 
 #if DEBUG_MODE == DEBUG_MODE_CLUSTER
     uint cluster_id : CLUSTER_ID;
-#elif DEBUG_MODE == DEBUG_MODE_CLUSTER_NODE
-    uint cluster_node_id : CLUSTER_NODE_ID;
 #elif DEBUG_MODE == DEBUG_MODE_TRIANGLE
     uint primitive_offset : PRIMITIVE_OFFSET;
 #endif
@@ -74,10 +71,6 @@ vs_output vs_main(uint vertex_id : SV_VertexID, uint draw_id : SV_InstanceID)
 
 #if DEBUG_MODE == DEBUG_MODE_CLUSTER
     output.cluster_id = draw_info.cluster_id;
-#elif DEBUG_MODE == DEBUG_MODE_CLUSTER_NODE
-    StructuredBuffer<cluster_data> clusters = ResourceDescriptorHeap[scene.cluster_buffer];
-    cluster_data cluster = clusters[draw_info.cluster_id];
-    output.cluster_node_id = cluster.cluster_node;
 #elif DEBUG_MODE == DEBUG_MODE_TRIANGLE
 
 #ifdef SHADER_VARIANT_CLUSTER
@@ -111,8 +104,6 @@ float4 fs_main(vs_output input, uint primitive_id : SV_PrimitiveID) : SV_Target0
 
 #if DEBUG_MODE == DEBUG_MODE_CLUSTER
     color = to_color(input.cluster_id);
-#elif DEBUG_MODE == DEBUG_MODE_CLUSTER_NODE
-    color = to_color(input.cluster_node_id);
 #elif DEBUG_MODE == DEBUG_MODE_TRIANGLE
     color = to_color(input.primitive_offset + primitive_id);
 #endif

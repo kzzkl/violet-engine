@@ -325,7 +325,6 @@ void geometry_manager::upload(gpu_buffer_uploader* uploader)
             gpu_section::gpu_type data = {
                 .bounds_center = (section.bounding_box.min + section.bounding_box.max) * 0.5f,
                 .bounds_extent = (section.bounding_box.max - section.bounding_box.min) * 0.5f,
-                .bounding_sphere = section.bounding_sphere,
             };
 
             if (geometry->is_clustered())
@@ -414,10 +413,10 @@ void geometry_manager::upload(gpu_buffer_uploader* uploader)
         [&](const gpu_cluster& cluster) -> gpu_cluster::gpu_type
         {
             return {
-                .bounding_sphere = cluster.bounding_sphere,
                 .lod_bounds = cluster.lod_bounds,
+                .bounds_center = box::get_center(cluster.bounds),
                 .lod_error = cluster.lod_error,
-                .cluster_node = cluster.cluster_node,
+                .bounds_extent = box::get_extent(cluster.bounds) * 0.5f,
                 .stream_offset = cluster.stream_offset,
             };
         },
@@ -441,13 +440,14 @@ void geometry_manager::upload(gpu_buffer_uploader* uploader)
         [&](const gpu_cluster_node& cluster_node) -> gpu_cluster_node::gpu_type
         {
             return {
-                .bounding_sphere = cluster_node.bounding_sphere,
                 .lod_bounds = cluster_node.lod_bounds,
                 .min_lod_error = cluster_node.min_lod_error,
                 .max_parent_lod_error = cluster_node.max_parent_lod_error,
                 .is_leaf = cluster_node.is_leaf,
                 .child_offset = cluster_node.child_offset,
+                .bounds_center = box::get_center(cluster_node.bounds),
                 .child_count = cluster_node.child_count,
+                .bounds_extent = box::get_extent(cluster_node.bounds) * 0.5f,
             };
         },
         [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
@@ -503,7 +503,7 @@ void geometry_manager::add_clusters(
         const auto& cluster = clusters[i];
 
         m_clusters[cluster_offset + i] = {
-            .bounding_sphere = cluster.bounding_sphere,
+            .bounds = cluster.bounding_box,
             .lod_bounds = cluster.lod_bounds,
             .lod_error = cluster.lod == 0 ? -1.0f : cluster.lod_error,
             .stream_offset = stream_offset_base + cluster.data_offset,
@@ -516,7 +516,7 @@ void geometry_manager::add_clusters(
         const auto& cluster_node = cluster_nodes[i];
 
         m_cluster_nodes[cluster_node_offset + i] = {
-            .bounding_sphere = cluster_node.bounding_sphere,
+            .bounds = cluster_node.bounding_box,
             .lod_bounds = cluster_node.lod_bounds,
             .min_lod_error = cluster_node.min_lod_error,
             .max_parent_lod_error = cluster_node.max_parent_lod_error,
@@ -528,13 +528,7 @@ void geometry_manager::add_clusters(
         if (cluster_node.is_leaf)
         {
             std::uint32_t child_offset = cluster_offset + cluster_node.child_offset;
-
             m_cluster_nodes[cluster_node_offset + i].child_offset = child_offset;
-
-            for (std::uint32_t j = 0; j < cluster_node.child_count; ++j)
-            {
-                m_clusters[child_offset + j].cluster_node = cluster_node_offset + i;
-            }
         }
         else
         {

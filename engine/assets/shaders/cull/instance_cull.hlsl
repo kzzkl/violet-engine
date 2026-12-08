@@ -14,6 +14,8 @@ struct constant_data
 
     uint section_batch_ranges;
 
+    uint mesh_prev_matrices;
+
     uint visible_meshes;
     uint visible_mesh_indirect_args;
 
@@ -35,7 +37,7 @@ groupshared uint gs_visible_cluster_offset;
 groupshared uint gs_visible_cluster_count;
 
 #ifndef CULL_MAIN_PASS
-#define CULL_MAIN_PASS 1
+#define CULL_MAIN_PASS 0
 #endif
 
 [shader("compute")]
@@ -93,7 +95,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 #if CULL_MAIN_PASS
     if (visible && (mesh.flags & MESH_SKIP_FRUSTUM_CULL) == 0)
     {
-        float4x4 matrix_mv = mul(camera.matrix_v, mesh.matrix_m);
+        float4x4 matrix_mv = mul(camera.matrix_v, mesh.get_matrix_m());
 
         float3 bounds_center;
         float3 bounds_extent;
@@ -105,7 +107,16 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
     uint recheck_offset = 0xFFFFFFFF;
     if (visible && (mesh.flags & MESH_SKIP_OCCLUSION_CULL) == 0)
     {
-        float4x4 prev_matrix_mv = mul(camera.prev_matrix_v, mesh.prev_matrix_m);
+        float4x4 prev_matrix_mv;
+        if (mesh.prev_matrix_m != 0xFFFFFFFF)
+        {
+            StructuredBuffer<float4x4> mesh_prev_matrices = ResourceDescriptorHeap[constant.mesh_prev_matrices];
+            prev_matrix_mv = mul(camera.prev_matrix_v, mesh_prev_matrices[mesh.prev_matrix_m]);
+        }
+        else
+        {
+            prev_matrix_mv = mul(camera.prev_matrix_v, mesh.get_matrix_m());
+        }
 
         float3 bounds_center;
         float3 bounds_extent;
@@ -149,7 +160,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 #else
     if (visible)
     {
-        float4x4 matrix_mv = mul(camera.matrix_v, mesh.matrix_m);
+        float4x4 matrix_mv = mul(camera.matrix_v, mesh.get_matrix_m());
 
         float3 bounds_center;
         float3 bounds_extent;

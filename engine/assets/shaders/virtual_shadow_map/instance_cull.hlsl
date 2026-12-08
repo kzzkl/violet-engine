@@ -72,12 +72,6 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 
     bool static_mesh = (mesh.flags & MESH_STATIC) != 0;
 
-    float sphere_vs_radius = section.bounding_sphere.w * mesh.scale.w;
-    if (sphere_vs_radius <= 0.0)
-    {
-        visible = false;
-    }
-
     uint draw_count = 0;
     uint draw_queue[16];
 
@@ -94,17 +88,20 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
                 continue;
             }
 
-            float4 sphere_vs = mul(vsm.matrix_v, mul(mesh.matrix_m, float4(section.bounding_sphere.xyz, 1.0)));
-            sphere_vs.w = sphere_vs_radius;
+            float4x4 matrix_mv = mul(vsm.matrix_v, mesh.get_matrix_m());
+
+            float3 bounds_center;
+            float3 bounds_extent;
+            transform_aabb(matrix_mv, section.bounds_center, section.bounds_extent, bounds_center, bounds_extent);
 
             StructuredBuffer<uint> virtual_page_table = ResourceDescriptorHeap[constant.virtual_page_table];
     #ifdef USE_OCCLUSION
             StructuredBuffer<uint4> physical_page_table = ResourceDescriptorHeap[constant.physical_page_table];
             Texture2D<float> hzb = ResourceDescriptorHeap[constant.hzb];
             SamplerState hzb_sampler = ResourceDescriptorHeap[constant.hzb_sampler];
-            if (vsm_cull(vsm_id, page_bounds, sphere_vs, static_mesh, vsm, virtual_page_table, physical_page_table, hzb, hzb_sampler))
+            if (vsm_cull(vsm_id, page_bounds, bounds_center, bounds_extent, static_mesh, vsm, virtual_page_table, physical_page_table, hzb, hzb_sampler))
     #else
-            if (vsm_cull(vsm_id, page_bounds, sphere_vs, static_mesh, vsm, virtual_page_table))
+            if (vsm_cull(vsm_id, page_bounds, bounds_center, bounds_extent, static_mesh, vsm, virtual_page_table))
     #endif
             {
                 draw_queue[draw_count] = vsm_id;

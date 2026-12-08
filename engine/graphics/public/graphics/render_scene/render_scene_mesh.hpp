@@ -51,27 +51,42 @@ public:
         return m_shadow_batcher;
     }
 
+    rhi_buffer* get_mesh_prev_matrix_buffer() const noexcept
+    {
+        return m_mesh_prev_matrices.get_buffer()->get_rhi();
+    }
+
 private:
     struct mesh
     {
         struct gpu_type
         {
-            mat4f matrix_m;
-            vec4f scale;
-            mat4f prev_matrix_m;
+            mat3x4f_gpu matrix_m;
+            float scale;
             std::uint32_t flags;
-            std::uint32_t padding0;
+            std::uint32_t prev_matrix_m;
             std::uint32_t padding1;
-            std::uint32_t padding2;
         };
 
         mat4f matrix_m;
-        mat4f prev_matrix_m;
-        vec4f scale;
+        float scale;
         std::uint32_t flags;
+        std::uint32_t prev_matrix_m;
+
         std::vector<render_id> instances;
 
         std::uint32_t geometry{UINT32_MAX};
+    };
+
+    struct mesh_prev_matrix
+    {
+        struct gpu_type
+        {
+            mat4f prev_matrix_m;
+        };
+
+        mat4f prev_matrix_m;
+        render_id mesh_id;
     };
 
     struct instance
@@ -136,7 +151,7 @@ private:
     void mark_batch_dirty(render_id instance_id);
 
     gpu_sparse_array<mesh> m_meshes;
-    std::vector<render_id> m_matrix_dirty_meshes;
+    gpu_append_array<mesh_prev_matrix> m_mesh_prev_matrices;
 
     gpu_dense_array<instance> m_instances;
 

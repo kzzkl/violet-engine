@@ -17,6 +17,8 @@ struct constant_data
 
     uint cluster_batch_ranges;
 
+    uint mesh_prev_matrices;
+
     uint visible_clusters;
     uint visible_cluster_indirect_args;
 
@@ -88,6 +90,17 @@ uint get_cluster_offset()
     return constant.max_cluster_nodes;
 }
 
+float4x4 get_mesh_prev_matrix(mesh_data mesh)
+{
+    if (mesh.prev_matrix_m == 0xFFFFFFFF)
+    {
+        return mesh.get_matrix_m();
+    }
+
+    StructuredBuffer<float4x4> mesh_prev_matrices = ResourceDescriptorHeap[constant.mesh_prev_matrices];
+    return mesh_prev_matrices[mesh.prev_matrix_m];
+}
+
 void process_cluster_node(uint group_index)
 {
     uint parent_index = group_index / MAX_CLUSTER_NODE_PER_GROUP;
@@ -129,24 +142,36 @@ void process_cluster_node(uint group_index)
     Texture2D<float> hzb = ResourceDescriptorHeap[constant.hzb];
     SamplerState hzb_sampler = SamplerDescriptorHeap[constant.hzb_sampler];
 
-    float4 sphere_vs = mul(camera.matrix_v, mul(mesh.matrix_m, float4(cluster_node.bounding_sphere.xyz, 1.0)));
-    sphere_vs.w = cluster_node.bounding_sphere.w * mesh.scale.w;
+    float3 bounds_center;
+    float3 bounds_extent;
+    transform_aabb(
+        mul(camera.matrix_v, mesh.get_matrix_m()),
+        cluster_node.bounds_center,
+        cluster_node.bounds_extent,
+        bounds_center,
+        bounds_extent);
 
     bool visible = true;
 
 #if CULL_RECHECK
-    visible = occlusion_cull(sphere_vs, hzb, hzb_sampler, camera.matrix_p, camera.near, camera.type);
+    visible = occlusion_cull(bounds_center, bounds_extent, hzb, hzb_sampler, camera.matrix_p, camera.near, camera.type);
 #else
     visible = cluster_node.check_lod(camera, mesh, constant.threshold);
-    visible = visible && frustum_cull(sphere_vs, camera);
+    visible = visible && frustum_cull(bounds_center, bounds_extent, camera);
 
     if (visible)
     {
 #if CULL_MAIN_PASS
-        float4 prev_sphere_vs = mul(camera.prev_matrix_v, mul(mesh.prev_matrix_m, float4(cluster_node.bounding_sphere.xyz, 1.0)));
-        prev_sphere_vs.w = sphere_vs.w;
+        transform_aabb(
+            mul(camera.prev_matrix_v, get_mesh_prev_matrix(mesh)),
+            cluster_node.bounds_center,
+            cluster_node.bounds_extent,
+            bounds_center,
+            bounds_extent);
+
         if (!occlusion_cull(
-            prev_sphere_vs,
+            bounds_center,
+            bounds_extent,
             hzb,
             hzb_sampler,
             camera.prev_matrix_p,
@@ -157,7 +182,7 @@ void process_cluster_node(uint group_index)
             InterlockedOr(gs_recheck_mask[parent_index], 1u << child_index);
         }
 #else
-        visible = occlusion_cull(sphere_vs, hzb, hzb_sampler, camera.matrix_p, camera.near, camera.type);
+        visible = occlusion_cull(bounds_center, bounds_extent, hzb, hzb_sampler, camera.matrix_p, camera.near, camera.type);
 #endif
     }
 #endif
@@ -214,20 +239,32 @@ bool process_cluster(uint3 dtid, out uint cluster_id, out uint instance_id, out 
 
     Texture2D<float> hzb = ResourceDescriptorHeap[constant.hzb];
     SamplerState hzb_sampler = SamplerDescriptorHeap[constant.hzb_sampler];
-    
-    float4 sphere_vs = mul(camera.matrix_v, mul(mesh.matrix_m, float4(cluster.bounding_sphere.xyz, 1.0)));
-    sphere_vs.w = cluster.bounding_sphere.w * mesh.scale.w;
+
+    float3 bounds_center;
+    float3 bounds_extent;
+    transform_aabb(
+        mul(camera.matrix_v, mesh.get_matrix_m()),
+        cluster.bounds_center,
+        cluster.bounds_extent,
+        bounds_center,
+        bounds_extent);
 
 #if CULL_MAIN_PASS
     visible = cluster.check_lod(camera, mesh, constant.threshold);
-    visible = visible && frustum_cull(sphere_vs, camera);
+    visible = visible && frustum_cull(bounds_center, bounds_extent, camera);
 
     if (visible)
     {
-        float4 prev_sphere_vs = mul(camera.prev_matrix_v, mul(mesh.prev_matrix_m, float4(cluster.bounding_sphere.xyz, 1.0)));
-        prev_sphere_vs.w = sphere_vs.w;
+        transform_aabb(
+            mul(camera.prev_matrix_v, get_mesh_prev_matrix(mesh)),
+            cluster.bounds_center,
+            cluster.bounds_extent,
+            bounds_center,
+            bounds_extent);
+
         if (!occlusion_cull(
-                prev_sphere_vs,
+                bounds_center,
+                bounds_extent,
                 hzb,
                 hzb_sampler,
                 camera.prev_matrix_p,
@@ -246,10 +283,10 @@ bool process_cluster(uint3 dtid, out uint cluster_id, out uint instance_id, out 
     else
     {
         visible = cluster.check_lod(camera, mesh, constant.threshold);
-        visible = visible && frustum_cull(sphere_vs, camera);
+        visible = visible && frustum_cull(bounds_center, bounds_extent, camera);
     }
 
-    visible = visible && occlusion_cull(sphere_vs, hzb, hzb_sampler, camera.matrix_p, camera.near, camera.type);
+    visible = visible && occlusion_cull(bounds_center, bounds_extent, hzb, hzb_sampler, camera.matrix_p, camera.near, camera.type);
 #endif
 
     return visible;

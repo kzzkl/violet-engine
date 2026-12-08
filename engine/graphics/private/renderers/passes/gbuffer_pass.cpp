@@ -731,24 +731,6 @@ void gbuffer_pass::add_debug_pass(render_graph& graph, const parameter& paramete
         };
         break;
     }
-    case DEBUG_MODE_CLUSTER_NODE: {
-        mesh_parameter.pipeline_selector =
-            [](const primary_batch_key& key) -> std::optional<rdg_raster_pipeline>
-        {
-            if (key.surface != SURFACE_TYPE_OPAQUE || key.domain != GEOMETRY_BATCH_DOMAIN_CLUSTER)
-            {
-                return std::nullopt;
-            }
-
-            auto* material_manager = render_device::instance().get_material_manager();
-            return material_manager
-                ->get_raster_pipeline<material_pipeline_debug<DEBUG_MODE_CLUSTER_NODE>>(
-                    key.shader_id,
-                    key.render_state_id,
-                    SHADER_VARIANT_CLUSTER);
-        };
-        break;
-    }
     case DEBUG_MODE_TRIANGLE: {
         mesh_parameter.pipeline_selector =
             [](const primary_batch_key& key) -> std::optional<rdg_raster_pipeline>

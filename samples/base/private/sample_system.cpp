@@ -52,6 +52,7 @@ sample_system::load_options get_load_options(
     set_option("generate_texture_mipmap", sample_system::LOAD_OPTION_GENERATE_MIPMAPS);
     set_option("generate_distance_field", sample_system::LOAD_OPTION_GENERATE_DISTANCE_FIELD);
     set_option("compress_texture", sample_system::LOAD_OPTION_COMPRESS_TEXTURES);
+    set_option("dynamic_mesh", sample_system::LOAD_OPTION_DYNAMIC_MESH);
 
     return options;
 }
