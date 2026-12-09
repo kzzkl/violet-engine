@@ -14,6 +14,8 @@ struct constant_data
 
     uint section_batch_ranges;
 
+    uint mesh_prev_matrices;
+
     uint visible_meshes;
     uint visible_mesh_indirect_args;
 
@@ -44,15 +46,6 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 {
     RWStructuredBuffer<cull_state> cull_state = ResourceDescriptorHeap[constant.cull_state];
 
-    StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
-    instance_data instance;
-
-    StructuredBuffer<section_data> sections = ResourceDescriptorHeap[scene.section_buffer];
-    section_data section;
-
-    StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
-    mesh_data mesh;
-
     Texture2D<float> hzb = ResourceDescriptorHeap[constant.hzb];
     SamplerState hzb_sampler = SamplerDescriptorHeap[constant.hzb_sampler];
 
@@ -72,10 +65,19 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
     }
 #endif
 
+    instance_data instance;
+    section_data section;
+    mesh_data mesh;
+
     if (instance_id != 0xFFFFFFFF)
     {
+        StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
         instance = instances[instance_id];
+
+        StructuredBuffer<section_data> sections = ResourceDescriptorHeap[scene.section_buffer];
         section = sections[instance.section_id];
+
+        StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
         mesh = meshes[instance.mesh_id];
     }
 
@@ -93,19 +95,36 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 #if CULL_MAIN_PASS
     if (visible && (mesh.flags & MESH_SKIP_FRUSTUM_CULL) == 0)
     {
-        float4 sphere_vs = mul(camera.matrix_v, mul(mesh.matrix_m, float4(section.bounding_sphere.xyz, 1.0)));
-        sphere_vs.w = section.bounding_sphere.w * mesh.scale.w;
-        visible = sphere_vs.w > 0.0;
-        visible = visible && frustum_cull(sphere_vs, camera);
+        float4x4 matrix_mv = mul(camera.matrix_v, mesh.get_matrix_m());
+
+        float3 bounds_center;
+        float3 bounds_extent;
+        transform_aabb(matrix_mv, section.bounds_center, section.bounds_extent, bounds_center, bounds_extent);
+
+        visible = visible && frustum_cull(bounds_center, bounds_extent, camera);
     }
 
     uint recheck_offset = 0xFFFFFFFF;
     if (visible && (mesh.flags & MESH_SKIP_OCCLUSION_CULL) == 0)
     {
-        float4 prev_sphere_vs = mul(camera.prev_matrix_v, mul(mesh.prev_matrix_m, float4(section.bounding_sphere.xyz, 1.0)));
-        prev_sphere_vs.w = section.bounding_sphere.w * mesh.scale.w;
+        float4x4 prev_matrix_mv;
+        if (mesh.prev_matrix_m != 0xFFFFFFFF)
+        {
+            StructuredBuffer<float4x4> mesh_prev_matrices = ResourceDescriptorHeap[constant.mesh_prev_matrices];
+            prev_matrix_mv = mul(camera.prev_matrix_v, mesh_prev_matrices[mesh.prev_matrix_m]);
+        }
+        else
+        {
+            prev_matrix_mv = mul(camera.prev_matrix_v, mesh.get_matrix_m());
+        }
+
+        float3 bounds_center;
+        float3 bounds_extent;
+        transform_aabb(prev_matrix_mv, section.bounds_center, section.bounds_extent, bounds_center, bounds_extent);
+
         if (!occlusion_cull(
-                prev_sphere_vs,
+                bounds_center,
+                bounds_extent,
                 hzb,
                 hzb_sampler,
                 camera.prev_matrix_p,
@@ -141,10 +160,15 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 #else
     if (visible)
     {
-        float4 sphere_vs = mul(camera.matrix_v, mul(mesh.matrix_m, float4(section.bounding_sphere.xyz, 1.0)));
-        sphere_vs.w = section.bounding_sphere.w * mesh.scale.w;
+        float4x4 matrix_mv = mul(camera.matrix_v, mesh.get_matrix_m());
+
+        float3 bounds_center;
+        float3 bounds_extent;
+        transform_aabb(matrix_mv, section.bounds_center, section.bounds_extent, bounds_center, bounds_extent);
+
         visible = occlusion_cull(
-            sphere_vs,
+            bounds_center,
+            bounds_extent,
             hzb,
             hzb_sampler,
             camera.matrix_p,

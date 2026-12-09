@@ -41,6 +41,8 @@ struct instance_cull_cs : public shader_cs
 
         std::uint32_t section_batch_ranges;
 
+        std::uint32_t mesh_prev_matrices;
+
         std::uint32_t visible_meshes;
         std::uint32_t visible_mesh_indirect_args;
 
@@ -88,6 +90,8 @@ struct cluster_cull_cs : public shader_cs
         std::uint32_t cull_state;
 
         std::uint32_t cluster_batch_ranges;
+
+        std::uint32_t mesh_prev_matrices;
 
         std::uint32_t visible_clusters;
         std::uint32_t visible_cluster_indirect_args;
@@ -428,6 +432,8 @@ void cull_pass::instance_cull(render_graph& graph)
 
         rdg_buffer_uav section_batch_ranges;
 
+        rhi_buffer_srv* mesh_prev_matrices;
+
         rdg_buffer_uav visible_meshes;
         rdg_buffer_uav visible_mesh_indirect_args;
 
@@ -471,6 +477,8 @@ void cull_pass::instance_cull(render_graph& graph)
             data.section_batch_ranges =
                 pass.add_buffer_uav(m_section_batch_ranges, RHI_PIPELINE_STAGE_COMPUTE);
 
+            data.mesh_prev_matrices = mesh_module.get_mesh_prev_matrix_buffer()->get_srv();
+
             if (m_stage == CULL_STAGE_MAIN_PASS)
             {
                 data.recheck_instances_uav =
@@ -513,6 +521,7 @@ void cull_pass::instance_cull(render_graph& graph)
                     data.cluster_queue_state ? data.cluster_queue_state.get_bindless() : 0,
                 .cull_state = data.cull_state.get_bindless(),
                 .section_batch_ranges = data.section_batch_ranges.get_bindless(),
+                .mesh_prev_matrices = data.mesh_prev_matrices->get_bindless(),
                 .visible_meshes = data.visible_meshes.get_bindless(),
                 .visible_mesh_indirect_args = data.visible_mesh_indirect_args.get_bindless(),
             };
@@ -625,6 +634,10 @@ void cull_pass::cluster_cull(render_graph& graph, const parameter& parameter)
 
     std::uint32_t cluster_node_depth =
         render_device::instance().get_geometry_manager()->get_cluster_node_depth();
+
+    const auto& mesh_module = graph.get_context().get_module<render_scene_mesh>();
+    rhi_buffer_srv* mesh_prev_matrices = mesh_module.get_mesh_prev_matrix_buffer()->get_srv();
+
     for (std::uint32_t i = 0; i < cluster_node_depth; ++i)
     {
         bool cull_cluster_node = i != cluster_node_depth - 1;
@@ -694,6 +707,7 @@ void cull_pass::cluster_cull(render_graph& graph, const parameter& parameter)
                     .threshold = data.threshold,
                     .cluster_queue = data.cluster_queue.get_bindless(),
                     .cluster_queue_state = data.cluster_queue_state.get_bindless(),
+                    .mesh_prev_matrices = mesh_prev_matrices->get_bindless(),
                     .max_cluster_nodes = graphics_config::get_max_cluster_nodes(),
                     .max_draw_instances = graphics_config::get_max_draw_instances(),
                 };

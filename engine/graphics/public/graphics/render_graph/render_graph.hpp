@@ -121,7 +121,9 @@ private:
 
         rdg_resource_type type;
         void* resource; // rhi_texture or rhi_buffer
-        std::vector<rdg_reference*> references;
+
+        std::uint32_t reference_offset{0};
+        std::uint32_t reference_count{0};
     };
 
     struct batch
@@ -163,11 +165,24 @@ private:
         m_group_offset.push_back(m_groups.size());
     }
 
+    std::span<rdg_reference*> get_references(const resource_entry& resource)
+    {
+        return {m_references.data() + resource.reference_offset, resource.reference_count};
+    }
+
     std::vector<rdg_pass*> m_passes;
 
     std::vector<resource_entry> m_resources;
+    std::vector<rdg_reference*> m_references;
+
     std::unordered_multimap<rhi_texture_desc, std::uint32_t, rhi_texture_hash> m_texture_map;
     std::unordered_multimap<rhi_buffer_desc, std::uint32_t, rhi_buffer_hash> m_buffer_map;
+
+    std::uint32_t m_external_texture_count{0};
+    std::uint32_t m_internal_texture_count{0};
+
+    std::uint32_t m_external_buffer_count{0};
+    std::uint32_t m_internal_buffer_count{0};
 
     std::vector<std::size_t> m_group_offset;
     std::vector<std::string> m_groups;

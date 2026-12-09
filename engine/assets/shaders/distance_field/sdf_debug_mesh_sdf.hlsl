@@ -127,7 +127,6 @@ surface_cache_data get_surface_cache(
 
     surface_cache_data result;
     result.albedo = surface_cache_albedo.SampleLevel(linear_clamp_sampler, uv, 0.0).rgb;
-    // result.albedo = debug_color[face];
 
     return result;
 }

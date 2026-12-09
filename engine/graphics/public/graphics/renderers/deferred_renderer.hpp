@@ -11,7 +11,6 @@ public:
     {
         DEBUG_MODE_NONE,
         DEBUG_MODE_CLUSTER,
-        DEBUG_MODE_CLUSTER_NODE,
         DEBUG_MODE_TRIANGLE,
         DEBUG_MODE_VSM_PAGE,
         DEBUG_MODE_VSM_PAGE_CACHE,
@@ -81,7 +80,6 @@ private:
 
     void add_sky_lut_pass(render_graph& graph);
     void add_sky_pass(render_graph& graph);
-    void add_dithering_pass(render_graph& graph);
     void add_motion_vector_pass(render_graph& graph);
     void add_taa_pass(render_graph& graph);
     void add_eye_adaptation_pass(render_graph& graph);

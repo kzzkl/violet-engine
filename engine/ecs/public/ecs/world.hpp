@@ -216,7 +216,7 @@ public:
 
     [[nodiscard]] view<> get_view() noexcept
     {
-        return view(this);
+        return {this};
     }
 
     [[nodiscard]] std::uint32_t get_view_version() const noexcept

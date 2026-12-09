@@ -26,17 +26,16 @@ float get_projected_error(camera_data camera, float error, float depth)
 
 struct cluster_data
 {
-    float4 bounding_sphere;
     float4 lod_bounds;
+    float3 bounds_center;
     float lod_error;
-    uint cluster_node;
+    float3 bounds_extent;
     uint stream_offset;
-    uint padding;
 
     bool check_lod(camera_data camera, mesh_data mesh, float threshold)
     {
-        float3 center = mul(camera.matrix_v, mul(mesh.matrix_m, float4(lod_bounds.xyz, 1.0))).xyz;
-        float radius = lod_bounds.w * mesh.scale.w;
+        float3 center = mul(camera.matrix_v, mesh.transform_position(lod_bounds.xyz)).xyz;
+        float radius = lod_bounds.w * mesh.scale;
 
         float near = length(center) - radius;
     
@@ -46,7 +45,7 @@ struct cluster_data
             return lod_error == -1.0;
         }
 
-        float error = get_projected_error(camera, lod_error * mesh.scale.w, near);
+        float error = get_projected_error(camera, lod_error * mesh.scale, near);
         return error <= threshold;
     }
 
@@ -58,21 +57,20 @@ struct cluster_data
 
 struct cluster_node_data
 {
-    float4 bounding_sphere;
     float4 lod_bounds;
     float min_lod_error;
     float max_parent_lod_error;
     uint is_leaf;
     uint child_offset;
+    float3 bounds_center;
     uint child_count;
+    float3 bounds_extent;
     uint padding0;
-    uint padding1;
-    uint padding2;
 
     bool check_lod(camera_data camera, mesh_data mesh, float threshold)
     {
-        float3 center = mul(camera.matrix_v, mul(mesh.matrix_m, float4(lod_bounds.xyz, 1.0))).xyz;
-        float radius = lod_bounds.w * mesh.scale.w;
+        float3 center = mul(camera.matrix_v, mesh.transform_position(lod_bounds.xyz)).xyz;
+        float radius = lod_bounds.w * mesh.scale;
 
         float d = length(center);
 
@@ -84,8 +82,8 @@ struct cluster_node_data
             return true;
         }
 
-        float min_error = get_projected_error(camera, min_lod_error * mesh.scale.w, far);
-        float max_error = get_projected_error(camera, max_parent_lod_error * mesh.scale.w, near);
+        float min_error = get_projected_error(camera, min_lod_error * mesh.scale, far);
+        float max_error = get_projected_error(camera, max_parent_lod_error * mesh.scale, near);
 
         return min_error <= threshold && threshold < max_error;
     }

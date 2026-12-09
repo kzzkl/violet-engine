@@ -76,11 +76,10 @@ struct section_data
     uint index_count;
     uint cluster_root;
     uint vertex_buffer;
-    float3 bounding_box_min;
+    float3 bounds_center;
     uint source_buffer;
-    float3 bounding_box_max;
+    float3 bounds_extent;
     uint index_buffer;
-    float4 bounding_sphere;
 
     bool is_attribute_valid(uint attribute)
     {
@@ -114,14 +113,21 @@ static const uint MESH_SKIP_OCCLUSION_CULL = 1 << 2;
 
 struct mesh_data
 {
-    float4x4 matrix_m;
-    float4 scale;
-    float4x4 prev_matrix_m;
-
+    row_major float3x4 matrix_m;
+    float scale;
     uint flags;
+    uint prev_matrix_m;
     uint padding0;
-    uint padding1;
-    uint padding2;
+
+    float4 transform_position(float3 position)
+    {
+        return float4(mul(matrix_m, float4(position, 1.0)), 1.0);
+    }
+
+    float4x4 get_matrix_m()
+    {
+        return float4x4(matrix_m, float4(0.0, 0.0, 0.0, 1.0));
+    }
 };
 
 struct instance_data

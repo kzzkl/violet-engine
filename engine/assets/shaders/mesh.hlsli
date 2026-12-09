@@ -162,7 +162,7 @@ struct mesh
 
     float4x4 get_model_matrix()
     {
-        return data.matrix_m;
+        return data.get_matrix_m();
     }
 
     bool is_attribute_valid(geometry_attribute attribute)

@@ -1,6 +1,35 @@
 #ifndef UTILS_HLSLI
 #define UTILS_HLSLI
 
+void transform_aabb(
+    float4x4 matrix,
+    float3 bounds_center,
+    float3 bounds_extent,
+    out float3 result_center,
+    out float3 result_extent)
+{
+    result_center = mul(matrix, float4(bounds_center, 1.0)).xyz;
+    result_extent = mul(abs((float3x3)matrix), bounds_extent);
+}
+
+float4 project_aabb_perspective(float3 bounds_min, float3 bounds_max, float p00, float p11)
+{
+    float2 inv_z = 1.0 / float2(bounds_min.z, bounds_max.z);
+
+    float2 lo_xy = float2(bounds_min.x, bounds_min.y);
+    float2 hi_xy = float2(bounds_max.x, bounds_max.y);
+
+    float2 lo = min(lo_xy * inv_z.x, lo_xy * inv_z.y);
+    float2 hi = max(hi_xy * inv_z.x, hi_xy * inv_z.y);
+
+    return float4(lo * float2(p00, p11), hi * float2(p00, p11));
+}
+
+float4 project_aabb_orthographic(float3 bounds_min, float3 bounds_max, float p00, float p11)
+{
+    return float4(bounds_min.xy * float2(p00, p11), bounds_max.xy * float2(p00, p11));
+}
+
 // 2D Polyhedral Bounds of a Clipped, Perspective-Projected 3D Sphere. Michael Mara, Morgan McGuire. 2013
 bool project_sphere_perspective(float4 sphere_vs, float p00, float p11, float near, out float4 aabb)
 {

@@ -9,14 +9,22 @@
             "generate_cluster": true,
             "generate_texture_mipmap": true,
             "generate_distance_field": false,
-            "compress_texture": true
+            "compress_texture": true,
+            "dynamic_mesh": false
         },
         "models": [
             {
-                "path": "D:/Workspace/assets/models/gltf/Bistro.glb"
-            },
-            {
                 "path": "D:/Workspace/assets/models/gltf/DamagedHelmet/glTF/DamagedHelmet.gltf"
+            }
+        ],
+        "ignore_models": [
+            {
+                "path": "D:/Workspace/assets/models/gltf/Bistro.glb",
+                "position": [
+                    0,
+                    -10,
+                    0
+                ]
             }
         ]
     }

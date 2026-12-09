@@ -21,15 +21,15 @@ vs_output vs_main(uint vertex_id : SV_VertexID)
     StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
     mesh_data mesh = meshes[instance.mesh_id];
 
-    float4 sphere_vs = mul(camera.matrix_v, mul(mesh.matrix_m, float4(section.bounding_sphere.xyz, 1.0)));
-    sphere_vs.w = section.bounding_sphere.w * mesh.scale.w;
+    float4 sphere_vs = mul(camera.matrix_v, mesh.transform_position(section.bounding_sphere.xyz));
+    sphere_vs.w = section.bounding_sphere.w * mesh.scale;
 
     bool visible = true;
 
     vs_output output;
     if (camera.type == CAMERA_ORTHOGRAPHIC)
     {
-        output.visible = project_sphere_orthographic(sphere_vs, camera.matrix_p[0][0], camera.matrix_p[1][1], camera.near, output.aabb);
+        output.visible = project_sphere_orthographic(sphere_vs, camera.matrix_p[0][0], camera.matrix_p[1][1], output.aabb);
     }
     else
     {

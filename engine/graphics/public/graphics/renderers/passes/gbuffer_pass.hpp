@@ -11,7 +11,6 @@ public:
     {
         DEBUG_MODE_NONE,
         DEBUG_MODE_CLUSTER,
-        DEBUG_MODE_CLUSTER_NODE,
         DEBUG_MODE_TRIANGLE,
     };
 

@@ -106,7 +106,19 @@ private:
 
     struct gpu_section
     {
-        using gpu_type = shader::section_data;
+        struct gpu_type
+        {
+            std::array<std::uint32_t, 8> attributes; // bit 0: shared flag, bits 1-32: offset
+
+            std::uint32_t index_offset;
+            std::uint32_t index_count;
+            std::uint32_t cluster_root;
+            std::uint32_t vertex_buffer;
+            vec3f bounds_center;
+            std::uint32_t source_buffer;
+            vec3f bounds_extent;
+            std::uint32_t index_buffer;
+        };
 
         section_id section_id;
         geometry_id geometry_id;
@@ -121,20 +133,17 @@ private:
     {
         struct gpu_type
         {
-            vec4f bounding_sphere;
             vec4f lod_bounds;
+            vec3f bounds_center;
             float lod_error;
-            std::uint32_t cluster_node;
+            vec3f bounds_extent;
             std::uint32_t stream_offset;
-            std::uint32_t padding;
         };
 
-        sphere3f bounding_sphere;
+        box3f bounds;
 
         sphere3f lod_bounds;
         float lod_error;
-
-        std::uint32_t cluster_node;
 
         std::uint32_t stream_offset;
     };
@@ -143,7 +152,6 @@ private:
     {
         struct gpu_type
         {
-            vec4f bounding_sphere;
             vec4f lod_bounds;
 
             float min_lod_error;
@@ -151,14 +159,14 @@ private:
 
             std::uint32_t is_leaf;
             std::uint32_t child_offset;
+            vec3f bounds_center;
             std::uint32_t child_count;
+            vec3f bounds_extent;
 
             std::uint32_t padding0;
-            std::uint32_t padding1;
-            std::uint32_t padding2;
         };
 
-        sphere3f bounding_sphere;
+        box3f bounds;
 
         sphere3f lod_bounds;
         float min_lod_error;

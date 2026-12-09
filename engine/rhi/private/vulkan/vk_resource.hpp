@@ -212,7 +212,16 @@ private:
     {
         std::size_t operator()(const view_key& key) const noexcept
         {
-            return hash::xx_hash(&key, sizeof(view_key));
+            view_key copy;
+            std::memset(&copy, 0, sizeof(view_key));
+
+            copy.dimension = key.dimension;
+            copy.level = key.level;
+            copy.level_count = key.level_count;
+            copy.layer = key.layer;
+            copy.layer_count = key.layer_count;
+
+            return hash::xx_hash(&copy, sizeof(view_key));
         }
     };
 
@@ -384,7 +393,14 @@ private:
     {
         std::size_t operator()(const view_key& key) const noexcept
         {
-            return hash::xx_hash(&key, sizeof(view_key));
+            view_key copy;
+            std::memset(&copy, 0, sizeof(view_key));
+
+            copy.offset = key.offset;
+            copy.size = key.size;
+            copy.format = key.format;
+
+            return hash::xx_hash(&copy, sizeof(view_key));
         }
     };
 

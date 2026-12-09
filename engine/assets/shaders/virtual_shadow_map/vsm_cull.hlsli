@@ -45,7 +45,8 @@ struct vsm_visible_cluster
 bool vsm_cull(
     uint vsm_id,
     uint4 page_bounds,
-    float4 sphere_vs,
+    float3 bounds_center_vs,
+    float3 bounds_extent_vs,
     bool is_static,
     vsm_data vsm,
     StructuredBuffer<uint> virtual_page_table
@@ -57,9 +58,12 @@ bool vsm_cull(
 #endif
     )
 {
-    float4 projected_aabb;
-    project_sphere_orthographic(sphere_vs, vsm.matrix_p[0][0], vsm.matrix_p[1][1], projected_aabb);
+    float3 bounds_min_vs = bounds_center_vs - bounds_extent_vs;
+    float3 bounds_max_vs = bounds_center_vs + bounds_extent_vs;
 
+    float nearest_z = bounds_min_vs.z;
+
+    float4 projected_aabb = project_aabb_orthographic(bounds_min_vs, bounds_max_vs, vsm.matrix_p[0][0], vsm.matrix_p[1][1]);
     projected_aabb = projected_aabb * 0.5 + 0.5;
 
     float4 projected_page_bounds = projected_aabb * VIRTUAL_PAGE_TABLE_SIZE;
@@ -77,7 +81,7 @@ bool vsm_cull(
         return false;
     }
 
-    float depth = (sphere_vs.z - sphere_vs.w) * vsm.matrix_p[2][2] + vsm.matrix_p[2][3];
+    float depth = nearest_z * vsm.matrix_p[2][2] + vsm.matrix_p[2][3];
 
     uint vsm_base = vsm_id * VIRTUAL_PAGE_TABLE_PAGE_COUNT;
     for (uint y = overlap_page_bounds.y; y <= overlap_page_bounds.w; ++y)

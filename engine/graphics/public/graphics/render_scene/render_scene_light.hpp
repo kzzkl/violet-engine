@@ -13,7 +13,15 @@ class render_scene_light : public render_scene_module
 public:
     struct light_data
     {
-        using gpu_type = shader::light_data;
+        struct gpu_type
+        {
+            vec3f position;
+            std::uint32_t type;
+            vec3f direction;
+            std::uint32_t cast_shadow;
+            vec3f color;
+            std::uint32_t padding;
+        };
 
         light_type type;
         vec3f position;

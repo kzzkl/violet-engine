@@ -5,6 +5,12 @@
 
 namespace violet
 {
+namespace
+{
+constexpr std::uint32_t UNCHANGED_PREV_MATRIX_INDEX = INVALID_RENDER_ID;
+constexpr std::uint32_t INVALID_PREV_MATRIX_INDEX = UNCHANGED_PREV_MATRIX_INDEX - 1;
+} // namespace
+
 render_scene_mesh::material_snapshot::material_snapshot(material* material)
     : id(material->get_material_id()),
       source(material)
@@ -41,7 +47,10 @@ render_scene_mesh::render_scene_mesh()
 
 render_id render_scene_mesh::add_mesh()
 {
-    return m_meshes.add();
+    render_id mesh_id = m_meshes.add();
+    m_meshes[mesh_id].prev_matrix_m = INVALID_PREV_MATRIX_INDEX;
+
+    return mesh_id;
 }
 
 void render_scene_mesh::remove_mesh(render_id mesh_id)
@@ -53,7 +62,14 @@ void render_scene_mesh::remove_mesh(render_id mesh_id)
         remove_instance(mesh.instances.back());
     }
 
-    m_meshes.remove(mesh_id);
+    render_id moved_mesh_id = m_meshes.remove(mesh_id);
+    if (moved_mesh_id != mesh_id)
+    {
+        for (render_id instance_id : m_meshes[moved_mesh_id].instances)
+        {
+            m_instances.mark_dirty(instance_id);
+        }
+    }
 }
 
 void render_scene_mesh::set_mesh_flags(render_id mesh_id, std::uint32_t flags)
@@ -76,11 +92,24 @@ void render_scene_mesh::set_mesh_matrix(
     const vec3f& scale)
 {
     auto& mesh = m_meshes[mesh_id];
-    mesh.matrix_m = matrix_m;
-    mesh.scale = vec4f(scale.x, scale.y, scale.z, vector::max(scale));
-    m_meshes.mark_dirty(mesh_id);
 
-    m_matrix_dirty_meshes.push_back(mesh_id);
+    if (mesh.prev_matrix_m == INVALID_PREV_MATRIX_INDEX)
+    {
+        mesh.prev_matrix_m = UNCHANGED_PREV_MATRIX_INDEX;
+    }
+    else if (mesh.prev_matrix_m == UNCHANGED_PREV_MATRIX_INDEX)
+    {
+        mesh.prev_matrix_m = m_mesh_prev_matrices.add();
+
+        m_mesh_prev_matrices[mesh.prev_matrix_m] = {
+            .prev_matrix_m = mesh.matrix_m,
+            .mesh_id = mesh_id,
+        };
+    }
+
+    mesh.matrix_m = matrix_m;
+    mesh.scale = vector::max(scale);
+    m_meshes.mark_dirty(mesh_id);
 }
 
 void render_scene_mesh::set_mesh_geometry(render_id mesh_id, geometry* geometry)
@@ -157,7 +186,7 @@ void render_scene_mesh::remove_instance(render_id instance_id)
                 sphere::transform(
                     geometry.sections[instance.section_index].bounding_sphere,
                     mesh.matrix_m,
-                    mesh.scale.w));
+                    mesh.scale));
         }
     }
 
@@ -199,7 +228,7 @@ void render_scene_mesh::set_instance_geometry(render_id instance_id, std::uint32
                 sphere::transform(
                     geometry.sections[instance.section_index].bounding_sphere,
                     mesh.matrix_m,
-                    mesh.scale.w));
+                    mesh.scale));
         }
 
         if (section_index < geometry.sections.size())
@@ -208,7 +237,7 @@ void render_scene_mesh::set_instance_geometry(render_id instance_id, std::uint32
                 sphere::transform(
                     geometry.sections[section_index].bounding_sphere,
                     mesh.matrix_m,
-                    mesh.scale.w));
+                    mesh.scale));
         }
     }
 
@@ -323,13 +352,13 @@ void render_scene_mesh::update_material()
 void render_scene_mesh::update_meshes(render_scene_context& context, gpu_buffer_uploader& uploader)
 {
     m_meshes.update(
-        [](const mesh& mesh) -> shader::mesh_data
+        [](const mesh& mesh) -> mesh::gpu_type
         {
             return {
                 .matrix_m = mesh.matrix_m,
                 .scale = mesh.scale,
-                .prev_matrix_m = mesh.prev_matrix_m,
                 .flags = mesh.flags,
+                .prev_matrix_m = mesh.prev_matrix_m,
             };
         },
         [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
@@ -348,13 +377,38 @@ void render_scene_mesh::update_meshes(render_scene_context& context, gpu_buffer_
                 RHI_ACCESS_SHADER_READ);
         });
 
-    for (render_id mesh_id : m_matrix_dirty_meshes)
-    {
-        auto& mesh = m_meshes[mesh_id];
-        mesh.prev_matrix_m = mesh.matrix_m;
-        m_meshes.mark_dirty(mesh_id);
-    }
-    m_matrix_dirty_meshes.clear();
+    m_mesh_prev_matrices.each(
+        [&](render_id id, const mesh_prev_matrix& matrix)
+        {
+            auto& mesh = m_meshes[matrix.mesh_id];
+            mesh.prev_matrix_m = INVALID_RENDER_ID;
+            m_meshes.mark_dirty(matrix.mesh_id);
+        });
+
+    m_mesh_prev_matrices.update(
+        [](const mesh_prev_matrix& matrix) -> mesh_prev_matrix::gpu_type
+        {
+            return {
+                .prev_matrix_m = matrix.prev_matrix_m,
+            };
+        },
+        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
+        {
+            rhi_buffer_region region = {
+                .offset = offset,
+                .size = size,
+            };
+
+            uploader.upload(
+                buffer,
+                data,
+                size,
+                region,
+                RHI_PIPELINE_STAGE_COMPUTE,
+                RHI_ACCESS_SHADER_READ);
+        });
+
+    m_mesh_prev_matrices.clear();
 
     context.scene_data.mesh_buffer = m_meshes.get_buffer()->get_srv()->get_bindless();
     context.scene_data.mesh_count = m_meshes.get_size();
@@ -367,14 +421,14 @@ void render_scene_mesh::update_instances(
     material_manager* material_manager = render_device::instance().get_material_manager();
 
     m_instances.update(
-        [&](const instance& instance) -> shader::instance_data
+        [&](const instance& instance) -> instance::gpu_type
         {
             const auto& mesh = m_meshes[instance.mesh_id];
             const auto* geometry = m_geometries[mesh.geometry].source;
             const auto* material = m_materials[instance.material].source;
 
             return {
-                .mesh_id = instance.mesh_id,
+                .mesh_id = m_meshes.get_index(instance.mesh_id),
                 .section_id = instance.section_index == UINT32_MAX ?
                                   UINT32_MAX :
                                   geometry->get_section_id(instance.section_index),

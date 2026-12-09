@@ -139,9 +139,6 @@ void process_cluster_node(uint group_index)
     vsm_data vsm = vsms[vsm_id];
     uint4 page_bounds = is_static ? vsm_bounds[vsm_id].invalidated_bounds : vsm_bounds[vsm_id].required_bounds;
 
-    float4 sphere_vs = mul(vsm.matrix_v, mul(mesh.matrix_m, float4(cluster_node.bounding_sphere.xyz, 1.0)));
-    sphere_vs.w = cluster_node.bounding_sphere.w * mesh.scale.w;
-
     camera_data camera;
     camera.type = CAMERA_ORTHOGRAPHIC;
     camera.matrix_v = vsm.matrix_v;
@@ -151,13 +148,19 @@ void process_cluster_node(uint group_index)
 
     if (visible)
     {
+        float4x4 matrix_mv = mul(vsm.matrix_v, mesh.get_matrix_m());
+
+        float3 bounds_center;
+        float3 bounds_extent;
+        transform_aabb(matrix_mv, cluster_node.bounds_center, cluster_node.bounds_extent, bounds_center, bounds_extent);
+
 #ifdef USE_OCCLUSION
         StructuredBuffer<uint4> physical_page_table = ResourceDescriptorHeap[constant.physical_page_table];
         Texture2D<float> hzb = ResourceDescriptorHeap[constant.hzb];
         SamplerState hzb_sampler = ResourceDescriptorHeap[constant.hzb_sampler];
-        if (!vsm_cull(vsm_id, page_bounds, sphere_vs, is_static, vsm, virtual_page_table, physical_page_table, hzb, hzb_sampler))
+        if (!vsm_cull(vsm_id, page_bounds, bounds_center, bounds_extent, is_static, vsm, virtual_page_table, physical_page_table, hzb, hzb_sampler))
 #else
-        if (!vsm_cull(vsm_id, page_bounds, sphere_vs, is_static, vsm, virtual_page_table))
+        if (!vsm_cull(vsm_id, page_bounds, bounds_center, bounds_extent, is_static, vsm, virtual_page_table))
 #endif
         {
             visible = false;
@@ -242,7 +245,6 @@ bool process_cluster(uint3 dtid, out uint cluster_id, out uint instance_id, out 
     bool is_static = (mesh.flags & MESH_STATIC) != 0;
 
     uint4 page_bounds;
-    float4 sphere_vs;
 
     vsm_data vsm;
 
@@ -254,9 +256,6 @@ bool process_cluster(uint3 dtid, out uint cluster_id, out uint instance_id, out 
         vsm = vsms[vsm_id];
         page_bounds = is_static ? vsm_bounds[vsm_id].invalidated_bounds : vsm_bounds[vsm_id].required_bounds;
 
-        sphere_vs = mul(vsm.matrix_v, mul(mesh.matrix_m, float4(cluster.bounding_sphere.xyz, 1.0)));
-        sphere_vs.w = cluster.bounding_sphere.w * mesh.scale.w;
-
         camera_data camera;
         camera.type = CAMERA_ORTHOGRAPHIC;
         camera.matrix_v = vsm.matrix_v;
@@ -267,15 +266,21 @@ bool process_cluster(uint3 dtid, out uint cluster_id, out uint instance_id, out 
 
     if (visible)
     {
+        float4x4 matrix_mv = mul(vsm.matrix_v, mesh.get_matrix_m());
+
+        float3 bounds_center;
+        float3 bounds_extent;
+        transform_aabb(matrix_mv, cluster.bounds_center, cluster.bounds_extent, bounds_center, bounds_extent);
+
         StructuredBuffer<uint> virtual_page_table = ResourceDescriptorHeap[constant.virtual_page_table];
 
 #ifdef USE_OCCLUSION
         StructuredBuffer<uint4> physical_page_table = ResourceDescriptorHeap[constant.physical_page_table];
         Texture2D<float> hzb = ResourceDescriptorHeap[constant.hzb];
         SamplerState hzb_sampler = ResourceDescriptorHeap[constant.hzb_sampler];
-        if (!vsm_cull(vsm_id, page_bounds, sphere_vs, is_static, vsm, virtual_page_table, physical_page_table, hzb, hzb_sampler))
+        if (!vsm_cull(vsm_id, page_bounds, bounds_center, bounds_extent, is_static, vsm, virtual_page_table, physical_page_table, hzb, hzb_sampler))
 #else
-        if (!vsm_cull(vsm_id, page_bounds, sphere_vs, is_static, vsm, virtual_page_table))
+        if (!vsm_cull(vsm_id, page_bounds, bounds_center, bounds_extent, is_static, vsm, virtual_page_table))
 #endif
         {
             visible = false;

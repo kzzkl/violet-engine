@@ -7,19 +7,18 @@
 #include "graphics/renderers/features/atmosphere_feature.hpp"
 #include "graphics/renderers/features/bloom_feature.hpp"
 #include "graphics/renderers/features/cluster_feature.hpp"
-#include "graphics/renderers/features/dithering_feature.hpp"
 #include "graphics/renderers/features/eye_adaptation_feature.hpp"
 #include "graphics/renderers/features/gtao_feature.hpp"
 #include "graphics/renderers/features/shadow_feature.hpp"
 #include "graphics/renderers/features/ssgi_feature.hpp"
 #include "graphics/renderers/features/taa_feature.hpp"
+#include "graphics/renderers/features/tone_mapping_feature.hpp"
 #include "graphics/renderers/features/vsm_feature.hpp"
 #include "graphics/renderers/gbuffer.hpp"
 #include "graphics/renderers/passes/atmosphere_pass.hpp"
 #include "graphics/renderers/passes/blit_pass.hpp"
 #include "graphics/renderers/passes/bloom_pass.hpp"
 #include "graphics/renderers/passes/cull_pass.hpp"
-#include "graphics/renderers/passes/dithering_pass.hpp"
 #include "graphics/renderers/passes/eye_adaptation_pass.hpp"
 #include "graphics/renderers/passes/gbuffer_pass.hpp"
 #include "graphics/renderers/passes/gtao_pass.hpp"
@@ -60,7 +59,7 @@ deferred_renderer::deferred_renderer()
     add_feature<eye_adaptation_feature>();
     add_feature<bloom_feature>();
     add_feature<atmosphere_feature>();
-    add_feature<dithering_feature>();
+    add_feature<tone_mapping_feature>();
     add_feature<cluster_feature>();
 }
 
@@ -140,7 +139,6 @@ void deferred_renderer::on_render(render_graph& graph)
 
         add_eye_adaptation_pass(graph);
         add_bloom_pass(graph);
-        add_dithering_pass(graph);
         add_tone_mapping_pass(graph);
     }
 
@@ -459,9 +457,6 @@ void deferred_renderer::add_gbuffer_pass(render_graph& graph, bool main_pass)
     {
     case DEBUG_MODE_CLUSTER:
         debug_mode = gbuffer_pass::DEBUG_MODE_CLUSTER;
-        break;
-    case DEBUG_MODE_CLUSTER_NODE:
-        debug_mode = gbuffer_pass::DEBUG_MODE_CLUSTER_NODE;
         break;
     case DEBUG_MODE_TRIANGLE:
         debug_mode = gbuffer_pass::DEBUG_MODE_TRIANGLE;
@@ -810,20 +805,6 @@ void deferred_renderer::add_sky_pass(render_graph& graph)
     }
 }
 
-void deferred_renderer::add_dithering_pass(render_graph& graph)
-{
-    auto* dithering = get_feature<dithering_feature>(true);
-    if (dithering == nullptr)
-    {
-        return;
-    }
-
-    graph.add_pass<dithering_pass>({
-        .render_target = m_render_target,
-        .frame = get_frame(),
-    });
-}
-
 void deferred_renderer::add_motion_vector_pass(render_graph& graph)
 {
     m_motion_vectors = graph.add_texture(
@@ -913,6 +894,12 @@ void deferred_renderer::add_bloom_pass(render_graph& graph)
 
 void deferred_renderer::add_tone_mapping_pass(render_graph& graph)
 {
+    auto* tone_mapping = get_feature<tone_mapping_feature>(true);
+    if (tone_mapping == nullptr)
+    {
+        return;
+    }
+
     rdg_texture* ldr_target = graph.add_texture(
         "LDR Target",
         m_render_extent,
@@ -922,6 +909,8 @@ void deferred_renderer::add_tone_mapping_pass(render_graph& graph)
     graph.add_pass<tone_mapping_pass>({
         .hdr_texture = m_render_target,
         .ldr_texture = ldr_target,
+        .dithering = tone_mapping->dithering,
+        .frame = get_frame(),
     });
 
     m_render_target = ldr_target;

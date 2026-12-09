@@ -42,9 +42,6 @@ vs_output vs_main(uint vertex_id : SV_VertexID, uint cluster_id : SV_InstanceID)
         0, 1, 0, 0,
         0, 0, 1, 0,
         0, 0, 0, 1);
-    mesh.data.prev_matrix_m = mesh.data.matrix_m;
-    mesh.data.scale = float4(1.0, 1.0, 1.0, 1.0);
-    mesh.data.flags = MESH_STATIC;
 
     mesh.material_address = constant.material_address;
 
