@@ -192,9 +192,9 @@ struct vsm_lru_state
     uint tail;
 };
 
-uint get_directional_vsm_id(StructuredBuffer<uint> directional_vsms, uint vsm_address, uint camera_id)
+uint get_clipmap_vsm_id(StructuredBuffer<uint> clipmaps, uint vsm_address, uint camera_id)
 {
-    return directional_vsms[vsm_address * MAX_CAMERA_COUNT + camera_id];
+    return clipmaps[vsm_address * MAX_CAMERA_COUNT + camera_id];
 }
 
 uint get_virtual_page_index(uint vsm_id, uint2 page_coord)
@@ -220,7 +220,7 @@ uint2 get_physical_page_coord(uint physical_page_index)
     return uint2(physical_page_index % PHYSICAL_PAGE_TABLE_SIZE_X, physical_page_index / PHYSICAL_PAGE_TABLE_SIZE_X);
 }
 
-uint get_directional_cascade(float distance)
+uint get_clipmap_cascade(float distance)
 {
     return clamp(ceil(log2(distance * 100)), DIRECTIONAL_VSM_CASCADE_FIRST, DIRECTIONAL_VSM_CASCADE_LAST) - DIRECTIONAL_VSM_CASCADE_FIRST;
 }
@@ -258,6 +258,7 @@ vsm_sample_result vsm_sample_depth(
     result.valid = virtual_page.valid();
     result.depth = asfloat(physical_shadow_map[physical_texel]);
     result.fallback_offset = virtual_page.fallback_offset;
+    result.shadow = 1.0;
 
     return result;
 }
@@ -311,7 +312,7 @@ vsm_sample_result vsm_sample_shadow(
     StructuredBuffer<uint> virtual_page_table,
     Texture2D<uint> physical_shadow_map)
 {
-    uint cascade = get_directional_cascade(length(position - camera));
+    uint cascade = get_clipmap_cascade(length(position - camera));
     return vsm_sample_shadow(vsm_id, cascade, position, float2(0.0, 0.0), 0.0, vsms, physical_shadow_map, virtual_page_table);
 }
 

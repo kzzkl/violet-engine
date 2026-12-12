@@ -1,11 +1,11 @@
 #pragma once
 
 #include "common/allocator.hpp"
+#include "graphics/gpu_buffer_uploader.hpp"
 #include "graphics/resources/buffer.hpp"
 
 namespace violet
 {
-class gpu_buffer_uploader;
 class persistent_buffer : public raw_buffer
 {
 public:
@@ -17,7 +17,7 @@ public:
     void copy(const void* data, std::size_t size, std::size_t offset);
 
     void upload(
-        gpu_buffer_uploader* uploader,
+        gpu_buffer_uploader& uploader,
         rhi_pipeline_stage_flags stages,
         rhi_access_flags access);
 

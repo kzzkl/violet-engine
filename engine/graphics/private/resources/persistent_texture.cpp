@@ -1,5 +1,4 @@
 #include "graphics/resources/persistent_texture.hpp"
-#include "gpu_buffer_uploader.hpp"
 #include <array>
 
 namespace violet
@@ -41,7 +40,7 @@ void persistent_texture::copy(const void* data, std::size_t size, rhi_texture_re
 }
 
 void persistent_texture::upload(
-    gpu_buffer_uploader* uploader,
+    gpu_buffer_uploader& uploader,
     rhi_pipeline_stage_flags stages,
     rhi_access_flags access,
     rhi_texture_layout layout)
@@ -57,7 +56,7 @@ void persistent_texture::upload(
     for (const auto& command : m_copy_queue)
     {
         uploader
-            ->upload(texture, command.data, command.size, command.region, stages, access, layout);
+            .upload(texture, command.data, command.size, command.region, stages, access, layout);
     }
 
     m_copy_queue.clear();

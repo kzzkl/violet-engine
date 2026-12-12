@@ -2,6 +2,7 @@
 
 #include "components/light_component.hpp"
 #include "graphics/gpu_array.hpp"
+#include "graphics/gpu_buffer_uploader.hpp"
 #include "graphics/render_device.hpp"
 
 namespace violet
@@ -12,7 +13,6 @@ struct vsm_directional_light_data
     vec3f camera_position;
 };
 
-class gpu_buffer_uploader;
 class vsm_manager
 {
 public:
@@ -26,11 +26,11 @@ public:
 
     void set_vsm(render_id vsm_id, const vsm_directional_light_data& light);
 
-    void upload(gpu_buffer_uploader* uploader);
+    void upload(gpu_buffer_uploader& uploader);
 
     rhi_buffer* get_vsm_buffer()
     {
-        return m_vsms.get_buffer()->get_rhi();
+        return m_vsms.get_buffer();
     }
 
     rhi_buffer* get_virtual_page_table()
@@ -61,8 +61,13 @@ public:
 private:
     struct gpu_vsm
     {
-        struct gpu_type
+        struct field
         {
+            static constexpr rhi_pipeline_stage_flags stages = RHI_PIPELINE_STAGE_COMPUTE;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
+            static constexpr std::string_view name = "VSM Buffer";
+
             vec2i page_coord;
             std::uint32_t cache_epoch;
             float view_z_radius;
@@ -74,6 +79,8 @@ private:
             std::uint32_t cascade_index;
             std::uint32_t cascade_count;
         };
+
+        using fields = gpu_element_fields<field>;
 
         light_type light_type;
 

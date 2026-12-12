@@ -1,6 +1,5 @@
 #include "graphics/render_scene/render_scene_sdf.hpp"
 #include "distance_field/distance_field_manager.hpp"
-#include "gpu_buffer_uploader.hpp"
 #include "graphics/render_scene/render_scene_camera.hpp"
 #include "math/vector.hpp"
 #include "surface_cache/surface_cache_manager.hpp"
@@ -302,8 +301,9 @@ void render_scene_sdf::update_clipmap(render_scene_context& context, gpu_buffer_
             }
         });
 
-    m_clipmap_levels.update(
-        [&](const clipmap_level_data& clipmap_level) -> clipmap_level_data::gpu_type
+    m_clipmap_levels.upload(
+        uploader,
+        [&](const clipmap_level_data& clipmap_level, clipmap_level_data::fields& fields)
         {
             vec3i origin = clipmap_level.center - SDF_CLIPMAP_PAGE_COUNT_PER_AXIS / 2;
 
@@ -314,7 +314,7 @@ void render_scene_sdf::update_clipmap(render_scene_context& context, gpu_buffer_
                 ((origin.z % n) + n) % n,
             };
 
-            return {
+            fields.set<clipmap_level_data::field>({
                 .position = vec3f(origin) * clipmap_level.page_extent,
                 .level = clipmap_level.level,
                 .origin_wrapped = origin_wrapped,
@@ -323,33 +323,17 @@ void render_scene_sdf::update_clipmap(render_scene_context& context, gpu_buffer_
                 .page_diagonal = clipmap_level.page_diagonal,
                 .voxel_extent = clipmap_level.voxel_extent,
                 .max_distance = clipmap_level.max_distance,
-            };
-        },
-        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-        {
-            rhi_buffer_region region = {
-                .offset = offset,
-                .size = size,
-            };
-
-            uploader.upload(
-                buffer,
-                data,
-                size,
-                region,
-                RHI_PIPELINE_STAGE_VERTEX | RHI_PIPELINE_STAGE_COMPUTE,
-                RHI_ACCESS_SHADER_READ);
+            });
         });
 }
-
-void render_scene_sdf::update_surface_caches(gpu_buffer_uploader& uploader) {}
 
 void render_scene_sdf::update_meshes(gpu_buffer_uploader& uploader)
 {
     auto* distance_field_manager = render_device::instance().get_distance_field_manager();
 
-    m_meshes.update(
-        [&](const mesh_data& mesh) -> mesh_data::gpu_type
+    m_meshes.upload(
+        uploader,
+        [&](const mesh_data& mesh, mesh_data::fields& fields)
         {
             box3f volume_bounds =
                 distance_field_manager->get_volume_bounds(mesh.geometry->get_sdf()->get_id());
@@ -375,7 +359,7 @@ void render_scene_sdf::update_meshes(gpu_buffer_uploader& uploader)
 
             volume_bounds = box::transform(volume_bounds, mesh.matrix_m);
 
-            return {
+            fields.set<mesh_data::field>({
                 .world_to_volume = matrix::inverse_transform(volume_to_world),
                 .volume_to_world = volume_to_world,
                 .volume_to_world_scale = volume_to_world_scale,
@@ -383,49 +367,20 @@ void render_scene_sdf::update_meshes(gpu_buffer_uploader& uploader)
                 .distance_field_id = mesh.geometry->get_sdf()->get_id(),
                 .volume_bounds_max = volume_bounds.max,
                 .surface_cache_id = mesh.surface_cache_id,
-            };
-        },
-        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-        {
-            rhi_buffer_region region = {
-                .offset = offset,
-                .size = size,
-            };
-
-            uploader.upload(
-                buffer,
-                data,
-                size,
-                region,
-                RHI_PIPELINE_STAGE_VERTEX | RHI_PIPELINE_STAGE_COMPUTE,
-                RHI_ACCESS_SHADER_READ);
+            });
         });
 }
 
 void render_scene_sdf::update_invalidation_regions(gpu_buffer_uploader& uploader)
 {
-    m_invalidation_regions.update(
-        [](const invalidation_region& region) -> invalidation_region::gpu_type
+    m_invalidation_regions.upload(
+        uploader,
+        [](const invalidation_region& region, invalidation_region::fields& fields)
         {
-            return {
+            fields.set<invalidation_region::field>({
                 .bounding_box_min = region.bounding_box.min,
                 .bounding_box_max = region.bounding_box.max,
-            };
-        },
-        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-        {
-            rhi_buffer_region region = {
-                .offset = offset,
-                .size = size,
-            };
-
-            uploader.upload(
-                buffer,
-                data,
-                size,
-                region,
-                RHI_PIPELINE_STAGE_VERTEX | RHI_PIPELINE_STAGE_COMPUTE,
-                RHI_ACCESS_SHADER_READ);
+            });
         });
 }
 } // namespace violet

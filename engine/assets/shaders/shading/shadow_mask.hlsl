@@ -8,8 +8,7 @@ struct constant_data
     uint vsm_buffer;
     uint vsm_virtual_page_table;
     uint vsm_physical_shadow_map;
-    uint shadow_light_index;
-    uint shadow_light_buffer;
+    uint vsm_id;
     float normal_bias;
     float constant_bias;
     uint sample_count;
@@ -96,13 +95,7 @@ float fs_main(vs_output input) : SV_TARGET
         return 0.0;
     }
 
-    StructuredBuffer<light_data> lights = ResourceDescriptorHeap[scene.light_buffer];
-    StructuredBuffer<uint2> shadow_lights = ResourceDescriptorHeap[constant.shadow_light_buffer];
-
-    uint light_id = shadow_lights[constant.shadow_light_index].x;
-    uint vsm_id = shadow_lights[constant.shadow_light_index].y;
-
-    light_data light = lights[light_id];
+    uint vsm_id = constant.vsm_id;
 
     float3 position_ws = reconstruct_position(depth, input.uv, camera.matrix_vp_inv).xyz;
 
@@ -115,7 +108,7 @@ float fs_main(vs_output input) : SV_TARGET
     StructuredBuffer<uint> virtual_page_table = ResourceDescriptorHeap[constant.vsm_virtual_page_table];
     Texture2D<uint> physical_shadow_map = ResourceDescriptorHeap[constant.vsm_physical_shadow_map];
 
-    uint cascade = get_directional_cascade(length(position_ws - camera.position));
+    uint cascade = get_clipmap_cascade(length(position_ws - camera.position));
 
     StructuredBuffer<vsm_data> vsms = ResourceDescriptorHeap[constant.vsm_buffer];
     vsm_data vsm = vsms[vsm_id + cascade];

@@ -106,11 +106,6 @@ bool vsm_cull(
             float width = page_aabb.z - page_aabb.x;
             float height = page_aabb.w - page_aabb.y;
 
-            if (width < 1.0 || height < 1.0)
-            {
-                continue;
-            }
-
 #ifdef USE_OCCLUSION
             uint physical_page_index = get_physical_page_index(virtual_page.physical_page_coord);
             vsm_physical_page physical_page = vsm_physical_page::unpack(physical_page_table[physical_page_index]);

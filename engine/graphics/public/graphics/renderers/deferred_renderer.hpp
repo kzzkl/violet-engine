@@ -121,7 +121,7 @@ private:
     rdg_buffer* m_vsm_physical_page_table{nullptr};
     rdg_texture* m_vsm_physical_shadow_map{nullptr};
     rdg_texture* m_vsm_hzb{nullptr};
-    rdg_buffer* m_vsm_directional_buffer{nullptr};
+    rdg_buffer* m_vsm_clipmap_buffer{nullptr};
 
     rdg_texture* m_sky_view_lut{nullptr};
     rdg_texture* m_aerial_perspective_lut{nullptr};

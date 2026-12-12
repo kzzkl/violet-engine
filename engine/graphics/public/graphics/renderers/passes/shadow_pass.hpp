@@ -27,7 +27,7 @@ public:
         rdg_buffer* physical_page_table{nullptr};
         rdg_texture* physical_shadow_map{nullptr};
         rdg_texture* hzb{nullptr};
-        rdg_buffer* vsm_directional_buffer{nullptr};
+        rdg_buffer* vsm_clipmap_buffer{nullptr};
 
         rdg_buffer* lru_state;
         rdg_buffer* lru_buffer;

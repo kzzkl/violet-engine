@@ -92,12 +92,12 @@ static constexpr float RAD_TO_DEG = 180.0f / PI;
 }
 
 template <typename T = float>
-[[nodiscard]] static inline T round(float value)
+[[nodiscard]] static constexpr T round(float value)
 {
     return static_cast<T>(std::round(value));
 }
 
-[[nodiscard]] static inline std::uint32_t next_power_of_two(std::uint32_t value)
+[[nodiscard]] static constexpr std::uint32_t next_power_of_two(std::uint32_t value)
 {
     if (value == 0)
     {
@@ -114,7 +114,7 @@ template <typename T = float>
     return value + 1;
 }
 
-[[nodiscard]] static inline bool is_power_of_two(std::uint32_t value)
+[[nodiscard]] static constexpr bool is_power_of_two(std::uint32_t value)
 {
     return (value & (value - 1)) == 0;
 }

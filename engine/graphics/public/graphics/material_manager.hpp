@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/allocator.hpp"
+#include "graphics/gpu_buffer_uploader.hpp"
 #include "graphics/material.hpp"
 #include "graphics/render_graph/rdg_pipeline.hpp"
 #include "graphics/resources/persistent_buffer.hpp"
@@ -51,7 +52,6 @@ private:
     friend class material_manager;
 };
 
-class gpu_buffer_uploader;
 class material_manager
 {
 public:
@@ -107,7 +107,7 @@ public:
         return static_cast<std::uint32_t>(m_resolves.size());
     }
 
-    void upload(gpu_buffer_uploader* uploader);
+    void upload(gpu_buffer_uploader& uploader);
     void update_constant(material_id material_id, const void* data, std::size_t size);
 
     void mark_dirty(material_id material_id);

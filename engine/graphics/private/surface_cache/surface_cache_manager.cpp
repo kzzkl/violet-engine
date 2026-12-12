@@ -1,5 +1,4 @@
 #include "surface_cache/surface_cache_manager.hpp"
-#include "gpu_buffer_uploader.hpp"
 #include "math/math.hpp"
 #include "surface_cache/surface_cache_common.hpp"
 #include <algorithm>
@@ -241,12 +240,13 @@ void surface_cache_manager::remove_surface_cache(render_id surface_cache_id)
     m_surface_caches.remove(surface_cache_id);
 }
 
-void surface_cache_manager::upload(gpu_buffer_uploader* uploader)
+void surface_cache_manager::upload(gpu_buffer_uploader& uploader)
 {
-    m_surface_caches.update(
-        [&](const surface_cache& surface_cache) -> surface_cache::gpu_type
+    m_surface_caches.upload(
+        uploader,
+        [&](const surface_cache& surface_cache, surface_cache::fields& fields)
         {
-            surface_cache::gpu_type data = {
+            surface_cache::field data = {
                 .extent = surface_cache.width | (surface_cache.height << 16),
                 .page_count = surface_cache.page_count_x | (surface_cache.page_count_y << 16),
             };
@@ -271,22 +271,7 @@ void surface_cache_manager::upload(gpu_buffer_uploader* uploader)
                 data.pages[i] = position.x | (position.y << 16);
             }
 
-            return data;
-        },
-        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-        {
-            rhi_buffer_region region = {
-                .offset = offset,
-                .size = size,
-            };
-
-            uploader->upload(
-                buffer,
-                data,
-                size,
-                region,
-                RHI_PIPELINE_STAGE_COMPUTE,
-                RHI_ACCESS_SHADER_READ);
+            fields.set(data);
         });
 }
 

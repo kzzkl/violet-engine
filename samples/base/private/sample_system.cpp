@@ -372,8 +372,9 @@ entity sample_system::load_model(std::string_view model_path, load_options optio
 
             for (std::size_t j = 0; j < mesh_data.sections.size(); ++j)
             {
-                std::size_t material_index =
-                    mesh_data.materials[j] == -1 ? 0 : mesh_data.materials[j] + material_offset;
+                std::size_t material_index = mesh_data.materials[j] == 0xFFFFFFFF ?
+                                                 0 :
+                                                 mesh_data.materials[j] + material_offset;
 
                 entity_mesh.sections.push_back({
                     .index = mesh_data.sections[j],

@@ -371,8 +371,8 @@ void deferred_renderer::prepare_rdg_resources(render_graph& graph)
         shadow_module.get_physical_shadow_map(),
         RHI_TEXTURE_LAYOUT_GENERAL,
         RHI_TEXTURE_LAYOUT_GENERAL);
-    m_vsm_directional_buffer =
-        graph.add_buffer("VSM Directional Buffer", shadow_module.get_clipmap_buffer());
+    m_vsm_clipmap_buffer =
+        graph.add_buffer("VSM Clipmap Buffer", shadow_module.get_clipmap_buffer());
 
     if (shadow_module.get_hzb() != nullptr)
     {
@@ -537,7 +537,7 @@ void deferred_renderer::add_shadow_pass(render_graph& graph)
         .physical_page_table = m_vsm_physical_page_table,
         .physical_shadow_map = m_vsm_physical_shadow_map,
         .hzb = m_vsm_hzb,
-        .vsm_directional_buffer = m_vsm_directional_buffer,
+        .vsm_clipmap_buffer = m_vsm_clipmap_buffer,
         .lru_state = graph.add_buffer("VSM LRU State", vsm->get_lru_state()),
         .lru_buffer = graph.add_buffer("VSM LRU Buffer", vsm->get_lru_buffer()),
         .lru_curr_index = vsm->get_curr_lru_index(),

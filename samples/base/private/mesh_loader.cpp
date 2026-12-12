@@ -696,7 +696,7 @@ bool mesh_loader::load(
     options |= compress_textures ? (1 << 2) : 0;
     options |= generate_distance_field ? (1 << 3) : 0;
     std::string cache_path =
-        std::format("{}/{}.{}.mesh", cache_dir, file.filename().string(), options);
+        std::format("{}/{}.{:02x}.mesh", cache_dir, file.filename().string(), options);
 
     if (fs::exists(cache_path))
     {

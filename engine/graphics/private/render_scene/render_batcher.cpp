@@ -1,5 +1,4 @@
 #include "graphics/render_scene/render_batcher.hpp"
-#include "gpu_buffer_uploader.hpp"
 #include "graphics/geometry_manager.hpp"
 #include "graphics/material_manager.hpp"
 #include <bitset>
@@ -186,51 +185,23 @@ void render_batcher::update(gpu_buffer_uploader& uploader)
             RHI_PIPELINE_STAGE_COMPUTE,
             RHI_ACCESS_SHADER_READ);
 
-        m_section_batches.update(
-            [&](const section_batch& section_batch) -> section_batch::gpu_type
+        m_section_batches.upload(
+            uploader,
+            [&](const section_batch& section_batch, section_batch::fields& fields)
             {
-                return {
+                fields.set<section_batch::field>({
                     .section_id = section_batch.section_id,
                     .geometry_batch_id = section_batch.geometry_batch_id,
-                };
-            },
-            [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-            {
-                rhi_buffer_region region = {
-                    .offset = offset,
-                    .size = size,
-                };
-
-                uploader.upload(
-                    buffer,
-                    data,
-                    size,
-                    region,
-                    RHI_PIPELINE_STAGE_COMPUTE,
-                    RHI_ACCESS_SHADER_READ);
+                });
             });
 
-        m_cluster_batches.update(
-            [&](const cluster_batch& cluster_batch) -> cluster_batch::gpu_type
+        m_cluster_batches.upload(
+            uploader,
+            [&](const cluster_batch& cluster_batch, cluster_batch::fields& fields)
             {
-                return {
+                fields.set<cluster_batch::field>({
                     .geometry_batch_id = cluster_batch.geometry_batch_id,
-                };
-            },
-            [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-            {
-                rhi_buffer_region region = {
-                    .offset = offset,
-                    .size = size,
-                };
-
-                uploader.upload(
-                    buffer,
-                    data,
-                    size,
-                    region,
-                    RHI_PIPELINE_STAGE_COMPUTE,
-                    RHI_ACCESS_SHADER_READ);
+                });
             });
     }
 

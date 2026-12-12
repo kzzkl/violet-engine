@@ -20,11 +20,11 @@ public:
         return m_distance_fields[distance_field_id].volume_bounds;
     }
 
-    void upload(gpu_buffer_uploader* uploader);
+    void upload(gpu_buffer_uploader& uploader);
 
     rhi_buffer* get_distance_field_buffer() const
     {
-        return m_distance_fields.get_buffer()->get_rhi();
+        return m_distance_fields.get_buffer();
     }
 
     rhi_buffer* get_brick_table() const
@@ -42,13 +42,20 @@ private:
 
     struct gpu_distance_field
     {
-        struct gpu_type
+        struct field
         {
+            static constexpr rhi_pipeline_stage_flags stages = RHI_PIPELINE_STAGE_COMPUTE;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
+            static constexpr std::string_view name = "Distance Field";
+
             vec3u brick_count;
             std::uint32_t brick_table_offset;
             vec3f volume_extent_sdf;
             float max_distance_sdf;
         };
+
+        using fields = gpu_element_fields<field>;
 
         vec3u brick_count;
         box3f volume_bounds;

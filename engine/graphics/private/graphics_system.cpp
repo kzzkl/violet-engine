@@ -7,7 +7,6 @@
 #include "distance_field/distance_field_manager.hpp"
 #include "environment_system.hpp"
 #include "extensions/core_extension.hpp"
-#include "gpu_buffer_uploader.hpp"
 #include "graphics/extensions/ray_tracing_extension.hpp"
 #include "graphics/geometry_manager.hpp"
 #include "graphics/graphics_config.hpp"
@@ -127,12 +126,12 @@ bool graphics_system::initialize(const dictionary& config)
                 m_debug_drawer->tick();
 #endif
 
-                device.get_material_manager()->upload(m_gpu_buffer_uploader.get());
-                device.get_geometry_manager()->upload(m_gpu_buffer_uploader.get());
-                device.get_distance_field_manager()->upload(m_gpu_buffer_uploader.get());
+                device.get_material_manager()->upload(*m_gpu_buffer_uploader);
+                device.get_geometry_manager()->upload(*m_gpu_buffer_uploader);
+                device.get_distance_field_manager()->upload(*m_gpu_buffer_uploader);
 
                 get_system<skinning_system>().pre_update();
-                device.get_geometry_manager()->upload(m_gpu_buffer_uploader.get());
+                device.get_geometry_manager()->upload(*m_gpu_buffer_uploader);
 
                 get_system<mesh_system>().update(*m_scene_manager);
                 get_system<skinning_system>().update();
@@ -140,7 +139,7 @@ bool graphics_system::initialize(const dictionary& config)
                 get_system<environment_system>().update(*m_scene_manager);
                 get_system<camera_system>().update(*m_scene_manager);
 
-                device.get_surface_cache_manager()->upload(m_gpu_buffer_uploader.get());
+                device.get_surface_cache_manager()->upload(*m_gpu_buffer_uploader);
             });
 
     task_graph.add_task()
@@ -171,11 +170,13 @@ bool graphics_system::initialize(const dictionary& config)
     m_debug_drawer = std::make_unique<debug_drawer>(get_world());
 #endif
 
-    std::vector<rhi_parameter_binding> bindings = {{
-        .type = RHI_PARAMETER_BINDING_TYPE_STORAGE_BUFFER,
-        .stages = RHI_SHADER_STAGE_COMPUTE,
-        .size = 1,
-    }};
+    std::vector<rhi_parameter_binding> bindings = {
+        {
+            .type = RHI_PARAMETER_BINDING_TYPE_STORAGE_BUFFER,
+            .stages = RHI_SHADER_STAGE_COMPUTE,
+            .size = 1,
+        },
+    };
 
     rhi_parameter_desc parameter_desc = {
         .bindings = bindings.data(),
@@ -243,10 +244,10 @@ void graphics_system::upload_render_data(std::vector<execute_batch>& batches)
     m_scene_manager->each_scene(
         [&](render_scene& scene)
         {
-            scene.upload(m_gpu_buffer_uploader.get());
+            scene.upload(*m_gpu_buffer_uploader);
         });
 
-    m_vsm_manager->upload(m_gpu_buffer_uploader.get());
+    m_vsm_manager->upload(*m_gpu_buffer_uploader);
 
     if (m_gpu_buffer_uploader->empty())
     {

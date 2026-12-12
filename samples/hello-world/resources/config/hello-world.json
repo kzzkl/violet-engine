@@ -14,17 +14,12 @@
         },
         "models": [
             {
-                "path": "D:/Workspace/assets/models/gltf/DamagedHelmet/glTF/DamagedHelmet.gltf"
+                "path": "D:/Workspace/assets/models/gltf/Bistro.glb"
             }
         ],
         "ignore_models": [
             {
-                "path": "D:/Workspace/assets/models/gltf/Bistro.glb",
-                "position": [
-                    0,
-                    -10,
-                    0
-                ]
+                "path": "D:/Workspace/assets/models/gltf/DamagedHelmet/glTF/DamagedHelmet.gltf"
             }
         ]
     }

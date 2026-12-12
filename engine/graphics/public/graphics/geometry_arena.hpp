@@ -281,11 +281,15 @@ public:
 
             if (m_buffer_flags != 0)
             {
-                m_buffers.emplace_back(
-                    render_device::instance().create_buffer({
-                        .size = m_arena_size,
-                        .flags = m_buffer_flags,
-                    }));
+                auto buffer = render_device::instance().create_buffer({
+                    .size = m_arena_size,
+                    .flags = m_buffer_flags,
+                });
+
+                std::string name = m_name + " Arena " + std::to_string(m_buffers.size());
+                buffer->set_name(name.c_str());
+
+                m_buffers.emplace_back(std::move(buffer));
             }
 
             allocation = m_allocators.back().allocate(size);
@@ -330,9 +334,7 @@ public:
 
         assert(arena < m_allocators.size());
         assert(allocation_index < m_allocations.size());
-        assert(
-            std::find(m_free_allocations.begin(), m_free_allocations.end(), allocation_index) ==
-            m_free_allocations.end());
+        assert(std::ranges::find(m_free_allocations, allocation_index) == m_free_allocations.end());
 
         m_allocators[arena].free(m_allocations[allocation_index]);
         m_free_allocations.push_back(allocation_index);
@@ -347,6 +349,11 @@ public:
     bool is_empty() const noexcept
     {
         return m_allocations.empty();
+    }
+
+    void set_name(std::string_view name)
+    {
+        m_name = name;
     }
 
 private:
@@ -365,5 +372,7 @@ private:
     std::uint32_t m_max_allocation_size{0};
 
     rhi_buffer_flags m_buffer_flags{0};
+
+    std::string m_name{"Geometry"};
 };
 } // namespace violet

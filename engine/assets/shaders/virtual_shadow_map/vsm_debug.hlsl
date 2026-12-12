@@ -11,7 +11,7 @@ struct constant_data
     uint vsm_info;
     uint vsm_buffer;
     uint virtual_page_table;
-    uint vsm_directional_buffer;
+    uint vsm_clipmap_buffer;
     uint light_id;
 };
 PushConstant(constant_data, constant);
@@ -54,7 +54,7 @@ void debug_info(uint3 dtid : SV_DispatchThreadID)
 {
     RWStructuredBuffer<debug_data> debug_infos = ResourceDescriptorHeap[constant.debug_info];
 
-    StructuredBuffer<uint> directional_vsms = ResourceDescriptorHeap[constant.vsm_directional_buffer];
+    StructuredBuffer<uint> clipmaps = ResourceDescriptorHeap[constant.vsm_clipmap_buffer];
     StructuredBuffer<light_data> lights = ResourceDescriptorHeap[scene.light_buffer];
     StructuredBuffer<vsm_data> vsms = ResourceDescriptorHeap[constant.vsm_buffer];
     StructuredBuffer<uint> virtual_page_table = ResourceDescriptorHeap[constant.virtual_page_table];
@@ -68,7 +68,7 @@ void debug_info(uint3 dtid : SV_DispatchThreadID)
     if (light.type == LIGHT_DIRECTIONAL)
     {
         uint2 virtual_page_coord = dtid.xy;
-        uint vsm_id = get_directional_vsm_id(directional_vsms, 0, camera.camera_id);
+        uint vsm_id = get_clipmap_vsm_id(clipmaps, 0, camera.camera_id);
 
         for (int cascade = 0; cascade < 16; ++cascade)
         {
@@ -130,7 +130,7 @@ void debug_page(uint3 dtid : SV_DispatchThreadID)
         return;
     }
 
-    StructuredBuffer<uint> directional_vsms = ResourceDescriptorHeap[constant.vsm_directional_buffer];
+    StructuredBuffer<uint> clipmaps = ResourceDescriptorHeap[constant.vsm_clipmap_buffer];
     StructuredBuffer<light_data> lights = ResourceDescriptorHeap[scene.light_buffer];
     StructuredBuffer<vsm_data> vsms = ResourceDescriptorHeap[constant.vsm_buffer];
     RWTexture2D<float4> debug_output = ResourceDescriptorHeap[constant.debug_output];
@@ -146,8 +146,8 @@ void debug_page(uint3 dtid : SV_DispatchThreadID)
 
     if (light.type == LIGHT_DIRECTIONAL)
     {
-        uint cascade = get_directional_cascade(length(position_ws.xyz - camera.position));
-        uint vsm_id = get_directional_vsm_id(directional_vsms, 0, camera.camera_id) + cascade;
+        uint cascade = get_clipmap_cascade(length(position_ws.xyz - camera.position));
+        uint vsm_id = get_clipmap_vsm_id(clipmaps, 0, camera.camera_id) + cascade;
 
         vsm_data vsm = vsms[vsm_id];
 
@@ -184,7 +184,7 @@ void debug_page_cache(uint3 dtid : SV_DispatchThreadID)
         return;
     }
 
-    StructuredBuffer<uint> directional_vsms = ResourceDescriptorHeap[constant.vsm_directional_buffer];
+    StructuredBuffer<uint> clipmaps = ResourceDescriptorHeap[constant.vsm_clipmap_buffer];
     StructuredBuffer<light_data> lights = ResourceDescriptorHeap[scene.light_buffer];
     StructuredBuffer<vsm_data> vsms = ResourceDescriptorHeap[constant.vsm_buffer];
     StructuredBuffer<uint> virtual_page_table = ResourceDescriptorHeap[constant.virtual_page_table];
@@ -201,8 +201,8 @@ void debug_page_cache(uint3 dtid : SV_DispatchThreadID)
 
     if (light.type == LIGHT_DIRECTIONAL)
     {
-        uint cascade = get_directional_cascade(length(position_ws.xyz - camera.position));
-        uint vsm_id = get_directional_vsm_id(directional_vsms, 0, camera.camera_id) + cascade;
+        uint cascade = get_clipmap_cascade(length(position_ws.xyz - camera.position));
+        uint vsm_id = get_clipmap_vsm_id(clipmaps, 0, camera.camera_id) + cascade;
 
         vsm_data vsm = vsms[vsm_id];
 

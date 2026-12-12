@@ -1,5 +1,4 @@
 #include "distance_field/distance_field_manager.hpp"
-#include "gpu_buffer_uploader.hpp"
 #include <cstddef>
 
 namespace violet
@@ -87,7 +86,7 @@ void distance_field_manager::remove_distance_field(render_id distance_field_id)
     m_distance_fields.remove(distance_field_id);
 }
 
-void distance_field_manager::upload(gpu_buffer_uploader* uploader)
+void distance_field_manager::upload(gpu_buffer_uploader& uploader)
 {
     for (const auto& request : m_upload_queue)
     {
@@ -142,8 +141,9 @@ void distance_field_manager::upload(gpu_buffer_uploader* uploader)
 
     m_upload_queue.clear();
 
-    m_distance_fields.update(
-        [&](const gpu_distance_field& distance_field) -> gpu_distance_field::gpu_type
+    m_distance_fields.upload(
+        uploader,
+        [&](const gpu_distance_field& distance_field, gpu_distance_field::fields& fields)
         {
             vec3f volume_extent_ms = box::get_extent(distance_field.volume_bounds);
             vec3f volume_extent_ms_max = vector::max(volume_extent_ms);
@@ -151,28 +151,13 @@ void distance_field_manager::upload(gpu_buffer_uploader* uploader)
             vec3f voxel_extent_sdf =
                 volume_extent_sdf / vec3f(distance_field.brick_count) / SDF_UNIQUE_BRICK_SIZE;
 
-            return {
+            fields.set<gpu_distance_field::field>({
                 .brick_count = distance_field.brick_count,
                 .brick_table_offset = distance_field.brick_table.offset /
                                       static_cast<std::uint32_t>(sizeof(std::uint32_t)),
                 .volume_extent_sdf = volume_extent_sdf,
                 .max_distance_sdf = vector::length(voxel_extent_sdf * SDF_MAX_DISTANCE_VOXEL_COUNT),
-            };
-        },
-        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-        {
-            rhi_buffer_region region = {
-                .offset = offset,
-                .size = size,
-            };
-
-            uploader->upload(
-                buffer,
-                data,
-                size,
-                region,
-                RHI_PIPELINE_STAGE_COMPUTE,
-                RHI_ACCESS_SHADER_READ);
+            });
         });
 }
 } // namespace violet

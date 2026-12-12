@@ -1,5 +1,4 @@
 #include "virtual_shadow_map/vsm_manager.hpp"
-#include "gpu_buffer_uploader.hpp"
 #include "math/matrix.hpp"
 #include "virtual_shadow_map/vsm_common.hpp"
 
@@ -9,8 +8,6 @@ vsm_manager::vsm_manager(bool enable_occlusion)
     : m_vsms(256)
 {
     auto& device = render_device::instance();
-
-    m_vsms.set_name("VSM Buffer");
 
     m_virtual_page_table = device.create_buffer({
         .size = sizeof(std::uint32_t) * MAX_VSM_COUNT * VSM_VIRTUAL_PAGE_TABLE_PAGE_COUNT,
@@ -181,12 +178,13 @@ void vsm_manager::set_vsm(render_id vsm_id, const vsm_directional_light_data& li
     }
 }
 
-void vsm_manager::upload(gpu_buffer_uploader* uploader)
+void vsm_manager::upload(gpu_buffer_uploader& uploader)
 {
-    m_vsms.update(
-        [](const gpu_vsm& vsm) -> gpu_vsm::gpu_type
+    m_vsms.upload(
+        uploader,
+        [](const gpu_vsm& vsm, gpu_vsm::fields& fields)
         {
-            return {
+            fields.set<gpu_vsm::field>({
                 .page_coord = vsm.page_coord,
                 .cache_epoch = vsm.cache_epoch,
                 .view_z_radius = vsm.view_z_radius,
@@ -197,22 +195,7 @@ void vsm_manager::upload(gpu_buffer_uploader* uploader)
                 .texel_size_inv = 1.0f / vsm.texel_size,
                 .cascade_index = vsm.cascade_index,
                 .cascade_count = vsm.cascade_count,
-            };
-        },
-        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-        {
-            rhi_buffer_region region = {
-                .offset = offset,
-                .size = size,
-            };
-
-            uploader->upload(
-                buffer,
-                data,
-                size,
-                region,
-                RHI_PIPELINE_STAGE_COMPUTE,
-                RHI_ACCESS_SHADER_READ);
+            });
         });
 }
 

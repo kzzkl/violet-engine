@@ -10,7 +10,7 @@ struct constant_data
     uint visible_vsm_list;
     uint virtual_pages_indirect_args;
     uint camera_id;
-    uint vsm_directional_buffer;
+    uint vsm_clipmap_buffer;
 };
 PushConstant(constant_data, constant);
 
@@ -41,9 +41,8 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
 
     if (light.type == LIGHT_DIRECTIONAL)
     {
-        StructuredBuffer<uint> directional_vsms = ResourceDescriptorHeap[constant.vsm_directional_buffer];
-
-        uint vsm_id = get_directional_vsm_id(directional_vsms, vsm_address, constant.camera_id);
+        StructuredBuffer<uint> clipmaps = ResourceDescriptorHeap[constant.vsm_clipmap_buffer];
+        uint vsm_id = get_clipmap_vsm_id(clipmaps, vsm_address, constant.camera_id);
 
         uint light_index = 0;
         InterlockedAdd(vsm_info[0].visible_light_count, 1, light_index);

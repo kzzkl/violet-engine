@@ -37,11 +37,10 @@ vs_output vs_main(uint vertex_id : SV_VertexID, uint cluster_id : SV_InstanceID)
 
     mesh mesh;
 
-    mesh.data.matrix_m = float4x4(
+    mesh.data.matrix_m = float3x4(
         1, 0, 0, 0,
         0, 1, 0, 0,
-        0, 0, 1, 0,
-        0, 0, 0, 1);
+        0, 0, 1, 0);
 
     mesh.material_address = constant.material_address;
 

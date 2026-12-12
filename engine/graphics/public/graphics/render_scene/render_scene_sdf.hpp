@@ -44,7 +44,7 @@ public:
 
     rhi_buffer* get_mesh_buffer() const
     {
-        return m_meshes.get_buffer()->get_rhi();
+        return m_meshes.get_buffer();
     }
 
     std::uint32_t get_mesh_count() const
@@ -54,7 +54,7 @@ public:
 
     rhi_buffer* get_invalidation_regions_buffer() const
     {
-        return m_invalidation_regions.get_buffer()->get_rhi();
+        return m_invalidation_regions.get_buffer();
     }
 
     std::uint32_t get_invalidation_region_count() const
@@ -78,7 +78,7 @@ public:
 
     rhi_buffer* get_clipmap_levels_buffer() const
     {
-        return m_clipmap_levels.get_buffer()->get_rhi();
+        return m_clipmap_levels.get_buffer();
     }
 
 private:
@@ -101,8 +101,12 @@ private:
 
     struct clipmap_level_data
     {
-        struct gpu_type
+        struct field
         {
+            static constexpr rhi_pipeline_stage_flags stages =
+                RHI_PIPELINE_STAGE_VERTEX | RHI_PIPELINE_STAGE_COMPUTE;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
             vec3f position;
             std::uint32_t level;
             vec3u origin_wrapped;
@@ -112,6 +116,8 @@ private:
             float voxel_extent;
             float max_distance;
         };
+
+        using fields = gpu_element_fields<field>;
 
         vec3i center;
         std::uint32_t level;
@@ -124,8 +130,12 @@ private:
 
     struct mesh_data
     {
-        struct gpu_type
+        struct field
         {
+            static constexpr rhi_pipeline_stage_flags stages =
+                RHI_PIPELINE_STAGE_VERTEX | RHI_PIPELINE_STAGE_COMPUTE;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
             mat4f world_to_volume;
             mat4f volume_to_world;
             vec4f volume_to_world_scale;
@@ -134,6 +144,8 @@ private:
             vec3f volume_bounds_max;
             std::uint32_t surface_cache_id;
         };
+
+        using fields = gpu_element_fields<field>;
 
         geometry* geometry;
         std::vector<std::pair<std::uint32_t, material*>> materials;
@@ -146,13 +158,19 @@ private:
 
     struct invalidation_region
     {
-        struct gpu_type
+        struct field
         {
+            static constexpr rhi_pipeline_stage_flags stages =
+                RHI_PIPELINE_STAGE_VERTEX | RHI_PIPELINE_STAGE_COMPUTE;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
             vec3f bounding_box_min;
             std::uint32_t padding0;
             vec3f bounding_box_max;
             std::uint32_t padding1;
         };
+
+        using fields = gpu_element_fields<field>;
 
         box3f bounding_box;
     };
@@ -161,7 +179,6 @@ private:
     void allocate_clipmaps(render_scene_context& context);
     void update_clipmap(render_scene_context& context, gpu_buffer_uploader& uploader);
 
-    void update_surface_caches(gpu_buffer_uploader& uploader);
     void update_meshes(gpu_buffer_uploader& uploader);
     void update_invalidation_regions(gpu_buffer_uploader& uploader);
 

@@ -3,13 +3,12 @@
 #include "gpu_array.hpp"
 #include "graphics/geometry.hpp"
 #include "graphics/geometry_arena.hpp"
-#include "graphics/resources/persistent_buffer.hpp"
+#include "graphics/gpu_buffer_uploader.hpp"
 #include "math/sphere.hpp"
 #include <mutex>
 
 namespace violet
 {
-class gpu_buffer_uploader;
 class gpu_geometry_buffer;
 
 enum geometry_buffer_type
@@ -60,21 +59,21 @@ public:
     rhi_buffer* get_cluster_stream() const;
     std::uint32_t get_cluster_stream_offset(geometry_id geometry_id) const;
 
-    void upload(gpu_buffer_uploader* uploader);
+    void upload(gpu_buffer_uploader& uploader);
 
     void mark_dirty(geometry_id geometry_id);
 
-    raw_buffer* get_section_buffer() const noexcept
+    rhi_buffer* get_section_buffer() const noexcept
     {
         return m_sections.get_buffer();
     }
 
-    raw_buffer* get_cluster_buffer() const noexcept
+    rhi_buffer* get_cluster_buffer() const noexcept
     {
         return m_clusters.get_buffer();
     }
 
-    raw_buffer* get_cluster_node_buffer() const noexcept
+    rhi_buffer* get_cluster_node_buffer() const noexcept
     {
         return m_cluster_nodes.get_buffer();
     }
@@ -106,8 +105,14 @@ private:
 
     struct gpu_section
     {
-        struct gpu_type
+        struct field
         {
+            static constexpr rhi_pipeline_stage_flags stages =
+                RHI_PIPELINE_STAGE_COMPUTE | RHI_PIPELINE_STAGE_VERTEX;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
+            static constexpr std::string_view name = "Section Buffer";
+
             std::array<std::uint32_t, 8> attributes; // bit 0: shared flag, bits 1-32: offset
 
             std::uint32_t index_offset;
@@ -120,6 +125,8 @@ private:
             std::uint32_t index_buffer;
         };
 
+        using fields = gpu_element_fields<field>;
+
         section_id section_id;
         geometry_id geometry_id;
 
@@ -131,14 +138,21 @@ private:
 
     struct gpu_cluster
     {
-        struct gpu_type
+        struct field
         {
+            static constexpr rhi_pipeline_stage_flags stages = RHI_PIPELINE_STAGE_COMPUTE;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
+            static constexpr std::string_view name = "Cluster Buffer";
+
             vec4f lod_bounds;
             vec3f bounds_center;
             float lod_error;
             vec3f bounds_extent;
             std::uint32_t stream_offset;
         };
+
+        using fields = gpu_element_fields<field>;
 
         box3f bounds;
 
@@ -150,8 +164,13 @@ private:
 
     struct gpu_cluster_node
     {
-        struct gpu_type
+        struct field
         {
+            static constexpr rhi_pipeline_stage_flags stages = RHI_PIPELINE_STAGE_COMPUTE;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
+            static constexpr std::string_view name = "Cluster Node Buffer";
+
             vec4f lod_bounds;
 
             float min_lod_error;
@@ -165,6 +184,8 @@ private:
 
             std::uint32_t padding0;
         };
+
+        using fields = gpu_element_fields<field>;
 
         box3f bounds;
 

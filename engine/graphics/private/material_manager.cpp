@@ -1,5 +1,4 @@
 #include "graphics/material_manager.hpp"
-#include "gpu_buffer_uploader.hpp"
 #include "math/math.hpp"
 #include <cassert>
 #include <utility>
@@ -274,7 +273,7 @@ shading_model* material_manager::get_shading_model(render_id shading_model_id) c
     return m_shading_models[shading_model_id].get();
 }
 
-void material_manager::upload(gpu_buffer_uploader* uploader)
+void material_manager::upload(gpu_buffer_uploader& uploader)
 {
     if (m_dirty_materials.empty())
     {

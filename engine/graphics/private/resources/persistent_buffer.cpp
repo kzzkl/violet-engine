@@ -1,5 +1,4 @@
 #include "graphics/resources/persistent_buffer.hpp"
-#include "gpu_buffer_uploader.hpp"
 #include <limits>
 
 namespace violet
@@ -41,7 +40,7 @@ void persistent_buffer::copy(const void* data, std::size_t size, std::size_t off
 }
 
 void persistent_buffer::upload(
-    gpu_buffer_uploader* uploader,
+    gpu_buffer_uploader& uploader,
     rhi_pipeline_stage_flags stages,
     rhi_access_flags access)
 {
@@ -58,7 +57,7 @@ void persistent_buffer::upload(
             .size = command.size,
         };
 
-        uploader->upload(buffer, command.data, command.size, region, stages, access);
+        uploader.upload(buffer, command.data, command.size, region, stages, access);
     }
 
     m_copy_queue.clear();

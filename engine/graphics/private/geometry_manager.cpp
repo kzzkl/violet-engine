@@ -1,12 +1,11 @@
 #include "graphics/geometry_manager.hpp"
-#include "gpu_buffer_uploader.hpp"
 #include "graphics/extensions/ray_tracing_extension.hpp"
 
 namespace violet
 {
 geometry_manager::geometry_manager()
-    : m_clusters(16 * 1024 * 1024),
-      m_cluster_nodes(2 * 1024 * 1024)
+    : m_clusters(64, 16 * 1024 * 1024),
+      m_cluster_nodes(64, 2 * 1024 * 1024)
 {
     auto& device = render_device::instance();
 
@@ -26,16 +25,21 @@ geometry_manager::geometry_manager()
         16,
         64,
         m_buffer_flags[GEOMETRY_BUFFER_MESH_VERTEX]);
+    m_mesh_vertex_pool->set_name("Mesh Vertex");
+
     m_mesh_index_pool = std::make_unique<geometry_arena_pool<slab_allocator>>(
         32 * 1024 * 1024,
         4,
         64,
         m_buffer_flags[GEOMETRY_BUFFER_MESH_INDEX]);
+    m_mesh_index_pool->set_name("Mesh Index");
+
     m_cluster_stream = std::make_unique<geometry_arena_pool<page_allocator>>(
         1024 * 1024 * 1024,
         16,
         1,
         m_buffer_flags[GEOMETRY_BUFFER_CLUSTER_STREAM]);
+    m_cluster_stream->set_name("Cluster Stream");
 }
 
 geometry_manager::~geometry_manager() {}
@@ -254,7 +258,7 @@ std::uint32_t geometry_manager::get_cluster_stream_offset(geometry_id geometry_i
     return geometry.arenas[GEOMETRY_BUFFER_CLUSTER_STREAM].offset;
 }
 
-void geometry_manager::upload(gpu_buffer_uploader* uploader)
+void geometry_manager::upload(gpu_buffer_uploader& uploader)
 {
     if (m_dirty_geometries.empty())
     {
@@ -294,7 +298,7 @@ void geometry_manager::upload(gpu_buffer_uploader* uploader)
             break;
         }
 
-        uploader->upload(
+        uploader.upload(
             buffer,
             upload_request.data,
             upload_request.size,
@@ -316,13 +320,14 @@ void geometry_manager::upload(gpu_buffer_uploader* uploader)
         return vertex_offset + attribute_offset;
     };
 
-    m_sections.update(
-        [&](const gpu_section& gpu_section) -> gpu_section::gpu_type
+    m_sections.upload(
+        uploader,
+        [&](const gpu_section& gpu_section, gpu_section::fields& fields)
         {
             const auto* geometry = m_geometries[gpu_section.geometry_id.get_index()].geometry;
             const auto& section = geometry->get_section(gpu_section.section_index);
 
-            gpu_section::gpu_type data = {
+            gpu_section::field data = {
                 .bounds_center = (section.bounding_box.min + section.bounding_box.max) * 0.5f,
                 .bounds_extent = (section.bounding_box.max - section.bounding_box.min) * 0.5f,
             };
@@ -391,55 +396,27 @@ void geometry_manager::upload(gpu_buffer_uploader* uploader)
                 data.cluster_root = 0xFFFFFFFF;
             }
 
-            return data;
-        },
-        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-        {
-            rhi_buffer_region region = {
-                .offset = offset,
-                .size = size,
-            };
-
-            uploader->upload(
-                buffer,
-                data,
-                size,
-                region,
-                RHI_PIPELINE_STAGE_VERTEX | RHI_PIPELINE_STAGE_COMPUTE,
-                RHI_ACCESS_SHADER_READ);
+            fields.set(data);
         });
 
-    m_clusters.update(
-        [&](const gpu_cluster& cluster) -> gpu_cluster::gpu_type
+    m_clusters.upload(
+        uploader,
+        [&](const gpu_cluster& cluster, gpu_cluster::fields& fields)
         {
-            return {
+            fields.set<gpu_cluster::field>({
                 .lod_bounds = cluster.lod_bounds,
                 .bounds_center = box::get_center(cluster.bounds),
                 .lod_error = cluster.lod_error,
                 .bounds_extent = box::get_extent(cluster.bounds) * 0.5f,
                 .stream_offset = cluster.stream_offset,
-            };
-        },
-        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-        {
-            rhi_buffer_region region = {
-                .offset = offset,
-                .size = size,
-            };
-
-            uploader->upload(
-                buffer,
-                data,
-                size,
-                region,
-                RHI_PIPELINE_STAGE_COMPUTE,
-                RHI_ACCESS_SHADER_READ);
+            });
         });
 
-    m_cluster_nodes.update(
-        [&](const gpu_cluster_node& cluster_node) -> gpu_cluster_node::gpu_type
+    m_cluster_nodes.upload(
+        uploader,
+        [&](const gpu_cluster_node& cluster_node, gpu_cluster_node::fields& fields)
         {
-            return {
+            fields.set<gpu_cluster_node::field>({
                 .lod_bounds = cluster_node.lod_bounds,
                 .min_lod_error = cluster_node.min_lod_error,
                 .max_parent_lod_error = cluster_node.max_parent_lod_error,
@@ -448,22 +425,7 @@ void geometry_manager::upload(gpu_buffer_uploader* uploader)
                 .bounds_center = box::get_center(cluster_node.bounds),
                 .child_count = cluster_node.child_count,
                 .bounds_extent = box::get_extent(cluster_node.bounds) * 0.5f,
-            };
-        },
-        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-        {
-            rhi_buffer_region region = {
-                .offset = offset,
-                .size = size,
-            };
-
-            uploader->upload(
-                buffer,
-                data,
-                size,
-                region,
-                RHI_PIPELINE_STAGE_COMPUTE,
-                RHI_ACCESS_SHADER_READ);
+            });
         });
 
     m_cluster_node_depth = 0;

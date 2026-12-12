@@ -19,13 +19,13 @@ public:
         std::span<std::pair<std::uint32_t, material*>> materials);
     void remove_surface_cache(render_id surface_cache_id);
 
-    void upload(gpu_buffer_uploader* uploader);
+    void upload(gpu_buffer_uploader& uploader);
 
     void render(render_graph& graph);
 
     rhi_buffer* get_surface_cache_buffer() const
     {
-        return m_surface_caches.get_buffer()->get_rhi();
+        return m_surface_caches.get_buffer();
     }
 
     rhi_texture* get_albedo_buffer() const
@@ -74,12 +74,19 @@ private:
 
     struct surface_cache
     {
-        struct gpu_type
+        struct field
         {
+            static constexpr rhi_pipeline_stage_flags stages = RHI_PIPELINE_STAGE_COMPUTE;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
+            static constexpr std::string_view name = "Surface Cache";
+
             std::uint32_t extent;
             std::uint32_t page_count;
             std::array<std::uint32_t, SURFACE_CACHE_FACE_MAX_PAGE_COUNT> pages;
         };
+
+        using fields = gpu_element_fields<field>;
 
         surface_flags flags{SURFACE_FLAG_NONE};
 
