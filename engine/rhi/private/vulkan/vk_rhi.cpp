@@ -183,4 +183,24 @@ void vk_rhi::destroy_acceleration_structure(rhi_acceleration_structure* accelera
 {
     m_context->get_deletion_queue()->push(acceleration_structure);
 }
+
+void vk_rhi::set_name(const char* name, rhi_texture* texture)
+{
+    static_cast<vk_texture*>(texture)->set_name(name);
+}
+
+void vk_rhi::set_name(const char* name, rhi_buffer* buffer)
+{
+    static_cast<vk_buffer*>(buffer)->set_name(name);
+}
+
+void vk_rhi::begin_label(const char* label, rhi_command* command) const
+{
+    static_cast<vk_command*>(command)->begin_label(label);
+}
+
+void vk_rhi::end_label(rhi_command* command) const
+{
+    static_cast<vk_command*>(command)->end_label();
+}
 } // namespace violet::vk

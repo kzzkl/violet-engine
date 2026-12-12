@@ -20,7 +20,7 @@ rhi_texture* transient_allocator::allocate_texture(const rhi_texture_desc& desc)
         desc,
         [](const rhi_texture_desc& desc)
         {
-            return render_device::instance().create_texture(desc);
+            return render_device::instance().create_texture("Transient Texture", desc);
         });
 }
 
@@ -42,7 +42,7 @@ rhi_buffer* transient_allocator::allocate_buffer(const rhi_buffer_desc& desc)
         desc,
         [](const rhi_buffer_desc& desc)
         {
-            return render_device::instance().create_buffer(desc);
+            return render_device::instance().create_buffer("Transient Buffer", desc);
         });
 }
 

@@ -178,7 +178,7 @@ public:
 
     static constexpr std::uint32_t max_pipeline_count = 2048;
 
-    render_batcher();
+    render_batcher(std::string_view name);
 
     virtual ~render_batcher() = default;
 
@@ -273,7 +273,7 @@ private:
     std::vector<std::uint32_t> m_geometry_batch_offsets;
     rhi_ptr<rhi_buffer> m_geometry_batch_offset_buffer;
 
-    struct section_batch
+    struct section_batch_data
     {
         struct field
         {
@@ -289,9 +289,9 @@ private:
         std::uint32_t section_id;
         std::uint32_t geometry_batch_id;
     };
-    gpu_sparse_array<section_batch> m_section_batches;
+    gpu_sparse_array<section_batch_data> m_section_batches;
 
-    struct cluster_batch
+    struct cluster_batch_data
     {
         struct field
         {
@@ -305,12 +305,14 @@ private:
 
         std::uint32_t geometry_batch_id;
     };
-    gpu_sparse_array<cluster_batch> m_cluster_batches;
+    gpu_sparse_array<cluster_batch_data> m_cluster_batches;
 
     std::uint32_t m_mesh_instance_count{0};
     std::uint32_t m_cluster_instance_count{0};
 
     dirty_flags m_dirty_flags{DIRTY_FLAG_NONE};
+
+    std::string m_name;
 };
 
 template <typename PipelineBatchKey>
@@ -319,6 +321,11 @@ class basic_batcher : public render_batcher
 public:
     using pipeline_batch_type = pipeline_batch<PipelineBatchKey>;
     using pipeline_batch_key = PipelineBatchKey;
+
+    basic_batcher(std::string_view name)
+        : render_batcher(name)
+    {
+    }
 
     const pipeline_batch_type& get_pipeline_batch(render_id pipeline_batch_id) const
     {
@@ -450,6 +457,9 @@ struct shadow_batch_key
 
 class shadow_batcher : public basic_batcher<shadow_batch_key>
 {
+public:
+    shadow_batcher();
+
 private:
     shadow_batch_key get_pipeline_batch_key(const instance_info& instance) const override;
 };

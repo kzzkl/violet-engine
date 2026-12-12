@@ -12,7 +12,7 @@ class distance_field_manager
 public:
     distance_field_manager();
 
-    render_id add_distance_field(const distance_field& distance_field_data);
+    render_id add_distance_field(const distance_field& distance_field);
     void remove_distance_field(render_id distance_field_id);
 
     const box3f& get_volume_bounds(render_id distance_field_id) const
@@ -40,7 +40,7 @@ public:
 private:
     static constexpr std::uint32_t block_size = 16;
 
-    struct gpu_distance_field
+    struct distance_field_data
     {
         struct field
         {
@@ -82,7 +82,7 @@ private:
         return coord;
     }
 
-    gpu_sparse_array<gpu_distance_field> m_distance_fields;
+    gpu_sparse_array<distance_field_data> m_distance_fields;
 
     std::unique_ptr<persistent_buffer> m_brick_table;
     std::unique_ptr<persistent_texture> m_brick_atlas;

@@ -25,14 +25,16 @@ public:
 private:
     void on_enable() override
     {
-        m_exposure = render_device::instance().create_texture({
-            .extent = {.width = 1, .height = 1},
-            .format = RHI_FORMAT_R32_FLOAT,
-            .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE,
-            .level_count = 1,
-            .layer_count = 1,
-            .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
-        });
+        m_exposure = render_device::instance().create_texture(
+            "Eye Adaptation Exposure",
+            {
+                .extent = {.width = 1, .height = 1},
+                .format = RHI_FORMAT_R32_FLOAT,
+                .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE,
+                .level_count = 1,
+                .layer_count = 1,
+                .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
+            });
     }
 
     void on_disable() override

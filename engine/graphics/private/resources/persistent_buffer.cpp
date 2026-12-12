@@ -3,13 +3,20 @@
 
 namespace violet
 {
-persistent_buffer::persistent_buffer(std::size_t initial_size, rhi_buffer_flags flags)
-    : m_allocator(std::numeric_limits<std::uint32_t>::max())
+persistent_buffer::persistent_buffer(
+    std::string_view name,
+    std::size_t initial_size,
+    rhi_buffer_flags flags)
+    : m_allocator(std::numeric_limits<std::uint32_t>::max()),
+      m_name(name)
 {
-    set_buffer({
-        .size = initial_size,
-        .flags = flags | RHI_BUFFER_TRANSFER_SRC | RHI_BUFFER_TRANSFER_DST,
-    });
+    set_buffer(
+        render_device::instance().create_buffer(
+            m_name,
+            {
+                .size = initial_size,
+                .flags = flags | RHI_BUFFER_TRANSFER_SRC | RHI_BUFFER_TRANSFER_DST,
+            }));
 }
 
 buffer_allocation persistent_buffer::allocate(std::size_t size)
@@ -75,10 +82,12 @@ void persistent_buffer::reserve(rhi_pipeline_stage_flags stages, rhi_access_flag
 
     auto& device = render_device::instance();
 
-    auto new_buffer = device.create_buffer({
-        .size = new_buffer_size,
-        .flags = old_buffer->get_flags(),
-    });
+    auto new_buffer = device.create_buffer(
+        m_name,
+        {
+            .size = new_buffer_size,
+            .flags = old_buffer->get_flags(),
+        });
 
     rhi_command* command = device.allocate_command();
 

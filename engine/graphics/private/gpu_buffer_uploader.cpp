@@ -155,7 +155,8 @@ gpu_buffer_uploader::staging_page& gpu_buffer_uploader::allocate_staging_page(
 
             m_staging_pages.emplace_back(
                 staging_page{
-                    .buffer = device.create_buffer(staging_buffer_desc),
+                    .buffer =
+                        device.create_buffer("GPU Uploader Staging Page", staging_buffer_desc),
                     .offset = 0,
                 });
         }

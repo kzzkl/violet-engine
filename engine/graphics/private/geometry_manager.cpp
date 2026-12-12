@@ -21,25 +21,25 @@ geometry_manager::geometry_manager()
     m_buffer_flags[GEOMETRY_BUFFER_CLUSTER_STREAM] = RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST;
 
     m_mesh_vertex_pool = std::make_unique<geometry_arena_pool<slab_allocator>>(
+        "Mesh Vertex",
         128 * 1024 * 1024,
         16,
         64,
         m_buffer_flags[GEOMETRY_BUFFER_MESH_VERTEX]);
-    m_mesh_vertex_pool->set_name("Mesh Vertex");
 
     m_mesh_index_pool = std::make_unique<geometry_arena_pool<slab_allocator>>(
+        "Mesh Index",
         32 * 1024 * 1024,
         4,
         64,
         m_buffer_flags[GEOMETRY_BUFFER_MESH_INDEX]);
-    m_mesh_index_pool->set_name("Mesh Index");
 
     m_cluster_stream = std::make_unique<geometry_arena_pool<page_allocator>>(
+        "Cluster Stream",
         1024 * 1024 * 1024,
         16,
         1,
         m_buffer_flags[GEOMETRY_BUFFER_CLUSTER_STREAM]);
-    m_cluster_stream->set_name("Cluster Stream");
 }
 
 geometry_manager::~geometry_manager() {}
@@ -155,10 +155,12 @@ void geometry_manager::add_attribute(
     }
     else
     {
-        geometry.buffers[type] = render_device::instance().create_buffer({
-            .size = size,
-            .flags = m_buffer_flags[type],
-        });
+        geometry.buffers[type] = render_device::instance().create_buffer(
+            "Geometry Dedicated Buffer",
+            {
+                .size = size,
+                .flags = m_buffer_flags[type],
+            });
     }
 }
 
@@ -322,44 +324,44 @@ void geometry_manager::upload(gpu_buffer_uploader& uploader)
 
     m_sections.upload(
         uploader,
-        [&](const gpu_section& gpu_section, gpu_section::fields& fields)
+        [&](const section_data& data, section_data::fields& fields)
         {
-            const auto* geometry = m_geometries[gpu_section.geometry_id.get_index()].geometry;
-            const auto& section = geometry->get_section(gpu_section.section_index);
+            const auto* geometry = m_geometries[data.geometry_id.get_index()].geometry;
+            const auto& section = geometry->get_section(data.section_index);
 
-            gpu_section::field data = {
+            section_data::field field = {
                 .bounds_center = (section.bounding_box.min + section.bounding_box.max) * 0.5f,
                 .bounds_extent = (section.bounding_box.max - section.bounding_box.min) * 0.5f,
             };
 
             if (geometry->is_clustered())
             {
-                data.cluster_root = gpu_section.cluster_node_id;
+                field.cluster_root = data.cluster_node_id;
             }
             else
             {
-                std::uint32_t index_offset = get_index_buffer_offset(gpu_section.geometry_id);
+                std::uint32_t index_offset = get_index_buffer_offset(data.geometry_id);
 
                 index_offset += geometry->get_attribute_buffer_offset(
                     GEOMETRY_ATTRIBUTE_INDEX,
-                    gpu_section.section_index);
+                    data.section_index);
                 index_offset /= sizeof(std::uint32_t);
 
-                data.index_offset = index_offset;
-                data.index_count = section.index_count;
+                field.index_offset = index_offset;
+                field.index_count = section.index_count;
 
-                data.vertex_buffer =
+                field.vertex_buffer =
                     get_vertex_buffer(geometry->get_geometry_id())->get_srv()->get_bindless();
-                data.source_buffer =
+                field.source_buffer =
                     geometry->get_attribute_source() == nullptr ?
                         0 :
                         get_vertex_buffer(geometry->get_attribute_source()->get_geometry_id())
                             ->get_srv()
                             ->get_bindless();
-                data.index_buffer =
+                field.index_buffer =
                     get_index_buffer(geometry->get_geometry_id())->get_srv()->get_bindless();
 
-                for (std::uint32_t i = 0; i < data.attributes.size(); ++i)
+                for (std::uint32_t i = 0; i < field.attributes.size(); ++i)
                 {
                     auto type = static_cast<geometry_attribute_type>(i);
 
@@ -372,67 +374,65 @@ void geometry_manager::upload(gpu_buffer_uploader& uploader)
                         {
                             attribute_offset = get_vertex_attribute_offset(
                                 geometry->get_attribute_source(),
-                                gpu_section.section_index,
+                                data.section_index,
                                 type);
 
                             shared = 1;
                         }
                         else
                         {
-                            attribute_offset = get_vertex_attribute_offset(
-                                geometry,
-                                gpu_section.section_index,
-                                type);
+                            attribute_offset =
+                                get_vertex_attribute_offset(geometry, data.section_index, type);
                         }
 
-                        data.attributes[i] = (attribute_offset << 1) | shared;
+                        field.attributes[i] = (attribute_offset << 1) | shared;
                     }
                     else
                     {
-                        data.attributes[i] = 0xFFFFFFFF;
+                        field.attributes[i] = 0xFFFFFFFF;
                     }
                 }
 
-                data.cluster_root = 0xFFFFFFFF;
+                field.cluster_root = 0xFFFFFFFF;
             }
 
-            fields.set(data);
+            fields.set(field);
         });
 
     m_clusters.upload(
         uploader,
-        [&](const gpu_cluster& cluster, gpu_cluster::fields& fields)
+        [&](const cluster_data& data, cluster_data::fields& fields)
         {
-            fields.set<gpu_cluster::field>({
-                .lod_bounds = cluster.lod_bounds,
-                .bounds_center = box::get_center(cluster.bounds),
-                .lod_error = cluster.lod_error,
-                .bounds_extent = box::get_extent(cluster.bounds) * 0.5f,
-                .stream_offset = cluster.stream_offset,
+            fields.set<cluster_data::field>({
+                .lod_bounds = data.lod_bounds,
+                .bounds_center = box::get_center(data.bounds),
+                .lod_error = data.lod_error,
+                .bounds_extent = box::get_extent(data.bounds) * 0.5f,
+                .stream_offset = data.stream_offset,
             });
         });
 
     m_cluster_nodes.upload(
         uploader,
-        [&](const gpu_cluster_node& cluster_node, gpu_cluster_node::fields& fields)
+        [&](const cluster_node_data& data, cluster_node_data::fields& fields)
         {
-            fields.set<gpu_cluster_node::field>({
-                .lod_bounds = cluster_node.lod_bounds,
-                .min_lod_error = cluster_node.min_lod_error,
-                .max_parent_lod_error = cluster_node.max_parent_lod_error,
-                .is_leaf = cluster_node.is_leaf,
-                .child_offset = cluster_node.child_offset,
-                .bounds_center = box::get_center(cluster_node.bounds),
-                .child_count = cluster_node.child_count,
-                .bounds_extent = box::get_extent(cluster_node.bounds) * 0.5f,
+            fields.set<cluster_node_data::field>({
+                .lod_bounds = data.lod_bounds,
+                .min_lod_error = data.min_lod_error,
+                .max_parent_lod_error = data.max_parent_lod_error,
+                .is_leaf = data.is_leaf,
+                .child_offset = data.child_offset,
+                .bounds_center = box::get_center(data.bounds),
+                .child_count = data.child_count,
+                .bounds_extent = box::get_extent(data.bounds) * 0.5f,
             });
         });
 
     m_cluster_node_depth = 0;
     m_cluster_nodes.each(
-        [&](render_id id, const gpu_cluster_node& cluster_node)
+        [&](render_id id, const cluster_node_data& data)
         {
-            m_cluster_node_depth = std::max(m_cluster_node_depth, cluster_node.depth);
+            m_cluster_node_depth = std::max(m_cluster_node_depth, data.depth);
         });
     ++m_cluster_node_depth;
 }
@@ -445,7 +445,7 @@ void geometry_manager::mark_dirty(geometry_id geometry_id)
 }
 
 void geometry_manager::add_clusters(
-    gpu_section& section,
+    section_data& section,
     std::span<const cluster> clusters,
     std::span<const cluster_node> cluster_nodes)
 {

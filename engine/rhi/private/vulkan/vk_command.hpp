@@ -108,24 +108,21 @@ public:
         const rhi_texture_region* dst_regions,
         std::size_t region_count) override;
 
-    void begin_label(const char* label) const override
+    void begin_label(const char* label) const
     {
-#ifndef NDEBUG
         VkDebugUtilsLabelEXT info = {
             .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT,
             .pNext = nullptr,
             .pLabelName = label,
-            .color = {1.0f, 1.0f, 1.0f, 1.0f}};
+            .color = {1.0f, 1.0f, 1.0f, 1.0f},
+        };
 
         vkCmdBeginDebugUtilsLabelEXT(m_command_buffer, &info);
-#endif
     }
 
-    void end_label() const override
+    void end_label() const
     {
-#ifndef NDEBUG
         vkCmdEndDebugUtilsLabelEXT(m_command_buffer);
-#endif
     }
 
     void write_timestamp(

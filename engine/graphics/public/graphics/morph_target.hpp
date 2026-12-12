@@ -62,7 +62,7 @@ public:
 
     void update_morph(
         rhi_command* command,
-        raw_buffer* morph_vertex_buffer,
+        rhi_buffer* morph_vertex_buffer,
         std::span<const float> weights);
 
     std::size_t get_morph_target_count() const noexcept

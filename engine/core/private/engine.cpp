@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <fstream>
 #include <ranges>
+#include <string_view>
 
 namespace violet
 {
@@ -32,6 +33,71 @@ private:
     sleep_duration m_time_between_frames;
     sleep_time_point m_time_point;
 };
+
+#ifndef NDEBUG
+constexpr std::string_view build_config_section = "debug";
+#else
+constexpr std::string_view build_config_section = "release";
+#endif
+
+void merge_dictionary(dictionary& target, const dictionary& source)
+{
+    for (const auto& item : source.items())
+    {
+        auto iter = target.find(item.key());
+        if (iter != target.end() && iter->is_object() && item.value().is_object())
+        {
+            merge_dictionary(*iter, item.value());
+        }
+        else
+        {
+            target[item.key()] = item.value();
+        }
+    }
+}
+
+void resolve_build_config(dictionary& config)
+{
+    if (!config.is_object())
+    {
+        return;
+    }
+
+    for (const auto& item : config.items())
+    {
+        if (item.value().is_object())
+        {
+            resolve_build_config(item.value());
+        }
+    }
+
+    dictionary selected;
+    bool has_selected = false;
+
+    for (const std::string_view section : {"release", "debug"})
+    {
+        const std::string name(section);
+
+        auto iter = config.find(name);
+        if (iter == config.end() || !iter->is_object())
+        {
+            continue;
+        }
+
+        if (section == build_config_section)
+        {
+            selected = std::move(*iter);
+            has_selected = true;
+        }
+
+        config.erase(iter);
+    }
+
+    if (has_selected)
+    {
+        merge_dictionary(config, selected);
+    }
+}
 } // namespace
 
 system::system(std::string_view name) noexcept
@@ -77,6 +143,8 @@ application::application(std::string_view config_path)
 
         dictionary json;
         fin >> json;
+
+        resolve_build_config(json);
 
         for (const auto& [key, value] : json.items())
         {

@@ -103,7 +103,7 @@ private:
         std::array<rhi_ptr<rhi_buffer>, GEOMETRY_BUFFER_COUNT> buffers;
     };
 
-    struct gpu_section
+    struct section_data
     {
         struct field
         {
@@ -136,7 +136,7 @@ private:
         render_id cluster_node_id{INVALID_RENDER_ID};
     };
 
-    struct gpu_cluster
+    struct cluster_data
     {
         struct field
         {
@@ -162,7 +162,7 @@ private:
         std::uint32_t stream_offset;
     };
 
-    struct gpu_cluster_node
+    struct cluster_node_data
     {
         struct field
         {
@@ -200,7 +200,7 @@ private:
     };
 
     void add_clusters(
-        gpu_section& section,
+        section_data& section,
         std::span<const cluster> clusters,
         std::span<const cluster_node> cluster_nodes);
 
@@ -218,9 +218,9 @@ private:
 
     std::array<rhi_buffer_flags, GEOMETRY_BUFFER_COUNT> m_buffer_flags;
 
-    gpu_sparse_array<gpu_section> m_sections;
-    gpu_block_sparse_array<gpu_cluster> m_clusters;
-    gpu_block_sparse_array<gpu_cluster_node> m_cluster_nodes;
+    gpu_sparse_array<section_data> m_sections;
+    gpu_block_sparse_array<cluster_data> m_clusters;
+    gpu_block_sparse_array<cluster_node_data> m_cluster_nodes;
     std::uint32_t m_cluster_node_depth{0};
 
     struct attribute_upload_request

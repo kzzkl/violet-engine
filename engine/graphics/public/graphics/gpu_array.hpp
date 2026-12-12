@@ -514,13 +514,9 @@ private:
             [&]<typename T, std::size_t I>()
             {
                 m_buffers[I] = std::make_unique<structured_buffer>(
+                    gpu_field_traits<T>::name.data(),
                     m_capacity * sizeof(T),
                     RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST);
-
-                if (!gpu_field_traits<T>::name.empty())
-                {
-                    m_buffers[I]->get_rhi()->set_name(gpu_field_traits<T>::name.data());
-                }
             });
     }
 

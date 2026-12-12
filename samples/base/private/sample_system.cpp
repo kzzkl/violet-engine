@@ -233,7 +233,7 @@ entity sample_system::load_model(std::string_view model_path, load_options optio
     std::size_t texture_offset = m_textures.size();
     for (auto& texture : scene_data.textures)
     {
-        m_textures.push_back(std::make_unique<texture_2d>(texture));
+        m_textures.push_back(std::make_unique<texture_2d>("Scene Texture", texture));
     }
 
     bool enable_ray_tracing = render_device::instance().has_extension<ray_tracing_extension>();
@@ -500,7 +500,7 @@ void sample_system::initialize_scene(std::string_view skybox_path)
         };
         texture_tool::load(skybox_path, texture_data);
 
-        skybox.texture = texture_loader::load(texture_data);
+        skybox.texture = texture_loader::load("Skybox", texture_data);
     }
     else
     {

@@ -9,17 +9,19 @@ vsm_manager::vsm_manager(bool enable_occlusion)
 {
     auto& device = render_device::instance();
 
-    m_virtual_page_table = device.create_buffer({
-        .size = sizeof(std::uint32_t) * MAX_VSM_COUNT * VSM_VIRTUAL_PAGE_TABLE_PAGE_COUNT,
-        .flags = RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST,
-    });
-    m_virtual_page_table->set_name("VSM Virtual Page Table");
+    m_virtual_page_table = device.create_buffer(
+        "VSM Virtual Page Table",
+        {
+            .size = sizeof(std::uint32_t) * MAX_VSM_COUNT * VSM_VIRTUAL_PAGE_TABLE_PAGE_COUNT,
+            .flags = RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST,
+        });
 
-    m_physical_page_table = device.create_buffer({
-        .size = sizeof(vec4u) * VSM_PHYSICAL_PAGE_TABLE_PAGE_COUNT,
-        .flags = RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST,
-    });
-    m_physical_page_table->set_name("VSM Physical Page Table");
+    m_physical_page_table = device.create_buffer(
+        "VSM Physical Page Table",
+        {
+            .size = sizeof(vec4u) * VSM_PHYSICAL_PAGE_TABLE_PAGE_COUNT,
+            .flags = RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST,
+        });
 
     rhi_command* command = device.allocate_command();
 
@@ -41,25 +43,27 @@ vsm_manager::vsm_manager(bool enable_occlusion)
         .layout = RHI_TEXTURE_LAYOUT_GENERAL,
     };
 
-    m_physical_shadow_map = device.create_texture(physical_shadow_map_desc);
-    m_physical_shadow_map->set_name("VSM Physical Shadow Map");
+    m_physical_shadow_map =
+        device.create_texture("VSM Physical Shadow Map", physical_shadow_map_desc);
 
     if (enable_occlusion)
     {
-        m_hzb = device.create_texture({
-            .extent =
-                {
-                    .width = VSM_PHYSICAL_RESOLUTION.x / 2,
-                    .height = VSM_PHYSICAL_RESOLUTION.y / 2,
-                },
-            .format = RHI_FORMAT_R32_FLOAT,
-            .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE,
-            .level_count = static_cast<std::uint32_t>(
-                std::log2(VSM_PHYSICAL_RESOLUTION.x) - std::log2(VSM_PHYSICAL_PAGE_TABLE_SIZE_X)),
-            .layer_count = 1,
-            .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
-        });
-        m_hzb->set_name("VSM HZB");
+        m_hzb = device.create_texture(
+            "VSM HZB",
+            {
+                .extent =
+                    {
+                        .width = VSM_PHYSICAL_RESOLUTION.x / 2,
+                        .height = VSM_PHYSICAL_RESOLUTION.y / 2,
+                    },
+                .format = RHI_FORMAT_R32_FLOAT,
+                .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE,
+                .level_count = static_cast<std::uint32_t>(
+                    std::log2(VSM_PHYSICAL_RESOLUTION.x) -
+                    std::log2(VSM_PHYSICAL_PAGE_TABLE_SIZE_X)),
+                .layer_count = 1,
+                .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
+            });
     }
 }
 
@@ -182,19 +186,19 @@ void vsm_manager::upload(gpu_buffer_uploader& uploader)
 {
     m_vsms.upload(
         uploader,
-        [](const gpu_vsm& vsm, gpu_vsm::fields& fields)
+        [](const vsm_data& data, vsm_data::fields& fields)
         {
-            fields.set<gpu_vsm::field>({
-                .page_coord = vsm.page_coord,
-                .cache_epoch = vsm.cache_epoch,
-                .view_z_radius = vsm.view_z_radius,
-                .matrix_v = vsm.matrix_v,
-                .matrix_p = vsm.matrix_p,
-                .matrix_vp = matrix::mul(vsm.matrix_v, vsm.matrix_p),
-                .texel_size = vsm.texel_size,
-                .texel_size_inv = 1.0f / vsm.texel_size,
-                .cascade_index = vsm.cascade_index,
-                .cascade_count = vsm.cascade_count,
+            fields.set<vsm_data::field>({
+                .page_coord = data.page_coord,
+                .cache_epoch = data.cache_epoch,
+                .view_z_radius = data.view_z_radius,
+                .matrix_v = data.matrix_v,
+                .matrix_p = data.matrix_p,
+                .matrix_vp = matrix::mul(data.matrix_v, data.matrix_p),
+                .texel_size = data.texel_size,
+                .texel_size_inv = 1.0f / data.texel_size,
+                .cascade_index = data.cascade_index,
+                .cascade_count = data.cascade_count,
             });
         });
 }

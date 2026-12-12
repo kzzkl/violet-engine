@@ -235,6 +235,7 @@ class geometry_arena_pool
 {
 public:
     geometry_arena_pool(
+        std::string_view name,
         std::uint32_t arena_size,
         std::uint32_t arena_alignment,
         std::uint32_t max_arena_count,
@@ -281,13 +282,12 @@ public:
 
             if (m_buffer_flags != 0)
             {
-                auto buffer = render_device::instance().create_buffer({
-                    .size = m_arena_size,
-                    .flags = m_buffer_flags,
-                });
-
-                std::string name = m_name + " Arena " + std::to_string(m_buffers.size());
-                buffer->set_name(name.c_str());
+                auto buffer = render_device::instance().create_buffer(
+                    m_name + " Arena " + std::to_string(m_buffers.size()),
+                    {
+                        .size = m_arena_size,
+                        .flags = m_buffer_flags,
+                    });
 
                 m_buffers.emplace_back(std::move(buffer));
             }
@@ -349,11 +349,6 @@ public:
     bool is_empty() const noexcept
     {
         return m_allocations.empty();
-    }
-
-    void set_name(std::string_view name)
-    {
-        m_name = name;
     }
 
 private:

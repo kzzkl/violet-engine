@@ -149,26 +149,28 @@ void render_scene_sdf::allocate_clipmaps(render_scene_context& context)
                 std::uint32_t pages_to_update_count;
                 std::int32_t free_page_atlas_count;
             };
-            clipmap.state = device.create_buffer({
-                .size = sizeof(clipmap_state),
-                .flags = RHI_BUFFER_STORAGE,
-            });
-            clipmap.state->set_name("SDF Clipmap State");
+            clipmap.state = device.create_buffer(
+                "SDF Clipmap State",
+                {
+                    .size = sizeof(clipmap_state),
+                    .flags = RHI_BUFFER_STORAGE,
+                });
 
-            clipmap.page_table = device.create_texture({
-                .extent =
-                    {
-                        .width = SDF_CLIPMAP_PAGE_COUNT_PER_AXIS,
-                        .height = SDF_CLIPMAP_PAGE_COUNT_PER_AXIS,
-                        .depth = SDF_CLIPMAP_PAGE_COUNT_PER_AXIS * SDF_CLIPMAP_LEVEL_COUNT,
-                    },
-                .format = RHI_FORMAT_R32_UINT,
-                .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE,
-                .level_count = 1,
-                .layer_count = 1,
-                .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
-            });
-            clipmap.page_table->set_name("SDF Page Table");
+            clipmap.page_table = device.create_texture(
+                "SDF Page Table",
+                {
+                    .extent =
+                        {
+                            .width = SDF_CLIPMAP_PAGE_COUNT_PER_AXIS,
+                            .height = SDF_CLIPMAP_PAGE_COUNT_PER_AXIS,
+                            .depth = SDF_CLIPMAP_PAGE_COUNT_PER_AXIS * SDF_CLIPMAP_LEVEL_COUNT,
+                        },
+                    .format = RHI_FORMAT_R32_UINT,
+                    .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE,
+                    .level_count = 1,
+                    .layer_count = 1,
+                    .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
+                });
 
             std::uint32_t page_atlas_page_count_z =
                 SDF_CLIPMAP_PAGE_COUNT * SDF_CLIPMAP_LEVEL_COUNT /
@@ -176,30 +178,32 @@ void render_scene_sdf::allocate_clipmaps(render_scene_context& context)
             page_atlas_page_count_z = static_cast<std::uint32_t>(std::ceil(
                 static_cast<float>(page_atlas_page_count_z) * SDF_CLIPMAP_PAGE_ATLAS_OCCUPANCY));
 
-            clipmap.page_atlas = device.create_texture({
-                .extent =
-                    {
-                        .width = SDF_CLIPMAP_PAGE_ATLAS_WIDTH,
-                        .height = SDF_CLIPMAP_PAGE_ATLAS_HEIGHT,
-                        .depth = page_atlas_page_count_z * SDF_CLIPMAP_PAGE_RESOLUTION,
-                    },
-                .format = RHI_FORMAT_R32_FLOAT,
-                .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE,
-                .level_count = 1,
-                .layer_count = 1,
-                .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
-            });
-            clipmap.page_atlas->set_name("SDF Page Atlas");
+            clipmap.page_atlas = device.create_texture(
+                "SDF Page Atlas",
+                {
+                    .extent =
+                        {
+                            .width = SDF_CLIPMAP_PAGE_ATLAS_WIDTH,
+                            .height = SDF_CLIPMAP_PAGE_ATLAS_HEIGHT,
+                            .depth = page_atlas_page_count_z * SDF_CLIPMAP_PAGE_RESOLUTION,
+                        },
+                    .format = RHI_FORMAT_R32_FLOAT,
+                    .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE,
+                    .level_count = 1,
+                    .layer_count = 1,
+                    .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
+                });
 
             clipmap.page_atlas_capacity = SDF_CLIPMAP_PAGE_ATLAS_PAGE_COUNT_X *
                                           SDF_CLIPMAP_PAGE_ATLAS_PAGE_COUNT_Y *
                                           page_atlas_page_count_z;
 
-            clipmap.free_pages = device.create_buffer({
-                .size = clipmap.page_atlas_capacity * sizeof(std::uint32_t),
-                .flags = RHI_BUFFER_STORAGE,
-            });
-            clipmap.free_pages->set_name("SDF Free Pages");
+            clipmap.free_pages = device.create_buffer(
+                "SDF Free Pages",
+                {
+                    .size = clipmap.page_atlas_capacity * sizeof(std::uint32_t),
+                    .flags = RHI_BUFFER_STORAGE,
+                });
         });
 }
 
@@ -303,9 +307,9 @@ void render_scene_sdf::update_clipmap(render_scene_context& context, gpu_buffer_
 
     m_clipmap_levels.upload(
         uploader,
-        [&](const clipmap_level_data& clipmap_level, clipmap_level_data::fields& fields)
+        [&](const clipmap_level_data& data, clipmap_level_data::fields& fields)
         {
-            vec3i origin = clipmap_level.center - SDF_CLIPMAP_PAGE_COUNT_PER_AXIS / 2;
+            vec3i origin = data.center - SDF_CLIPMAP_PAGE_COUNT_PER_AXIS / 2;
 
             std::int32_t n = SDF_CLIPMAP_PAGE_COUNT_PER_AXIS;
             vec3i origin_wrapped = {
@@ -315,14 +319,14 @@ void render_scene_sdf::update_clipmap(render_scene_context& context, gpu_buffer_
             };
 
             fields.set<clipmap_level_data::field>({
-                .position = vec3f(origin) * clipmap_level.page_extent,
-                .level = clipmap_level.level,
+                .position = vec3f(origin) * data.page_extent,
+                .level = data.level,
                 .origin_wrapped = origin_wrapped,
-                .extent = clipmap_level.extent,
-                .page_extent = clipmap_level.page_extent,
-                .page_diagonal = clipmap_level.page_diagonal,
-                .voxel_extent = clipmap_level.voxel_extent,
-                .max_distance = clipmap_level.max_distance,
+                .extent = data.extent,
+                .page_extent = data.page_extent,
+                .page_diagonal = data.page_diagonal,
+                .voxel_extent = data.voxel_extent,
+                .max_distance = data.max_distance,
             });
         });
 }
@@ -333,17 +337,17 @@ void render_scene_sdf::update_meshes(gpu_buffer_uploader& uploader)
 
     m_meshes.upload(
         uploader,
-        [&](const mesh_data& mesh, mesh_data::fields& fields)
+        [&](const mesh_data& data, mesh_data::fields& fields)
         {
             box3f volume_bounds =
-                distance_field_manager->get_volume_bounds(mesh.geometry->get_sdf()->get_id());
+                distance_field_manager->get_volume_bounds(data.geometry->get_sdf()->get_id());
             vec3f volume_center = box::get_center(volume_bounds);
             vec3f volume_extent = box::get_extent(volume_bounds);
             float max_extent = vector::max(volume_extent);
 
             mat4f volume_to_world = matrix::scale(vec3f(max_extent * 0.5f));
             volume_to_world = matrix::mul(volume_to_world, matrix::translation(volume_center));
-            volume_to_world = matrix::mul(volume_to_world, mesh.matrix_m);
+            volume_to_world = matrix::mul(volume_to_world, data.matrix_m);
 
             vec4f volume_to_world_scale = {
                 vector::length(volume_to_world[0]),
@@ -357,16 +361,16 @@ void render_scene_sdf::update_meshes(gpu_buffer_uploader& uploader)
                 volume_to_world_scale.z,
             });
 
-            volume_bounds = box::transform(volume_bounds, mesh.matrix_m);
+            volume_bounds = box::transform(volume_bounds, data.matrix_m);
 
             fields.set<mesh_data::field>({
                 .world_to_volume = matrix::inverse_transform(volume_to_world),
                 .volume_to_world = volume_to_world,
                 .volume_to_world_scale = volume_to_world_scale,
                 .volume_bounds_min = volume_bounds.min,
-                .distance_field_id = mesh.geometry->get_sdf()->get_id(),
+                .distance_field_id = data.geometry->get_sdf()->get_id(),
                 .volume_bounds_max = volume_bounds.max,
-                .surface_cache_id = mesh.surface_cache_id,
+                .surface_cache_id = data.surface_cache_id,
             });
         });
 }
@@ -375,11 +379,11 @@ void render_scene_sdf::update_invalidation_regions(gpu_buffer_uploader& uploader
 {
     m_invalidation_regions.upload(
         uploader,
-        [](const invalidation_region& region, invalidation_region::fields& fields)
+        [](const invalidation_region& data, invalidation_region::fields& fields)
         {
             fields.set<invalidation_region::field>({
-                .bounding_box_min = region.bounding_box.min,
-                .bounding_box_max = region.bounding_box.max,
+                .bounding_box_min = data.bounding_box.min,
+                .bounding_box_max = data.bounding_box.max,
             });
         });
 }

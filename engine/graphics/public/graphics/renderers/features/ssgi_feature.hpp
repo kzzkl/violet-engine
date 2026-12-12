@@ -34,15 +34,17 @@ private:
 
         if (m_history == nullptr || m_history->get_extent() != extent)
         {
-            m_history = render_device::instance().create_texture({
-                .extent = extent,
-                .format = RHI_FORMAT_R16G16B16A16_FLOAT,
-                .flags =
-                    RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE | RHI_TEXTURE_TRANSFER_DST,
-                .level_count = 1,
-                .layer_count = 1,
-                .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
-            });
+            m_history = render_device::instance().create_texture(
+                "SSGI History",
+                {
+                    .extent = extent,
+                    .format = RHI_FORMAT_R16G16B16A16_FLOAT,
+                    .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE |
+                             RHI_TEXTURE_TRANSFER_DST,
+                    .level_count = 1,
+                    .layer_count = 1,
+                    .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
+                });
 
             m_history_valid = false;
         }

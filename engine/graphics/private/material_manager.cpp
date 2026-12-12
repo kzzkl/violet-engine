@@ -9,6 +9,7 @@ material_manager::material_manager(std::size_t material_buffer_size)
     : m_resolve_allocator(1)
 {
     m_material_buffer = std::make_unique<persistent_buffer>(
+        "Material Buffer",
         material_buffer_size,
         RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST);
 }

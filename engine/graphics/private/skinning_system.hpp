@@ -27,7 +27,7 @@ private:
         const float* weights;
         std::uint32_t weight_count;
 
-        raw_buffer* morph_vertex_buffer;
+        rhi_buffer* morph_vertex_buffer;
     };
 
     struct skinning_data
@@ -40,7 +40,7 @@ private:
         geometry* original_geometry;
         geometry* skinned_geometry;
 
-        std::vector<raw_buffer*> additional_buffers;
+        std::vector<rhi_buffer*> additional_buffers;
     };
 
     void update_skin();

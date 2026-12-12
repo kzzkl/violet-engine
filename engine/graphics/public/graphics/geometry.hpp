@@ -424,7 +424,7 @@ public:
         std::size_t size,
         rhi_buffer_flags flags);
 
-    raw_buffer* get_additional_buffer(std::string_view name) const;
+    rhi_buffer* get_additional_buffer(std::string_view name) const;
 
     template <typename F>
     void patch_sdf(F&& fn)
@@ -572,7 +572,7 @@ private:
     std::uint32_t m_index_count{0};
     std::uint32_t m_index_size{0};
 
-    string_map<std::unique_ptr<raw_buffer>> m_additional_buffers;
+    string_map<rhi_ptr<rhi_buffer>> m_additional_buffers;
 
     std::vector<std::byte> m_cluster_data;
 

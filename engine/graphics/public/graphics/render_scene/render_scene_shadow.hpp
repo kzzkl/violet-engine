@@ -62,7 +62,7 @@ public:
     render_id get_vsm_id(render_id light_id, render_id camera_id = INVALID_RENDER_ID) const;
 
 private:
-    struct shadow_address
+    struct shadow_address_data
     {
         struct field
         {
@@ -81,7 +81,7 @@ private:
         render_id vsm_address{INVALID_RENDER_ID};
     };
 
-    struct clipmap
+    struct clipmap_data
     {
         struct field
         {
@@ -118,14 +118,14 @@ private:
     void allocate_vsm(render_scene_context& context);
     void update_vsm(render_scene_context& context);
 
-    void update_shadow_addresss(gpu_buffer_uploader& uploader);
+    void update_shadow_addresses(gpu_buffer_uploader& uploader);
     void update_clipmaps(gpu_buffer_uploader& uploader);
     void update_invalidation(render_scene_context& context, gpu_buffer_uploader& uploader);
 
     std::unordered_map<render_id, light_snapshot> m_lights;
 
-    gpu_dense_array<shadow_address> m_shadow_addresses;
-    gpu_sparse_array<clipmap> m_clipmaps;
+    gpu_dense_array<shadow_address_data> m_shadow_addresses;
+    gpu_sparse_array<clipmap_data> m_clipmaps;
 
     std::vector<render_id> m_added_lights;
     std::vector<render_id> m_removed_lights;

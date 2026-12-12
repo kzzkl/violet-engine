@@ -24,7 +24,7 @@ void morph_target_buffer::add_morph_target(const std::vector<morph_element>& ele
 
 void morph_target_buffer::update_morph(
     rhi_command* command,
-    raw_buffer* morph_vertex_buffer,
+    rhi_buffer* morph_vertex_buffer,
     std::span<const float> weights)
 {
     update_morph_data();
@@ -42,7 +42,7 @@ void morph_target_buffer::update_morph(
         weights.size() * sizeof(float));
 
     rhi_buffer_barrier barrier = {
-        .buffer = morph_vertex_buffer->get_rhi(),
+        .buffer = morph_vertex_buffer,
         .src_stages = RHI_PIPELINE_STAGE_COMPUTE,
         .src_access = RHI_ACCESS_SHADER_READ,
         .dst_stages = RHI_PIPELINE_STAGE_TRANSFER,
@@ -52,7 +52,7 @@ void morph_target_buffer::update_morph(
 
     command->set_pipeline_barrier(&barrier, 1, nullptr, 0);
 
-    command->zero_buffer(morph_vertex_buffer->get_rhi());
+    command->zero_buffer(morph_vertex_buffer);
 
     barrier.src_stages = RHI_PIPELINE_STAGE_TRANSFER;
     barrier.src_access = RHI_ACCESS_TRANSFER_WRITE;
@@ -154,8 +154,10 @@ void morph_target_buffer::update_morph_data()
         element_offset += morph_header.element_count;
     }
 
-    m_header_buffer = std::make_unique<structured_buffer>(morph_headers, RHI_BUFFER_STORAGE);
-    m_element_buffer = std::make_unique<structured_buffer>(morph_elements, RHI_BUFFER_STORAGE);
+    m_header_buffer =
+        std::make_unique<structured_buffer>("Morph Headers", morph_headers, RHI_BUFFER_STORAGE);
+    m_element_buffer =
+        std::make_unique<structured_buffer>("Morph Elements", morph_elements, RHI_BUFFER_STORAGE);
 
     m_dirty = false;
 }

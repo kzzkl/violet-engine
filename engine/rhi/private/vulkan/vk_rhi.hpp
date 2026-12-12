@@ -87,6 +87,12 @@ public:
     void destroy_acceleration_structure(
         rhi_acceleration_structure* acceleration_structure) override;
 
+    void set_name(const char* name, rhi_texture* texture) override;
+    void set_name(const char* name, rhi_buffer* buffer) override;
+
+    void begin_label(const char* label, rhi_command* command) const override;
+    void end_label(rhi_command* command) const override;
+
 private:
     std::unique_ptr<vk_context> m_context;
 };

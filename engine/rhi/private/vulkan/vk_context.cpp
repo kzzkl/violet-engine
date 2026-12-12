@@ -249,23 +249,35 @@ bool vk_context::initialize_instance(
 
     VkValidationFeaturesEXT validation_features_info = {
         .sType = VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT,
+        .pNext = instance_info.pNext,
         .enabledValidationFeatureCount = static_cast<std::uint32_t>(validation_features.size()),
         .pEnabledValidationFeatures = validation_features.data(),
     };
 
-    VkDebugUtilsMessengerCreateInfoEXT debug_info = {};
-    debug_info.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
-    debug_info.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT |
-                                 VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
-    debug_info.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
-                             VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
-
-    debug_info.pfnUserCallback = debug_callback;
-    debug_info.pUserData = nullptr;
-    debug_info.pNext = &validation_features_info;
-
-    instance_info.pNext = &debug_info;
+    instance_info.pNext = &validation_features_info;
 #endif
+
+    bool enable_debug_utils =
+        std::ranges::find(
+            registry.m_requested_instance_extensions,
+            VK_EXT_DEBUG_UTILS_EXTENSION_NAME) != registry.m_requested_instance_extensions.end();
+
+    VkDebugUtilsMessengerCreateInfoEXT debug_info;
+    if (enable_debug_utils)
+    {
+        debug_info = {
+            .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
+            .pNext = instance_info.pNext,
+            .messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT |
+                               VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
+            .messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
+                           VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT,
+
+            .pfnUserCallback = debug_callback,
+            .pUserData = nullptr,
+        };
+        instance_info.pNext = &debug_info;
+    }
 
     vk_check(vkCreateInstance(&instance_info, nullptr, &m_instance));
     if (m_instance == VK_NULL_HANDLE)
@@ -275,12 +287,14 @@ bool vk_context::initialize_instance(
 
     volkLoadInstance(m_instance);
 
-#ifndef NDEBUG
-    vk_check(vkCreateDebugUtilsMessengerEXT(m_instance, &debug_info, nullptr, &m_debug_messenger));
-#endif
+    if (enable_debug_utils)
+    {
+        vk_check(
+            vkCreateDebugUtilsMessengerEXT(m_instance, &debug_info, nullptr, &m_debug_messenger));
+    }
 
     return true;
-}
+} // namespace violet::vk
 
 bool vk_context::initialize_physical_device(
     std::span<rhi_extension*> extensions,

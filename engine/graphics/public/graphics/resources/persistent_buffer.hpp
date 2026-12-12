@@ -9,7 +9,7 @@ namespace violet
 class persistent_buffer : public raw_buffer
 {
 public:
-    persistent_buffer(std::size_t initial_size, rhi_buffer_flags flags);
+    persistent_buffer(std::string_view name, std::size_t initial_size, rhi_buffer_flags flags);
 
     buffer_allocation allocate(std::size_t size);
     void free(buffer_allocation allocation);
@@ -35,5 +35,7 @@ private:
     std::vector<copy_command> m_copy_queue;
 
     buffer_allocator m_allocator;
+
+    std::string m_name;
 };
 } // namespace violet

@@ -40,14 +40,14 @@ void render_scene_light::upload(render_scene_context& context, gpu_buffer_upload
 {
     m_lights.upload(
         uploader,
-        [&](const light_data& light, light_data::fields& fields)
+        [&](const light_data& data, light_data::fields& fields)
         {
             fields.set<light_data::field>({
-                .position = light.position,
-                .type = light.type,
-                .direction = light.direction,
-                .cast_shadow = light.cast_shadow ? 1u : 0u,
-                .color = light.color,
+                .position = data.position,
+                .type = data.type,
+                .direction = data.direction,
+                .cast_shadow = data.cast_shadow ? 1u : 0u,
+                .color = data.color,
             });
         });
 

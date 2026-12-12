@@ -4,18 +4,23 @@
 namespace violet
 {
 persistent_texture::persistent_texture(
+    std::string_view name,
     const rhi_extent& initial_extent,
     rhi_format format,
     rhi_buffer_flags flags)
+    : m_name(name)
 {
-    set_texture({
-        .extent = initial_extent,
-        .format = format,
-        .flags = flags | RHI_TEXTURE_TRANSFER_SRC | RHI_TEXTURE_TRANSFER_DST,
-        .level_count = 1,
-        .layer_count = 1,
-        .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
-    });
+    set_texture(
+        render_device::instance().create_texture(
+            m_name,
+            {
+                .extent = initial_extent,
+                .format = format,
+                .flags = flags | RHI_TEXTURE_TRANSFER_SRC | RHI_TEXTURE_TRANSFER_DST,
+                .level_count = 1,
+                .layer_count = 1,
+                .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
+            }));
 
     m_requested_extent = initial_extent;
 }
@@ -87,14 +92,16 @@ void persistent_texture::reserve(
 
     auto& device = render_device::instance();
 
-    auto new_texture = device.create_texture({
-        .extent = new_texture_extent,
-        .format = old_texture->get_format(),
-        .flags = old_texture->get_flags(),
-        .level_count = old_texture->get_level_count(),
-        .layer_count = old_texture->get_layer_count(),
-        .samples = old_texture->get_samples(),
-    });
+    auto new_texture = device.create_texture(
+        m_name,
+        {
+            .extent = new_texture_extent,
+            .format = old_texture->get_format(),
+            .flags = old_texture->get_flags(),
+            .level_count = old_texture->get_level_count(),
+            .layer_count = old_texture->get_layer_count(),
+            .samples = old_texture->get_samples(),
+        });
 
     rhi_command* command = device.allocate_command();
 

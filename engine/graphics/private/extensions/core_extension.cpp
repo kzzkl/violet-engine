@@ -26,11 +26,6 @@ public:
         {
             registry.request_layer("VK_LAYER_KHRONOS_validation");
         }
-
-        if (registry.check_instance_extension(VK_EXT_DEBUG_UTILS_EXTENSION_NAME))
-        {
-            registry.request_instance_extension(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
-        }
 #endif
     }
 
@@ -81,15 +76,6 @@ public:
             result = available.mutableDescriptorType; // For bindless
         }
 
-#ifndef NDEBUG
-        if (result)
-        {
-            const auto& available = registry.get_available_feature<
-                VkPhysicalDeviceShaderRelaxedExtendedInstructionFeaturesKHR>();
-            result = available.shaderRelaxedExtendedInstruction;
-        }
-#endif
-
         return result;
     }
 
@@ -135,14 +121,6 @@ public:
                 registry.get_requested_feature<VkPhysicalDeviceMutableDescriptorTypeFeaturesEXT>();
             requested.mutableDescriptorType = VK_TRUE;
         }
-
-#ifndef NDEBUG
-        {
-            auto& requested = registry.get_requested_feature<
-                VkPhysicalDeviceShaderRelaxedExtendedInstructionFeaturesKHR>();
-            requested.shaderRelaxedExtendedInstruction = VK_TRUE;
-        }
-#endif
     }
 
     void add_device_query(vk::vk_extension_registry& registry) const override
@@ -150,10 +128,6 @@ public:
         registry.add_feature<VkPhysicalDeviceVulkan12Features>();
         registry.add_feature<VkPhysicalDeviceVulkan13Features>();
         registry.add_feature<VkPhysicalDeviceMutableDescriptorTypeFeaturesEXT>();
-
-#ifndef NDEBUG
-        registry.add_feature<VkPhysicalDeviceShaderRelaxedExtendedInstructionFeaturesKHR>();
-#endif
     }
 
 private:
@@ -173,10 +147,7 @@ private:
             VK_KHR_SWAPCHAIN_EXTENSION_NAME,
             VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME,
             VK_EXT_MUTABLE_DESCRIPTOR_TYPE_EXTENSION_NAME, // For bindless
-        // VK_EXT_BLEND_OPERATION_ADVANCED_EXTENSION_NAME,
-#ifndef NDEBUG
-            VK_KHR_SHADER_RELAXED_EXTENDED_INSTRUCTION_EXTENSION_NAME, // For shader debug.
-#endif
+            // VK_EXT_BLEND_OPERATION_ADVANCED_EXTENSION_NAME,
         };
     }
 };

@@ -24,33 +24,38 @@ surface_cache_manager::surface_cache_manager()
 {
     auto& device = render_device::instance();
 
-    m_albedo_buffer = device.create_texture({
-        .extent =
-            {
-                .width = SURFACE_CACHE_ATLAS_RESOLUTION,
-                .height = SURFACE_CACHE_ATLAS_RESOLUTION,
-                .depth = 1,
-            },
-        .format = RHI_FORMAT_R8G8B8A8_UNORM,
-        .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_TRANSFER_DST,
-        .level_count = 1,
-        .layer_count = 1,
-        .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
-    });
+    m_albedo_buffer = device.create_texture(
+        "Surface Cache Albedo",
+        {
+            .extent =
+                {
+                    .width = SURFACE_CACHE_ATLAS_RESOLUTION,
+                    .height = SURFACE_CACHE_ATLAS_RESOLUTION,
+                    .depth = 1,
+                },
+            .format = RHI_FORMAT_R8G8B8A8_UNORM,
+            .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_TRANSFER_DST,
+            .level_count = 1,
+            .layer_count = 1,
+            .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
+        });
 
-    m_depth_buffer = device.create_texture({
-        .extent =
-            {
-                .width = SURFACE_CACHE_ATLAS_RESOLUTION,
-                .height = SURFACE_CACHE_ATLAS_RESOLUTION,
-                .depth = 1,
-            },
-        .format = RHI_FORMAT_D32_FLOAT,
-        .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_TRANSFER_DST | RHI_TEXTURE_DEPTH_STENCIL,
-        .level_count = 1,
-        .layer_count = 1,
-        .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
-    });
+    m_depth_buffer = device.create_texture(
+        "Surface Cache Depth Buffer",
+        {
+            .extent =
+                {
+                    .width = SURFACE_CACHE_ATLAS_RESOLUTION,
+                    .height = SURFACE_CACHE_ATLAS_RESOLUTION,
+                    .depth = 1,
+                },
+            .format = RHI_FORMAT_D32_FLOAT,
+            .flags =
+                RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_TRANSFER_DST | RHI_TEXTURE_DEPTH_STENCIL,
+            .level_count = 1,
+            .layer_count = 1,
+            .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
+        });
 
     m_free_pages.resize(SURFACE_CACHE_PAGE_COUNT);
     std::iota(m_free_pages.begin(), m_free_pages.end(), 0);
@@ -101,7 +106,7 @@ render_id surface_cache_manager::add_surface_cache(
 
     for (std::uint32_t i = 0; i < SURFACE_CACHE_FACE_COUNT; ++i)
     {
-        surface_cache surface_cache;
+        surface_cache_data surface_cache_data;
 
         const auto& extent = surface_cache_extent[i / 2];
 
@@ -114,14 +119,14 @@ render_id surface_cache_manager::add_surface_cache(
 
         if (sub_page)
         {
-            surface_cache = allocate_sub_page(extent.x, extent.y);
+            surface_cache_data = allocate_sub_page(extent.x, extent.y);
         }
         else
         {
-            surface_cache = allocate_multi_page(extent.x, extent.y);
+            surface_cache_data = allocate_multi_page(extent.x, extent.y);
         }
 
-        if (!surface_cache.is_valid())
+        if (!surface_cache_data.is_valid())
         {
             m_surface_caches.remove(surface_cache_id);
             return INVALID_RENDER_ID;
@@ -129,10 +134,10 @@ render_id surface_cache_manager::add_surface_cache(
 
         if (sub_page)
         {
-            std::uint32_t page = m_page_table[surface_cache.allocation.offset];
+            std::uint32_t page = m_page_table[surface_cache_data.allocation.offset];
             std::uint32_t sub_page_count_x = SURFACE_CACHE_PAGE_RESOLUTION / extent.x;
-            std::uint32_t sub_page_x = surface_cache.sub_page.sub_page % sub_page_count_x;
-            std::uint32_t sub_page_y = surface_cache.sub_page.sub_page / sub_page_count_x;
+            std::uint32_t sub_page_x = surface_cache_data.sub_page.sub_page % sub_page_count_x;
+            std::uint32_t sub_page_y = surface_cache_data.sub_page.sub_page / sub_page_count_x;
 
             vec2u page_position = get_atlas_position(page);
 
@@ -152,7 +157,8 @@ render_id surface_cache_manager::add_surface_cache(
                 for (std::uint32_t x = 0; x < page_count_x; ++x)
                 {
                     vec2u page_position = get_atlas_position(
-                        m_page_table[surface_cache.allocation.offset + (y * page_count_x) + x]);
+                        m_page_table
+                            [surface_cache_data.allocation.offset + (y * page_count_x) + x]);
 
                     face.page_src_coords.emplace_back(
                         x * SURFACE_CACHE_PAGE_RESOLUTION,
@@ -169,17 +175,17 @@ render_id surface_cache_manager::add_surface_cache(
             }
         }
 
-        surface_cache.width = static_cast<std::uint16_t>(extent.x);
-        surface_cache.height = static_cast<std::uint16_t>(extent.y);
-        surface_cache.page_count_x = static_cast<std::uint16_t>(
+        surface_cache_data.width = static_cast<std::uint16_t>(extent.x);
+        surface_cache_data.height = static_cast<std::uint16_t>(extent.y);
+        surface_cache_data.page_count_x = static_cast<std::uint16_t>(
             std::max<std::uint32_t>(1, extent.x / SURFACE_CACHE_PAGE_RESOLUTION));
-        surface_cache.page_count_y = static_cast<std::uint16_t>(
+        surface_cache_data.page_count_y = static_cast<std::uint16_t>(
             std::max<std::uint32_t>(1, extent.y / SURFACE_CACHE_PAGE_RESOLUTION));
 
-        surface_cache.flags |= SURFACE_FLAG_VALID;
-        surface_cache.reference_count = 1;
+        surface_cache_data.flags |= SURFACE_FLAG_VALID;
+        surface_cache_data.reference_count = 1;
 
-        m_surface_caches[surface_cache_id + i] = surface_cache;
+        m_surface_caches[surface_cache_id + i] = surface_cache_data;
     }
 
     m_surface_cache_map.emplace(key, surface_cache_id);
@@ -244,34 +250,31 @@ void surface_cache_manager::upload(gpu_buffer_uploader& uploader)
 {
     m_surface_caches.upload(
         uploader,
-        [&](const surface_cache& surface_cache, surface_cache::fields& fields)
+        [&](const surface_cache_data& data, surface_cache_data::fields& fields)
         {
-            surface_cache::field data = {
-                .extent = surface_cache.width | (surface_cache.height << 16),
-                .page_count = surface_cache.page_count_x | (surface_cache.page_count_y << 16),
+            surface_cache_data::field field = {
+                .extent = data.width | (data.height << 16),
+                .page_count = data.page_count_x | (data.page_count_y << 16),
             };
 
-            std::uint32_t page_count = surface_cache.page_count_x * surface_cache.page_count_y;
+            std::uint32_t page_count = data.page_count_x * data.page_count_y;
             for (std::uint32_t i = 0; i < page_count; ++i)
             {
-                std::uint32_t page = m_page_table[surface_cache.allocation.offset + i];
+                std::uint32_t page = m_page_table[data.allocation.offset + i];
                 vec2u position = get_atlas_position(page);
 
-                if (surface_cache.flags & SURFACE_FLAG_SUB_PAGE)
+                if (data.flags & SURFACE_FLAG_SUB_PAGE)
                 {
-                    std::uint32_t sub_page_count_x =
-                        SURFACE_CACHE_PAGE_RESOLUTION / surface_cache.width;
+                    std::uint32_t sub_page_count_x = SURFACE_CACHE_PAGE_RESOLUTION / data.width;
 
-                    position.x +=
-                        (surface_cache.sub_page.sub_page % sub_page_count_x) * surface_cache.width;
-                    position.y +=
-                        (surface_cache.sub_page.sub_page / sub_page_count_x) * surface_cache.height;
+                    position.x += (data.sub_page.sub_page % sub_page_count_x) * data.width;
+                    position.y += (data.sub_page.sub_page / sub_page_count_x) * data.height;
                 }
 
-                data.pages[i] = position.x | (position.y << 16);
+                field.pages[i] = position.x | (position.y << 16);
             }
 
-            fields.set(data);
+            fields.set(field);
         });
 }
 
@@ -314,7 +317,7 @@ void surface_cache_manager::render(render_graph& graph)
     }
 }
 
-surface_cache_manager::surface_cache surface_cache_manager::allocate_sub_page(
+surface_cache_manager::surface_cache_data surface_cache_manager::allocate_sub_page(
     std::uint32_t width,
     std::uint32_t height)
 {
@@ -368,24 +371,24 @@ surface_cache_manager::surface_cache surface_cache_manager::allocate_sub_page(
         m_sub_allocations.push_back(std::move(allocation));
     }
 
-    surface_cache surface_cache = {
+    surface_cache_data surface_cache_data = {
         .flags = SURFACE_FLAG_SUB_PAGE,
     };
 
-    surface_cache.allocation = m_page_table_allocator.allocate(1);
-    if (m_page_table.size() <= surface_cache.allocation.offset)
+    surface_cache_data.allocation = m_page_table_allocator.allocate(1);
+    if (m_page_table.size() <= surface_cache_data.allocation.offset)
     {
-        m_page_table.resize(surface_cache.allocation.offset + 1);
+        m_page_table.resize(surface_cache_data.allocation.offset + 1);
     }
 
-    m_page_table[surface_cache.allocation.offset] = page;
+    m_page_table[surface_cache_data.allocation.offset] = page;
 
-    surface_cache.sub_page.sub_page = sub_page;
+    surface_cache_data.sub_page.sub_page = sub_page;
 
-    return surface_cache;
+    return surface_cache_data;
 }
 
-surface_cache_manager::surface_cache surface_cache_manager::allocate_multi_page(
+surface_cache_manager::surface_cache_data surface_cache_manager::allocate_multi_page(
     std::uint32_t width,
     std::uint32_t height)
 {
@@ -398,24 +401,24 @@ surface_cache_manager::surface_cache surface_cache_manager::allocate_multi_page(
         return invalid_surface_cache;
     }
 
-    surface_cache surface_cache = {
+    surface_cache_data surface_cache_data = {
         .flags = SURFACE_FLAG_MULTI_PAGE,
     };
 
-    surface_cache.allocation = m_page_table_allocator.allocate(multi_page_count);
-    if (m_page_table.size() <= surface_cache.allocation.offset + multi_page_count)
+    surface_cache_data.allocation = m_page_table_allocator.allocate(multi_page_count);
+    if (m_page_table.size() <= surface_cache_data.allocation.offset + multi_page_count)
     {
-        m_page_table.resize(surface_cache.allocation.offset + multi_page_count + 1);
+        m_page_table.resize(surface_cache_data.allocation.offset + multi_page_count + 1);
     }
 
     for (std::uint32_t i = 0; i < multi_page_count; ++i)
     {
-        m_page_table[surface_cache.allocation.offset + i] = allocate_page();
+        m_page_table[surface_cache_data.allocation.offset + i] = allocate_page();
     }
 
-    surface_cache.multi_page.page_count = multi_page_count;
+    surface_cache_data.multi_page.page_count = multi_page_count;
 
-    return surface_cache;
+    return surface_cache_data;
 }
 
 std::uint32_t surface_cache_manager::allocate_page()

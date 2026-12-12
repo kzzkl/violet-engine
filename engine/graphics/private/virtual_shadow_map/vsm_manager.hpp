@@ -59,7 +59,7 @@ public:
     }
 
 private:
-    struct gpu_vsm
+    struct vsm_data
     {
         struct field
         {
@@ -101,7 +101,7 @@ private:
 
     static constexpr std::uint32_t get_vsm_count(light_type light_type);
 
-    gpu_block_sparse_array<gpu_vsm> m_vsms;
+    gpu_block_sparse_array<vsm_data> m_vsms;
 
     rhi_ptr<rhi_buffer> m_virtual_page_table;
     rhi_ptr<rhi_buffer> m_physical_page_table;

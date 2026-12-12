@@ -1,6 +1,7 @@
 add_library(violet-graphics STATIC
     private/distance_field/distance_field_manager.cpp
     private/extensions/core_extension.cpp
+    private/extensions/debug_extension.cpp
     private/extensions/ray_tracing_extension.cpp
     private/geometries/box_geometry.cpp
     private/geometries/plane_geometry.cpp

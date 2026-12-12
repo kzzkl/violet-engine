@@ -5,7 +5,10 @@
 
 namespace violet
 {
-render_batcher::render_batcher() {}
+render_batcher::render_batcher(std::string_view name)
+    : m_name(name)
+{
+}
 
 std::vector<render_id> render_batcher::add_instances(std::span<const instance_info> instances)
 {
@@ -138,7 +141,7 @@ void render_batcher::update(gpu_buffer_uploader& uploader)
 
     if (m_dirty_flags & DIRTY_FLAG_GEOMETRY_BATCH)
     {
-        std::uint32_t geometry_batch_count =
+        auto geometry_batch_count =
             static_cast<std::uint32_t>(m_geometry_batches.get_batches().size());
         m_geometry_batch_offsets.clear();
         m_geometry_batch_offsets.reserve(geometry_batch_count);
@@ -167,10 +170,12 @@ void render_batcher::update(gpu_buffer_uploader& uploader)
         if (m_geometry_batch_offset_buffer == nullptr ||
             m_geometry_batch_offset_buffer->get_size() < geometry_batch_offset_buffer_size)
         {
-            m_geometry_batch_offset_buffer = render_device::instance().create_buffer({
-                .size = geometry_batch_offset_buffer_size,
-                .flags = RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST,
-            });
+            m_geometry_batch_offset_buffer = render_device::instance().create_buffer(
+                m_name,
+                {
+                    .size = geometry_batch_offset_buffer_size,
+                    .flags = RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST,
+                });
         }
 
         rhi_buffer_region region = {
@@ -187,20 +192,20 @@ void render_batcher::update(gpu_buffer_uploader& uploader)
 
         m_section_batches.upload(
             uploader,
-            [&](const section_batch& section_batch, section_batch::fields& fields)
+            [&](const section_batch_data& data, section_batch_data::fields& fields)
             {
-                fields.set<section_batch::field>({
-                    .section_id = section_batch.section_id,
-                    .geometry_batch_id = section_batch.geometry_batch_id,
+                fields.set<section_batch_data::field>({
+                    .section_id = data.section_id,
+                    .geometry_batch_id = data.geometry_batch_id,
                 });
             });
 
         m_cluster_batches.upload(
             uploader,
-            [&](const cluster_batch& cluster_batch, cluster_batch::fields& fields)
+            [&](const cluster_batch_data& data, cluster_batch_data::fields& fields)
             {
-                fields.set<cluster_batch::field>({
-                    .geometry_batch_id = cluster_batch.geometry_batch_id,
+                fields.set<cluster_batch_data::field>({
+                    .geometry_batch_id = data.geometry_batch_id,
                 });
             });
     }
@@ -235,7 +240,10 @@ render_id render_batcher::acquire_geometry_batch(
     return geometry_batch_id;
 }
 
-primary_batcher::primary_batcher() {}
+primary_batcher::primary_batcher()
+    : basic_batcher("Primary Batch")
+{
+}
 
 void primary_batcher::on_pipeline_batch_acquired(render_id pipeline_batch_id)
 {
@@ -294,6 +302,11 @@ primary_batch_key primary_batcher::get_pipeline_batch_key(const instance_info& i
         .domain =
             geometry->is_clustered() ? GEOMETRY_BATCH_DOMAIN_CLUSTER : GEOMETRY_BATCH_DOMAIN_MESH,
     };
+}
+
+shadow_batcher::shadow_batcher()
+    : basic_batcher("Shadow Batch")
+{
 }
 
 shadow_batch_key shadow_batcher::get_pipeline_batch_key(const instance_info& instance) const

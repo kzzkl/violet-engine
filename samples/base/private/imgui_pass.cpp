@@ -50,22 +50,30 @@ imgui_pass::imgui_pass()
 
     for (auto& geometry : m_geometries)
     {
-        geometry.position = device.create_buffer({
-            .size = sizeof(vec2f) * max_vertex_count,
-            .flags = RHI_BUFFER_VERTEX | RHI_BUFFER_HOST_VISIBLE,
-        });
-        geometry.uv = device.create_buffer({
-            .size = sizeof(vec2f) * max_vertex_count,
-            .flags = RHI_BUFFER_VERTEX | RHI_BUFFER_HOST_VISIBLE,
-        });
-        geometry.color = device.create_buffer({
-            .size = sizeof(std::uint32_t) * max_vertex_count,
-            .flags = RHI_BUFFER_VERTEX | RHI_BUFFER_HOST_VISIBLE,
-        });
-        geometry.index = device.create_buffer({
-            .size = sizeof(std::uint32_t) * max_index_count,
-            .flags = RHI_BUFFER_INDEX | RHI_BUFFER_HOST_VISIBLE,
-        });
+        geometry.position = device.create_buffer(
+            "ImGui Positions",
+            {
+                .size = sizeof(vec2f) * max_vertex_count,
+                .flags = RHI_BUFFER_VERTEX | RHI_BUFFER_HOST_VISIBLE,
+            });
+        geometry.uv = device.create_buffer(
+            "Imgui UVs",
+            {
+                .size = sizeof(vec2f) * max_vertex_count,
+                .flags = RHI_BUFFER_VERTEX | RHI_BUFFER_HOST_VISIBLE,
+            });
+        geometry.color = device.create_buffer(
+            "Imgui Colors",
+            {
+                .size = sizeof(std::uint32_t) * max_vertex_count,
+                .flags = RHI_BUFFER_VERTEX | RHI_BUFFER_HOST_VISIBLE,
+            });
+        geometry.index = device.create_buffer(
+            "Imgui Indexes",
+            {
+                .size = sizeof(std::uint32_t) * max_index_count,
+                .flags = RHI_BUFFER_INDEX | RHI_BUFFER_HOST_VISIBLE,
+            });
     }
 }
 

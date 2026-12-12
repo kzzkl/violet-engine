@@ -72,7 +72,7 @@ private:
     };
     using surface_flags = std::uint8_t;
 
-    struct surface_cache
+    struct surface_cache_data
     {
         struct field
         {
@@ -123,7 +123,7 @@ private:
         }
     };
 
-    static constexpr surface_cache invalid_surface_cache = {.flags = 0};
+    static constexpr surface_cache_data invalid_surface_cache = {.flags = 0};
 
     struct sub_page_allocation
     {
@@ -136,8 +136,8 @@ private:
         std::vector<std::uint32_t> free_sub_pages;
     };
 
-    surface_cache allocate_sub_page(std::uint32_t width, std::uint32_t height);
-    surface_cache allocate_multi_page(std::uint32_t width, std::uint32_t height);
+    surface_cache_data allocate_sub_page(std::uint32_t width, std::uint32_t height);
+    surface_cache_data allocate_multi_page(std::uint32_t width, std::uint32_t height);
 
     std::uint32_t allocate_page();
 
@@ -149,7 +149,7 @@ private:
     std::vector<std::uint32_t> m_free_pages;
 
     std::unordered_map<surface_cache_key, std::uint32_t, surface_cache_hash> m_surface_cache_map;
-    gpu_block_sparse_array<surface_cache> m_surface_caches;
+    gpu_block_sparse_array<surface_cache_data> m_surface_caches;
 
     struct render_queue_item
     {

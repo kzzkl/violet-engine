@@ -171,15 +171,17 @@ void deferred_renderer::prepare_rhi_resources(render_graph& graph)
             std::uint32_t level_count =
                 static_cast<std::uint32_t>(std::floor(std::log2(max_size))) + 1;
 
-            m_resources.hzb = render_device::instance().create_texture({
-                .extent = hzb_extent,
-                .format = RHI_FORMAT_R32_FLOAT,
-                .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE,
-                .level_count = level_count,
-                .layer_count = 1,
-                .samples = RHI_SAMPLE_COUNT_1,
-                .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
-            });
+            m_resources.hzb = render_device::instance().create_texture(
+                "HZB",
+                {
+                    .extent = hzb_extent,
+                    .format = RHI_FORMAT_R32_FLOAT,
+                    .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE,
+                    .level_count = level_count,
+                    .layer_count = 1,
+                    .samples = RHI_SAMPLE_COUNT_1,
+                    .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
+                });
         }
     }
 
@@ -188,15 +190,17 @@ void deferred_renderer::prepare_rhi_resources(render_graph& graph)
         if (m_resources.prev_scene_color == nullptr ||
             m_resources.prev_scene_color->get_extent() != render_extent)
         {
-            m_resources.prev_scene_color = render_device::instance().create_texture({
-                .extent = render_extent,
-                .format = RHI_FORMAT_R16G16B16A16_FLOAT,
-                .flags =
-                    RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE | RHI_TEXTURE_TRANSFER_DST,
-                .level_count = 1,
-                .layer_count = 1,
-                .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
-            });
+            m_resources.prev_scene_color = render_device::instance().create_texture(
+                "Prev Scene Color",
+                {
+                    .extent = render_extent,
+                    .format = RHI_FORMAT_R16G16B16A16_FLOAT,
+                    .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE |
+                             RHI_TEXTURE_TRANSFER_DST,
+                    .level_count = 1,
+                    .layer_count = 1,
+                    .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
+                });
             m_prev_scene_color_valid = false;
         }
         else

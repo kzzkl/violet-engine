@@ -189,7 +189,6 @@ public:
         desc.push_constant_size += static_cast<std::uint32_t>(extra_constant_size);
 
         auto shader = rhi_ptr<rhi_shader>(m_rhi->create_shader(desc), m_rhi_deleter);
-        shader->set_name(T::path.data());
 
         rhi_shader* result = shader.get();
         m_shaders[key] = std::move(shader);
@@ -225,8 +224,8 @@ public:
     rhi_ptr<rhi_parameter> create_parameter(const rhi_parameter_desc& desc);
 
     rhi_ptr<rhi_sampler> create_sampler(const rhi_sampler_desc& desc);
-    rhi_ptr<rhi_buffer> create_buffer(const rhi_buffer_desc& desc);
-    rhi_ptr<rhi_texture> create_texture(const rhi_texture_desc& desc);
+    rhi_ptr<rhi_buffer> create_buffer(const std::string& name, const rhi_buffer_desc& desc);
+    rhi_ptr<rhi_texture> create_texture(const std::string& name, const rhi_texture_desc& desc);
 
     rhi_ptr<rhi_swapchain> create_swapchain(const rhi_swapchain_desc& desc);
 
@@ -236,6 +235,9 @@ public:
 
     rhi_ptr<rhi_acceleration_structure> create_acceleration_structure(
         const rhi_acceleration_structure_desc& desc);
+
+    void begin_label(const std::string& label, rhi_command* command);
+    void end_label(rhi_command* command);
 
     // Transient resources.
     rhi_parameter* allocate_parameter(const rhi_parameter_desc& desc);

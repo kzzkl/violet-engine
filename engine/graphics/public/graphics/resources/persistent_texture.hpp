@@ -8,7 +8,11 @@ namespace violet
 class persistent_texture : public raw_texture
 {
 public:
-    persistent_texture(const rhi_extent& initial_extent, rhi_format format, rhi_buffer_flags flags);
+    persistent_texture(
+        std::string_view name,
+        const rhi_extent& initial_extent,
+        rhi_format format,
+        rhi_buffer_flags flags);
 
     void copy(const void* data, std::size_t size, rhi_texture_region region);
 
@@ -33,5 +37,7 @@ private:
     std::vector<copy_command> m_copy_queue;
 
     rhi_extent m_requested_extent;
+
+    std::string m_name;
 };
 } // namespace violet

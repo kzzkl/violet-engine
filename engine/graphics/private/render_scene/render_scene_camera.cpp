@@ -71,30 +71,33 @@ void render_scene_camera::set_camera_background(
     {
         auto& device = render_device::instance();
 
-        camera.environment_map = device.create_texture({
-            .extent = {.width = 64, .height = 64, .depth = 1},
-            .format = RHI_FORMAT_R11G11B10_FLOAT,
-            .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_CUBE,
-            .level_count = 1,
-            .layer_count = 6,
-        });
-        camera.environment_map->set_name("Environment Map");
+        camera.environment_map = device.create_texture(
+            "Environment Map",
+            {
+                .extent = {.width = 64, .height = 64, .depth = 1},
+                .format = RHI_FORMAT_R11G11B10_FLOAT,
+                .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_CUBE,
+                .level_count = 1,
+                .layer_count = 6,
+            });
 
-        camera.irradiance_sh = device.create_buffer({
-            .size = 9 * sizeof(vec4f),
-            .flags = RHI_BUFFER_STORAGE,
-        });
-        camera.irradiance_sh->set_name("Irradiance SH");
+        camera.irradiance_sh = device.create_buffer(
+            "Irradiance SH",
+            {
+                .size = 9 * sizeof(vec4f),
+                .flags = RHI_BUFFER_STORAGE,
+            });
 
         rhi_extent prefilter_map_extent = {.width = 64, .height = 64, .depth = 1};
-        camera.prefilter_map = device.create_texture({
-            .extent = prefilter_map_extent,
-            .format = RHI_FORMAT_R11G11B10_FLOAT,
-            .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_CUBE,
-            .level_count = rhi_get_level_count(prefilter_map_extent),
-            .layer_count = 6,
-        });
-        camera.prefilter_map->set_name("Prefilter Map");
+        camera.prefilter_map = device.create_texture(
+            "Prefilter Map",
+            {
+                .extent = prefilter_map_extent,
+                .format = RHI_FORMAT_R11G11B10_FLOAT,
+                .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_CUBE,
+                .level_count = rhi_get_level_count(prefilter_map_extent),
+                .layer_count = 6,
+            });
     }
 }
 

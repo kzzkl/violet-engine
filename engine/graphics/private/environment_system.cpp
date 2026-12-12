@@ -307,37 +307,40 @@ void environment_system::update(render_scene_manager& scene_manager)
                 }
                 else if (meta.environment_map == nullptr)
                 {
-                    meta.environment_map = device.create_texture({
-                        .extent = {.width = 1024, .height = 1024},
-                        .format = RHI_FORMAT_R11G11B10_FLOAT,
-                        .flags =
-                            RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_CUBE,
-                        .level_count = 1,
-                        .layer_count = 6,
-                    });
-                    meta.environment_map->set_name("Environment Map");
+                    meta.environment_map = device.create_texture(
+                        "Environment Map",
+                        {
+                            .extent = {.width = 1024, .height = 1024},
+                            .format = RHI_FORMAT_R11G11B10_FLOAT,
+                            .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE |
+                                     RHI_TEXTURE_CUBE,
+                            .level_count = 1,
+                            .layer_count = 6,
+                        });
                 }
 
                 if (meta.irradiance_sh == nullptr)
                 {
-                    meta.irradiance_sh = device.create_buffer({
-                        .size = 9 * sizeof(vec4f),
-                        .flags = RHI_BUFFER_STORAGE,
-                    });
-                    meta.irradiance_sh->set_name("Irradiance SH");
+                    meta.irradiance_sh = device.create_buffer(
+                        "Irradiance SH",
+                        {
+                            .size = 9 * sizeof(vec4f),
+                            .flags = RHI_BUFFER_STORAGE,
+                        });
                 }
 
                 if (meta.prefilter_map == nullptr)
                 {
-                    meta.prefilter_map = device.create_texture({
-                        .extent = {.width = 256, .height = 256},
-                        .format = RHI_FORMAT_R11G11B10_FLOAT,
-                        .flags =
-                            RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_CUBE,
-                        .level_count = rhi_get_level_count({.width = 256, .height = 256}),
-                        .layer_count = 6,
-                    });
-                    meta.prefilter_map->set_name("Prefilter Map");
+                    meta.prefilter_map = device.create_texture(
+                        "Prefilter Map",
+                        {
+                            .extent = {.width = 256, .height = 256},
+                            .format = RHI_FORMAT_R11G11B10_FLOAT,
+                            .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE |
+                                     RHI_TEXTURE_CUBE,
+                            .level_count = rhi_get_level_count({.width = 256, .height = 256}),
+                            .layer_count = 6,
+                        });
                 }
 
                 render_scene* render_scene = scene_manager.get_scene(scene.layer);
@@ -371,26 +374,28 @@ void environment_system::update(render_scene_manager& scene_manager)
 
                 if (meta.transmittance_lut == nullptr)
                 {
-                    meta.transmittance_lut = device.create_texture({
-                        .extent = {.width = 256, .height = 64},
-                        .format = RHI_FORMAT_R11G11B10_FLOAT,
-                        .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE,
-                        .level_count = 1,
-                        .layer_count = 1,
-                    });
-                    meta.transmittance_lut->set_name("Transmittance LUT");
+                    meta.transmittance_lut = device.create_texture(
+                        "Transmittance LUT",
+                        {
+                            .extent = {.width = 256, .height = 64},
+                            .format = RHI_FORMAT_R11G11B10_FLOAT,
+                            .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE,
+                            .level_count = 1,
+                            .layer_count = 1,
+                        });
                 }
 
                 if (meta.multi_scattering_lut == nullptr)
                 {
-                    meta.multi_scattering_lut = device.create_texture({
-                        .extent = {.width = 32, .height = 32},
-                        .format = RHI_FORMAT_R11G11B10_FLOAT,
-                        .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE,
-                        .level_count = 1,
-                        .layer_count = 1,
-                    });
-                    meta.multi_scattering_lut->set_name("Multi Scattering LUT");
+                    meta.multi_scattering_lut = device.create_texture(
+                        "Multi Scattering LUT",
+                        {
+                            .extent = {.width = 32, .height = 32},
+                            .format = RHI_FORMAT_R11G11B10_FLOAT,
+                            .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE,
+                            .level_count = 1,
+                            .layer_count = 1,
+                        });
                 }
 
                 render_scene* render_scene = scene_manager.get_scene(scene.layer);

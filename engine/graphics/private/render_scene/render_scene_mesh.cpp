@@ -352,30 +352,30 @@ void render_scene_mesh::update_meshes(render_scene_context& context, gpu_buffer_
 {
     m_meshes.upload(
         uploader,
-        [](const mesh& mesh, mesh::fields& fields)
+        [](const mesh_data& data, mesh_data::fields& fields)
         {
-            fields.set<mesh::field>({
-                .matrix_m = mesh.matrix_m,
-                .scale = mesh.scale,
-                .flags = mesh.flags,
-                .prev_matrix_m = mesh.prev_matrix_m,
+            fields.set<mesh_data::field>({
+                .matrix_m = data.matrix_m,
+                .scale = data.scale,
+                .flags = data.flags,
+                .prev_matrix_m = data.prev_matrix_m,
             });
         });
 
     m_mesh_prev_matrices.each(
-        [&](render_id id, const mesh_prev_matrix& matrix)
+        [&](render_id id, const mesh_prev_matrix_data& data)
         {
-            auto& mesh = m_meshes[matrix.mesh_id];
+            auto& mesh = m_meshes[data.mesh_id];
             mesh.prev_matrix_m = INVALID_RENDER_ID;
-            m_meshes.mark_dirty(matrix.mesh_id);
+            m_meshes.mark_dirty(data.mesh_id);
         });
 
     m_mesh_prev_matrices.upload(
         uploader,
-        [](const mesh_prev_matrix& matrix, mesh_prev_matrix::fields& fields)
+        [](const mesh_prev_matrix_data& data, mesh_prev_matrix_data::fields& fields)
         {
-            fields.set<mesh_prev_matrix::field>({
-                .prev_matrix_m = matrix.prev_matrix_m,
+            fields.set<mesh_prev_matrix_data::field>({
+                .prev_matrix_m = data.prev_matrix_m,
             });
         },
         true);
@@ -394,21 +394,21 @@ void render_scene_mesh::update_instances(
 
     m_instances.upload(
         uploader,
-        [&](const instance& element, instance::fields& fields)
+        [&](const instance_data& data, instance_data::fields& fields)
         {
-            const auto& mesh = m_meshes[element.mesh_id];
-            const auto* geometry = m_geometries[mesh.geometry].source;
-            const auto* material = m_materials[element.material].source;
+            const auto& mesh_data = m_meshes[data.mesh_id];
+            const auto* geometry = m_geometries[mesh_data.geometry].source;
+            const auto* material = m_materials[data.material].source;
 
-            fields.set<instance::field>({
-                .mesh_id = m_meshes.get_index(element.mesh_id),
-                .section_id = element.section_index == UINT32_MAX ?
+            fields.set<instance_data::field>({
+                .mesh_id = m_meshes.get_index(data.mesh_id),
+                .section_id = data.section_index == UINT32_MAX ?
                                   UINT32_MAX :
-                                  geometry->get_section_id(element.section_index),
+                                  geometry->get_section_id(data.section_index),
                 .material_address =
                     material_manager->get_material_constant_address(material->get_material_id()),
-                .render_batch_id = element.render_batch_id,
-                .shadow_batch_id = element.shadow_batch_id,
+                .render_batch_id = data.render_batch_id,
+                .shadow_batch_id = data.shadow_batch_id,
             });
         });
 

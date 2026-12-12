@@ -70,7 +70,7 @@ void imgui_system::initialize_font()
     font_texture_data.pixels.resize(4ull * font_width * font_height);
     std::memcpy(font_texture_data.pixels.data(), pixels, font_texture_data.pixels.size());
 
-    m_font = std::make_unique<texture_2d>(font_texture_data);
+    m_font = std::make_unique<texture_2d>("Font", font_texture_data);
 
     io.Fonts->SetTexID(m_font->get_srv()->get_bindless());
 }

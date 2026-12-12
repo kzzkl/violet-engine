@@ -7,6 +7,7 @@
 #include "distance_field/distance_field_manager.hpp"
 #include "environment_system.hpp"
 #include "extensions/core_extension.hpp"
+#include "extensions/debug_extension.hpp"
 #include "graphics/extensions/ray_tracing_extension.hpp"
 #include "graphics/geometry_manager.hpp"
 #include "graphics/graphics_config.hpp"
@@ -73,6 +74,11 @@ bool graphics_system::initialize(const dictionary& config)
     auto& device = render_device::instance();
 
     auto& core = device.add_extension<core_extension>();
+
+    if (config["enable_debug_utils"])
+    {
+        device.add_extension<debug_extension>();
+    }
 
     if (config["enable_ray_tracing"])
     {
@@ -254,11 +260,15 @@ void graphics_system::upload_render_data(std::vector<execute_batch>& batches)
         return;
     }
 
-    rhi_command* command = render_device::instance().allocate_command();
+    auto& device = render_device::instance();
 
-    command->begin_label("Upload Data");
+    rhi_command* command = device.allocate_command();
+
+    device.begin_label("Upload Data", command);
+
     m_gpu_buffer_uploader->record(command);
-    command->end_label();
+
+    device.end_label(command);
 
     execute_batch batch;
     batch.commands.push_back(command);
