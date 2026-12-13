@@ -122,7 +122,9 @@ void vk_parameter::set_srv(std::uint32_t index, rhi_texture_srv* srv, std::uint3
 void vk_parameter::set_srv(std::uint32_t index, rhi_buffer_srv* srv, std::uint32_t offset)
 {
     const auto& binding = m_layout->get_bindings()[index];
-    assert(binding.type == RHI_PARAMETER_BINDING_TYPE_MUTABLE);
+    assert(
+        binding.type == RHI_PARAMETER_BINDING_TYPE_STORAGE_BUFFER ||
+        binding.type == RHI_PARAMETER_BINDING_TYPE_MUTABLE);
 
     static_cast<vk_buffer_srv*>(srv)->write(get_descriptor_set(), index, offset);
 

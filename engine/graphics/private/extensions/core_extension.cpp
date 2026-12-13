@@ -38,7 +38,8 @@ public:
             const auto& available = registry.get_available_feature<VkPhysicalDeviceFeatures2>();
             result = available.features.geometryShader && available.features.fillModeNonSolid &&
                      available.features.samplerAnisotropy &&
-                     available.features.fragmentStoresAndAtomics;
+                     available.features.fragmentStoresAndAtomics && // VSM
+                     available.features.shaderClipDistance;         // VSM
         }
 
         if (result)
@@ -92,6 +93,7 @@ public:
             requested.features.fillModeNonSolid = VK_TRUE;
             requested.features.samplerAnisotropy = VK_TRUE;
             requested.features.fragmentStoresAndAtomics = VK_TRUE;
+            requested.features.shaderClipDistance = VK_TRUE;
         }
 
         {
