@@ -95,6 +95,11 @@ render_id render_scene_shadow::get_vsm_id(render_id light_id, render_id camera_i
     return shadow_address.vsm_address;
 }
 
+rhi_parameter* render_scene_shadow::get_shadow_render_parameter() const noexcept
+{
+    return m_vsm_manager->get_shadow_render_parameter();
+}
+
 void render_scene_shadow::deallocate_vsm(render_scene_context& context)
 {
     auto& light_module = context.get_module<render_scene_light>();

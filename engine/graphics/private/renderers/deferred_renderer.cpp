@@ -366,10 +366,12 @@ void deferred_renderer::prepare_rdg_resources(render_graph& graph)
         graph.add_buffer("Shadow Light Buffer", shadow_module.get_shadow_light_buffer());
 
     m_vsm_buffer = graph.add_buffer("VSM Buffer", shadow_module.get_vsm_buffer());
+
     m_vsm_virtual_page_table =
         graph.add_buffer("VSM Page Table", shadow_module.get_virtual_page_table());
     m_vsm_physical_page_table =
         graph.add_buffer("VSM Physical Page Table", shadow_module.get_physical_page_table());
+
     m_vsm_physical_shadow_map = graph.add_texture(
         "VSM Physical Shadow Map",
         shadow_module.get_physical_shadow_map(),
@@ -548,7 +550,8 @@ void deferred_renderer::add_shadow_pass(render_graph& graph)
         .lru_prev_index = vsm->get_prev_lru_index(),
         .render_page_budget = shadow->render_page_budget,
         .render_coarse_page = shadow->render_coarse_page,
-        .slope_scale_depth_bias = shadow->slope_scale_depth_bias,
+        .slope_depth_bias_scale = shadow->slope_depth_bias_scale,
+        .max_slope_depth_bias = shadow->max_slope_depth_bias,
         .debug_mode = debug_mode,
         .debug_output = m_debug_output,
         .debug_info = debug_info,
@@ -738,6 +741,7 @@ void deferred_renderer::add_sky_lut_pass(render_graph& graph)
         atmosphere_lut_pass::parameter parameter = {
             .sky_view_lut = m_sky_view_lut,
             .aerial_perspective_lut = m_aerial_perspective_lut,
+            .enable_shadow = atmosphere->enable_shadow,
             .enable_multi_scattering = atmosphere->enable_multi_scattering,
         };
 

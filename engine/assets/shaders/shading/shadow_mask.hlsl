@@ -117,7 +117,8 @@ float fs_main(vs_output input) : SV_TARGET
     float normal_bias = constant.normal_bias * (1.0 + ceil(sample_radius)) * vsm.texel_size * 0.5;
     position_ws += normal_bias * normal_ws;
 
-    float depth_bias = constant.constant_bias * VIRTUAL_TEXEL_SIZE;
+    float depth_per_texel = vsm.texel_size / (2.0 * vsm.view_z_radius);
+    float depth_bias = constant.constant_bias * depth_per_texel;
 
 #ifdef SHADOW_SAMPLE_MODE_PCF
     float4 position_ls = mul(vsm.matrix_vp, float4(position_ws, 1.0));

@@ -34,12 +34,13 @@ static const uint STATIC_SHADOW_MAP_LAYER = 1;
 
 struct vsm_data
 {
+    float4x4 matrix_v;
+    float4 matrix_p;
+    float4x4 matrix_vp;
+
     int2 page_coord;
     uint cache_epoch;
     float view_z_radius;
-    float4x4 matrix_v;
-    float4x4 matrix_p;
-    float4x4 matrix_vp;
     float texel_size;
     float texel_size_inv;
     uint cascade_index;
@@ -111,9 +112,14 @@ struct vsm_virtual_page
         return packed_data;
     }
 
-    uint2 get_physical_texel(float2 virtual_page_local_uv)
+    uint2 get_physical_texel(uint2 virtual_page_texel)
     {
-        return physical_page_coord * PAGE_RESOLUTION + uint2(virtual_page_local_uv * PAGE_RESOLUTION);
+        return physical_page_coord * PAGE_RESOLUTION + virtual_page_texel;
+    }
+
+    uint2 get_physical_texel(float2 virtual_page_uv)
+    {
+        return physical_page_coord * PAGE_RESOLUTION + uint2(virtual_page_uv * PAGE_RESOLUTION);
     }
 
     bool resident()

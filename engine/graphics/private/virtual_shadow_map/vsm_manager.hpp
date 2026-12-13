@@ -58,6 +58,11 @@ public:
         return m_vsms.get_size();
     }
 
+    rhi_parameter* get_shadow_render_parameter()
+    {
+        return m_shadow_render_parameter.get();
+    }
+
 private:
     struct vsm_data
     {
@@ -68,12 +73,13 @@ private:
 
             static constexpr std::string_view name = "VSM Buffer";
 
+            mat4f matrix_v;
+            vec4f matrix_p;
+            mat4f matrix_vp;
+
             vec2i page_coord;
             std::uint32_t cache_epoch;
             float view_z_radius;
-            mat4f matrix_v;
-            mat4f matrix_p;
-            mat4f matrix_vp;
             float texel_size;
             float texel_size_inv;
             std::uint32_t cascade_index;
@@ -96,7 +102,6 @@ private:
         float texel_size;
 
         std::uint32_t cascade_index;
-        std::uint32_t cascade_count;
     };
 
     static constexpr std::uint32_t get_vsm_count(light_type light_type);
@@ -110,5 +115,7 @@ private:
     rhi_ptr<rhi_texture> m_hzb;
 
     std::unordered_map<render_id, vsm_directional_light_data> m_directional_lights;
+
+    rhi_ptr<rhi_parameter> m_shadow_render_parameter;
 };
 } // namespace violet

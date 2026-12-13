@@ -61,6 +61,8 @@ public:
 
     render_id get_vsm_id(render_id light_id, render_id camera_id = INVALID_RENDER_ID) const;
 
+    rhi_parameter* get_shadow_render_parameter() const noexcept;
+
 private:
     struct shadow_address_data
     {

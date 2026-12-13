@@ -48,7 +48,7 @@ bool vsm_cull(
     float3 bounds_center_vs,
     float3 bounds_extent_vs,
     bool is_static,
-    vsm_data vsm,
+    float4 matrix_p,
     StructuredBuffer<uint> virtual_page_table
 #ifdef USE_OCCLUSION
     ,
@@ -63,7 +63,7 @@ bool vsm_cull(
 
     float nearest_z = bounds_min_vs.z;
 
-    float4 projected_aabb = project_aabb_orthographic(bounds_min_vs, bounds_max_vs, vsm.matrix_p[0][0], vsm.matrix_p[1][1]);
+    float4 projected_aabb = project_aabb_orthographic(bounds_min_vs, bounds_max_vs, matrix_p.x, matrix_p.y);
     projected_aabb = projected_aabb * 0.5 + 0.5;
 
     float4 projected_page_bounds = projected_aabb * VIRTUAL_PAGE_TABLE_SIZE;
@@ -81,7 +81,7 @@ bool vsm_cull(
         return false;
     }
 
-    float depth = nearest_z * vsm.matrix_p[2][2] + vsm.matrix_p[2][3];
+    float depth = nearest_z * matrix_p.z + matrix_p.w;
 
     uint vsm_base = vsm_id * VIRTUAL_PAGE_TABLE_PAGE_COUNT;
     for (uint y = overlap_page_bounds.y; y <= overlap_page_bounds.w; ++y)

@@ -23,9 +23,11 @@ public:
         rdg_buffer* shadow_light_buffer;
 
         rdg_buffer* vsm_buffer{nullptr};
+
         rdg_buffer* virtual_page_table{nullptr};
         rdg_buffer* physical_page_table{nullptr};
         rdg_texture* physical_shadow_map{nullptr};
+
         rdg_texture* hzb{nullptr};
         rdg_buffer* vsm_clipmap_buffer{nullptr};
 
@@ -37,7 +39,8 @@ public:
         std::uint32_t render_page_budget{0};
         bool render_coarse_page{false};
 
-        float slope_scale_depth_bias;
+        float slope_depth_bias_scale;
+        float max_slope_depth_bias;
 
         debug_mode debug_mode{DEBUG_MODE_NONE};
         std::uint32_t debug_light_id{0};

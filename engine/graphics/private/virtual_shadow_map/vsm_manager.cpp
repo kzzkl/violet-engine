@@ -65,6 +65,13 @@ vsm_manager::vsm_manager(bool enable_occlusion)
                 .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
             });
     }
+
+    m_shadow_render_parameter = device.create_parameter(shader::shadow_render);
+    m_shadow_render_parameter->set_srv(0, m_vsms.get_buffer()->get_srv());
+    m_shadow_render_parameter->set_srv(1, m_virtual_page_table->get_srv());
+    m_shadow_render_parameter->set_uav(
+        2,
+        m_physical_shadow_map->get_uav(RHI_TEXTURE_DIMENSION_2D_ARRAY));
 }
 
 render_id vsm_manager::add_vsm(light_type light_type)
@@ -176,7 +183,6 @@ void vsm_manager::set_vsm(render_id vsm_id, const vsm_directional_light_data& li
         cascade_vsm.view_z_radius = view_z_radius;
         cascade_vsm.texel_size = cascade_radius * 2.0f / static_cast<float>(VSM_VIRTUAL_RESOLUTION);
         cascade_vsm.cascade_index = cascade;
-        cascade_vsm.cascade_count = cascade_count;
 
         m_vsms.mark_dirty(vsm_id + cascade);
     }
@@ -184,23 +190,33 @@ void vsm_manager::set_vsm(render_id vsm_id, const vsm_directional_light_data& li
 
 void vsm_manager::upload(gpu_buffer_uploader& uploader)
 {
-    m_vsms.upload(
+    bool resize = m_vsms.upload(
         uploader,
         [](const vsm_data& data, vsm_data::fields& fields)
         {
             fields.set<vsm_data::field>({
+                .matrix_v = data.matrix_v,
+                .matrix_p =
+                    {
+                        data.matrix_p[0][0],
+                        data.matrix_p[1][1],
+                        data.matrix_p[2][2],
+                        data.matrix_p[2][3],
+                    },
+                .matrix_vp = matrix::mul(data.matrix_v, data.matrix_p),
                 .page_coord = data.page_coord,
                 .cache_epoch = data.cache_epoch,
                 .view_z_radius = data.view_z_radius,
-                .matrix_v = data.matrix_v,
-                .matrix_p = data.matrix_p,
-                .matrix_vp = matrix::mul(data.matrix_v, data.matrix_p),
                 .texel_size = data.texel_size,
                 .texel_size_inv = 1.0f / data.texel_size,
                 .cascade_index = data.cascade_index,
-                .cascade_count = data.cascade_count,
             });
         });
+
+    if (resize)
+    {
+        m_shadow_render_parameter->set_srv(0, m_vsms.get_buffer()->get_srv());
+    }
 }
 
 constexpr std::uint32_t vsm_manager::get_vsm_count(light_type light_type)

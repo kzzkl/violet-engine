@@ -321,7 +321,7 @@ void atmosphere_lut_pass::add_aerial_perspective_lut_pass(
             data.multi_scattering_lut =
                 parameter.enable_multi_scattering ? m_multi_scattering_lut : nullptr;
 
-            if (parameter.vsm_buffer != nullptr)
+            if (parameter.enable_shadow)
             {
                 const auto& shadow_module = graph.get_context().get_module<render_scene_shadow>();
                 const auto& environment_module =

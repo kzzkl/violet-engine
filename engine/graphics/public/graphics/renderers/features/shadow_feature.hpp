@@ -18,7 +18,8 @@ public:
     std::uint32_t sample_count{8};
     float sample_radius{0.01f};
 
-    float slope_scale_depth_bias{0.5f};
+    float slope_depth_bias_scale{0.5f};
+    float max_slope_depth_bias{2.0f};
     float normal_bias{1.0f};
     float constant_bias{0.0f};
 

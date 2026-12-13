@@ -22,5 +22,8 @@
                 "path": "D:/Workspace/assets/models/gltf/DamagedHelmet/glTF/DamagedHelmet.gltf"
             }
         ]
+    },
+    "graphics": {
+        "enable_debug_utils": true
     }
 }
