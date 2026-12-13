@@ -1,5 +1,4 @@
 #include "graphics/render_scene/render_scene_shadow.hpp"
-#include "gpu_buffer_uploader.hpp"
 #include "graphics/render_scene/render_scene_camera.hpp"
 #include "graphics/render_scene/render_scene_light.hpp"
 #include "graphics/render_scene/render_scene_mesh.hpp"
@@ -27,12 +26,27 @@ void render_scene_shadow::upload(render_scene_context& context, gpu_buffer_uploa
     deallocate_vsm(context);
     allocate_vsm(context);
     update_vsm(context);
-    update_shadow_addresss(uploader);
+    update_shadow_addresses(uploader);
     update_clipmaps(uploader);
     update_invalidation(context, uploader);
 
     m_added_lights.clear();
     m_removed_lights.clear();
+}
+
+std::uint32_t render_scene_shadow::get_shadow_light_vsm_id(
+    std::uint32_t shadow_light_index,
+    render_id camera_id) const
+{
+    const auto& shadow_address = m_shadow_addresses[m_shadow_addresses.get_id(shadow_light_index)];
+
+    if (m_lights.at(shadow_address.light_id).is_directional_light)
+    {
+        assert(camera_id != INVALID_RENDER_ID);
+        return m_clipmaps[shadow_address.vsm_address].vsms[camera_id].vsm_id;
+    }
+
+    return shadow_address.vsm_address;
 }
 
 rhi_buffer* render_scene_shadow::get_vsm_buffer() const noexcept
@@ -81,6 +95,11 @@ render_id render_scene_shadow::get_vsm_id(render_id light_id, render_id camera_i
     return shadow_address.vsm_address;
 }
 
+rhi_parameter* render_scene_shadow::get_shadow_render_parameter() const noexcept
+{
+    return m_vsm_manager->get_shadow_render_parameter();
+}
+
 void render_scene_shadow::deallocate_vsm(render_scene_context& context)
 {
     auto& light_module = context.get_module<render_scene_light>();
@@ -92,12 +111,12 @@ void render_scene_shadow::deallocate_vsm(render_scene_context& context)
         render_id vsm_address = INVALID_RENDER_ID;
 
         m_shadow_addresses.each(
-            [&](render_id id, const shadow_address& shadow_address)
+            [&](render_id id, const shadow_address_data& data)
             {
-                if (shadow_address.light_id == light_id)
+                if (data.light_id == light_id)
                 {
                     shadow_address_id = id;
-                    vsm_address = shadow_address.vsm_address;
+                    vsm_address = data.vsm_address;
                 }
             });
 
@@ -132,12 +151,12 @@ void render_scene_shadow::deallocate_vsm(render_scene_context& context)
         [&](render_id camera_id)
         {
             m_clipmaps.each(
-                [&](render_id id, clipmap& clipmap)
+                [&](render_id id, clipmap_data& data)
                 {
-                    if (clipmap.vsms[camera_id].vsm_id != INVALID_RENDER_ID)
+                    if (data.vsms[camera_id].vsm_id != INVALID_RENDER_ID)
                     {
-                        m_vsm_manager->remove_vsm(clipmap.vsms[camera_id].vsm_id);
-                        clipmap.vsms[camera_id].vsm_id = INVALID_RENDER_ID;
+                        m_vsm_manager->remove_vsm(data.vsms[camera_id].vsm_id);
+                        data.vsms[camera_id].vsm_id = INVALID_RENDER_ID;
                     }
                 });
         });
@@ -277,72 +296,46 @@ void render_scene_shadow::update_vsm(render_scene_context& context)
             if (camera.moved)
             {
                 m_clipmaps.each(
-                    [&](render_id clipmap_id, const clipmap& clipmap)
+                    [&](render_id clipmap_id, const clipmap_data& data)
                     {
                         vsm_directional_light_data light_data;
                         light_data.camera_position = camera.position;
 
-                        auto& light_snapshot = m_lights[clipmap.vsms[camera_id].light_id];
+                        auto& light_snapshot = m_lights[data.vsms[camera_id].light_id];
                         light_data.light_direction = light_snapshot.direction;
 
-                        m_vsm_manager->set_vsm(clipmap.vsms[camera_id].vsm_id, light_data);
+                        m_vsm_manager->set_vsm(data.vsms[camera_id].vsm_id, light_data);
                     });
             }
         });
 }
 
-void render_scene_shadow::update_shadow_addresss(gpu_buffer_uploader& uploader)
+void render_scene_shadow::update_shadow_addresses(gpu_buffer_uploader& uploader)
 {
-    m_shadow_addresses.update(
-        [](const shadow_address& data)
+    m_shadow_addresses.upload(
+        uploader,
+        [](const shadow_address_data& data, shadow_address_data::fields& fields)
         {
-            return vec2u{data.light_id, data.vsm_address};
-        },
-        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-        {
-            rhi_buffer_region region = {
-                .offset = offset,
-                .size = size,
-            };
-
-            uploader.upload(
-                buffer,
-                data,
-                size,
-                region,
-                RHI_PIPELINE_STAGE_COMPUTE,
-                RHI_ACCESS_SHADER_READ);
+            fields.set<shadow_address_data::field>({
+                .data = vec2u{data.light_id, data.vsm_address},
+            });
         });
 }
 
 void render_scene_shadow::update_clipmaps(gpu_buffer_uploader& uploader)
 {
-    m_clipmaps.update(
-        [](const clipmap& data)
+    m_clipmaps.upload(
+        uploader,
+        [](const clipmap_data& data, clipmap_data::fields& fields)
         {
-            clipmap::gpu_type gpu_data;
+            clipmap_data::field field;
 
             for (std::uint32_t i = 0; i < data.vsms.size(); ++i)
             {
-                gpu_data[i] = data.vsms[i].vsm_id;
+                field.data[i] = data.vsms[i].vsm_id;
             }
 
-            return gpu_data;
-        },
-        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-        {
-            rhi_buffer_region region = {
-                .offset = offset,
-                .size = size,
-            };
-
-            uploader.upload(
-                buffer,
-                data,
-                size,
-                region,
-                RHI_PIPELINE_STAGE_COMPUTE,
-                RHI_ACCESS_SHADER_READ);
+            fields.set(field);
         });
 }
 
@@ -360,30 +353,19 @@ void render_scene_shadow::update_invalidation(
         m_invalidation_regions[region_id].sphere = region;
     }
 
-    m_invalidation_regions.update(
-        [](const invalidation_region& region)
+    m_invalidation_regions.upload(
+        uploader,
+        [](const invalidation_region& region, invalidation_region::fields& fields)
         {
-            return vec4f{
-                region.sphere.center.x,
-                region.sphere.center.y,
-                region.sphere.center.z,
-                region.sphere.radius,
-            };
-        },
-        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-        {
-            rhi_buffer_region region = {
-                .offset = offset,
-                .size = size,
-            };
-
-            uploader.upload(
-                buffer,
-                data,
-                size,
-                region,
-                RHI_PIPELINE_STAGE_COMPUTE,
-                RHI_ACCESS_SHADER_READ);
+            fields.set<invalidation_region::field>({
+                .data =
+                    {
+                        region.sphere.center.x,
+                        region.sphere.center.y,
+                        region.sphere.center.z,
+                        region.sphere.radius,
+                    },
+            });
         });
 }
 } // namespace violet

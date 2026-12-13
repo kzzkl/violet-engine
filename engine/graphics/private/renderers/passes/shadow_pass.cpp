@@ -49,7 +49,7 @@ struct vsm_light_cull_cs : public shader_cs
         std::uint32_t visible_vsm_list;
         std::uint32_t virtual_page_indirect_args;
         std::uint32_t camera_id;
-        std::uint32_t vsm_directional_buffer;
+        std::uint32_t vsm_clipmap_buffer;
     };
 
     static constexpr parameter_layout parameters = {
@@ -92,7 +92,7 @@ struct vsm_mark_visible_pages_cs : public shader_cs
         std::uint32_t visible_vsm_list;
         std::uint32_t virtual_page_table;
         std::uint32_t vsm_buffer;
-        std::uint32_t vsm_directional_buffer;
+        std::uint32_t vsm_clipmap_buffer;
     };
 
     static constexpr parameter_layout parameters = {
@@ -471,16 +471,16 @@ struct vsm_shadow_vs : public shader_vs
 
     struct constant_data
     {
-        std::uint32_t vsm_buffer;
-        std::uint32_t virtual_page_table;
-        std::uint32_t vsm_physical_shadow_map;
         std::uint32_t draw_infos;
-        float slope_scale_depth_bias;
+        std::uint32_t vsm_bounds;
+        float slope_depth_bias_scale;
+        float max_slope_depth_bias;
     };
 
     static constexpr parameter_layout parameters = {
         {.space = 0, .desc = bindless},
         {.space = 1, .desc = scene},
+        {.space = 2, .desc = shadow_render},
     };
 };
 
@@ -519,7 +519,7 @@ struct vsm_debug_constant_data
     std::uint32_t vsm_info;
     std::uint32_t vsm_buffer;
     std::uint32_t virtual_page_table;
-    std::uint32_t vsm_directional_buffer;
+    std::uint32_t vsm_clipmap_buffer;
     std::uint32_t light_id;
 };
 
@@ -746,8 +746,9 @@ void shadow_pass::add(render_graph& graph, const parameter& parameter)
 
     if (m_has_meshes)
     {
-        std::uint32_t mesh_count = math::next_power_of_two(
-            shadow_batcher.get_instance_count(GEOMETRY_BATCH_DOMAIN_MESH) * 2);
+        std::uint32_t mesh_count = shadow_batcher.get_instance_count(GEOMETRY_BATCH_DOMAIN_MESH);
+        mesh_count = math::next_power_of_two(mesh_count);
+        mesh_count = std::max(mesh_count * 2, 256u);
 
         struct vsm_visible_mesh
         {
@@ -769,8 +770,10 @@ void shadow_pass::add(render_graph& graph, const parameter& parameter)
             shadow_batcher.get_section_batch_capacity() * sizeof(vec2u),
             RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST);
 
-        std::uint32_t mesh_instance_count = math::next_power_of_two(
-            shadow_batcher.get_instance_count(GEOMETRY_BATCH_DOMAIN_MESH) * 2);
+        std::uint32_t mesh_instance_count =
+            shadow_batcher.get_instance_count(GEOMETRY_BATCH_DOMAIN_MESH);
+        mesh_instance_count = math::next_power_of_two(mesh_instance_count);
+        mesh_instance_count = std::max(mesh_instance_count * 2, 256u);
 
         m_mesh_draw_commands = graph.add_buffer(
             "VSM Mesh Draw Commands",
@@ -1105,7 +1108,7 @@ void shadow_pass::light_cull(render_graph& graph, const parameter& parameter)
         rdg_buffer_uav visible_vsm_list;
         rdg_buffer_uav virtual_page_indirect_args;
         std::uint32_t camera_id;
-        rdg_buffer_srv vsm_directional_buffer;
+        rdg_buffer_srv vsm_clipmap_buffer;
     };
 
     graph.add_pass<pass_data>(
@@ -1126,8 +1129,8 @@ void shadow_pass::light_cull(render_graph& graph, const parameter& parameter)
             data.virtual_page_indirect_args =
                 pass.add_buffer_uav(m_virtual_page_indirect_args, RHI_PIPELINE_STAGE_COMPUTE);
             data.camera_id = graph.get_context().get_camera().id;
-            data.vsm_directional_buffer =
-                pass.add_buffer_srv(parameter.vsm_directional_buffer, RHI_PIPELINE_STAGE_COMPUTE);
+            data.vsm_clipmap_buffer =
+                pass.add_buffer_srv(parameter.vsm_clipmap_buffer, RHI_PIPELINE_STAGE_COMPUTE);
         },
         [](const pass_data& data, rdg_command& command)
         {
@@ -1146,7 +1149,7 @@ void shadow_pass::light_cull(render_graph& graph, const parameter& parameter)
                     .visible_vsm_list = data.visible_vsm_list.get_bindless(),
                     .virtual_page_indirect_args = data.virtual_page_indirect_args.get_bindless(),
                     .camera_id = data.camera_id,
-                    .vsm_directional_buffer = data.vsm_directional_buffer.get_bindless(),
+                    .vsm_clipmap_buffer = data.vsm_clipmap_buffer.get_bindless(),
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
@@ -1221,7 +1224,7 @@ void shadow_pass::mark_visible_pages(render_graph& graph, const parameter& param
         rdg_buffer_srv visible_vsm_list;
         rdg_buffer_uav virtual_page_table;
         rdg_buffer_srv vsm_buffer;
-        rdg_buffer_srv vsm_directional_buffer;
+        rdg_buffer_srv vsm_clipmap_buffer;
     };
 
     graph.add_pass<pass_data>(
@@ -1241,8 +1244,8 @@ void shadow_pass::mark_visible_pages(render_graph& graph, const parameter& param
             data.virtual_page_table =
                 pass.add_buffer_uav(parameter.virtual_page_table, RHI_PIPELINE_STAGE_COMPUTE);
             data.vsm_buffer = pass.add_buffer_srv(parameter.vsm_buffer, RHI_PIPELINE_STAGE_COMPUTE);
-            data.vsm_directional_buffer =
-                pass.add_buffer_srv(parameter.vsm_directional_buffer, RHI_PIPELINE_STAGE_COMPUTE);
+            data.vsm_clipmap_buffer =
+                pass.add_buffer_srv(parameter.vsm_clipmap_buffer, RHI_PIPELINE_STAGE_COMPUTE);
         },
         [](const pass_data& data, rdg_command& command)
         {
@@ -1260,7 +1263,7 @@ void shadow_pass::mark_visible_pages(render_graph& graph, const parameter& param
                     .visible_vsm_list = data.visible_vsm_list.get_bindless(),
                     .virtual_page_table = data.virtual_page_table.get_bindless(),
                     .vsm_buffer = data.vsm_buffer.get_bindless(),
-                    .vsm_directional_buffer = data.vsm_directional_buffer.get_bindless(),
+                    .vsm_clipmap_buffer = data.vsm_clipmap_buffer.get_bindless(),
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
@@ -2339,10 +2342,6 @@ void shadow_pass::render_shadow(render_graph& graph, const parameter& parameter)
 {
     struct pass_data
     {
-        rdg_buffer_srv vsm_buffer;
-        rdg_buffer_srv virtual_page_table;
-        rdg_texture_uav vsm_physical_shadow_map;
-
         rdg_buffer_ref mesh_draw_commands;
         rdg_buffer_srv mesh_draw_infos;
 
@@ -2351,7 +2350,12 @@ void shadow_pass::render_shadow(render_graph& graph, const parameter& parameter)
 
         rdg_buffer_ref draw_counts;
 
-        float slope_scale_depth_bias;
+        rdg_buffer_srv vsm_bounds;
+
+        float slope_depth_bias_scale;
+        float max_slope_depth_bias;
+
+        rhi_parameter* shadow_render_parameter;
     };
 
     const auto& shadow_batcher =
@@ -2367,10 +2371,9 @@ void shadow_pass::render_shadow(render_graph& graph, const parameter& parameter)
                 .height = VSM_VIRTUAL_RESOLUTION,
             });
 
-            data.vsm_buffer = pass.add_buffer_srv(parameter.vsm_buffer, RHI_PIPELINE_STAGE_VERTEX);
-            data.virtual_page_table =
-                pass.add_buffer_srv(parameter.virtual_page_table, RHI_PIPELINE_STAGE_FRAGMENT);
-            data.vsm_physical_shadow_map = pass.add_texture_uav(
+            pass.add_buffer_srv(parameter.vsm_buffer, RHI_PIPELINE_STAGE_VERTEX);
+            pass.add_buffer_srv(parameter.virtual_page_table, RHI_PIPELINE_STAGE_FRAGMENT);
+            pass.add_texture_uav(
                 parameter.physical_shadow_map,
                 RHI_PIPELINE_STAGE_FRAGMENT,
                 RHI_TEXTURE_DIMENSION_2D_ARRAY);
@@ -2410,7 +2413,13 @@ void shadow_pass::render_shadow(render_graph& graph, const parameter& parameter)
                 RHI_PIPELINE_STAGE_DRAW_INDIRECT,
                 RHI_ACCESS_INDIRECT_COMMAND_READ);
 
-            data.slope_scale_depth_bias = parameter.slope_scale_depth_bias;
+            data.vsm_bounds = pass.add_buffer_srv(m_vsm_bounds_buffer, RHI_PIPELINE_STAGE_VERTEX);
+
+            data.slope_depth_bias_scale = parameter.slope_depth_bias_scale;
+            data.max_slope_depth_bias = parameter.max_slope_depth_bias;
+
+            data.shadow_render_parameter =
+                graph.get_context().get_module<render_scene_shadow>().get_shadow_render_parameter();
         },
         [&shadow_batcher](const pass_data& data, rdg_command& command)
         {
@@ -2428,6 +2437,7 @@ void shadow_pass::render_shadow(render_graph& graph, const parameter& parameter)
 
                 command.set_parameter(0, RDG_PARAMETER_BINDLESS);
                 command.set_parameter(1, RDG_PARAMETER_SCENE);
+                command.set_parameter(2, data.shadow_render_parameter);
 
                 command.set_viewport({
                     .width = VSM_VIRTUAL_RESOLUTION,
@@ -2458,11 +2468,10 @@ void shadow_pass::render_shadow(render_graph& graph, const parameter& parameter)
 
                 command.set_constant(
                     vsm_shadow_vs::constant_data{
-                        .vsm_buffer = data.vsm_buffer.get_bindless(),
-                        .virtual_page_table = data.virtual_page_table.get_bindless(),
-                        .vsm_physical_shadow_map = data.vsm_physical_shadow_map.get_bindless(),
                         .draw_infos = draw_infos.get_bindless(),
-                        .slope_scale_depth_bias = data.slope_scale_depth_bias,
+                        .vsm_bounds = data.vsm_bounds.get_bindless(),
+                        .slope_depth_bias_scale = data.slope_depth_bias_scale,
+                        .max_slope_depth_bias = data.max_slope_depth_bias,
                     });
 
                 for (render_id geometry_batch_id : pipeline_batch.geometry_batches)
@@ -2638,7 +2647,7 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
             rdg_buffer_srv vsm_info;
             rdg_buffer_srv vsm_buffer;
             rdg_buffer_srv virtual_page_table;
-            rdg_buffer_srv vsm_directional_buffer;
+            rdg_buffer_srv vsm_clipmap_buffer;
             rdg_buffer_srv draw_counts;
             std::uint32_t light_id;
         };
@@ -2655,9 +2664,8 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
                     pass.add_buffer_srv(parameter.vsm_buffer, RHI_PIPELINE_STAGE_COMPUTE);
                 data.virtual_page_table =
                     pass.add_buffer_srv(parameter.virtual_page_table, RHI_PIPELINE_STAGE_COMPUTE);
-                data.vsm_directional_buffer = pass.add_buffer_srv(
-                    parameter.vsm_directional_buffer,
-                    RHI_PIPELINE_STAGE_COMPUTE);
+                data.vsm_clipmap_buffer =
+                    pass.add_buffer_srv(parameter.vsm_clipmap_buffer, RHI_PIPELINE_STAGE_COMPUTE);
 
                 data.light_id = parameter.debug_light_id;
             },
@@ -2676,7 +2684,7 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
                         .vsm_info = data.vsm_info.get_bindless(),
                         .vsm_buffer = data.vsm_buffer.get_bindless(),
                         .virtual_page_table = data.virtual_page_table.get_bindless(),
-                        .vsm_directional_buffer = data.vsm_directional_buffer.get_bindless(),
+                        .vsm_clipmap_buffer = data.vsm_clipmap_buffer.get_bindless(),
                         .light_id = data.light_id,
                     });
 

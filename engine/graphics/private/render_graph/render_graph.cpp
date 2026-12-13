@@ -408,6 +408,8 @@ void render_graph::record(rhi_command* command)
 {
     rdg_command cmd(command, m_context);
 
+    auto& device = render_device::instance();
+
     std::size_t batch_index = 0;
     std::size_t group_index = 0;
     std::uint32_t query_index = 0;
@@ -415,7 +417,7 @@ void render_graph::record(rhi_command* command)
 
     auto push_group = [&](const std::string& group_name, bool is_leaf)
     {
-        command->begin_label(group_name.c_str());
+        device.begin_label(group_name, command);
 
         if (m_profiling != nullptr)
         {
@@ -440,7 +442,7 @@ void render_graph::record(rhi_command* command)
             }
         }
 
-        command->end_label();
+        device.end_label(command);
 
         --group_stack;
     };

@@ -4,7 +4,10 @@
 
 namespace violet
 {
-rhi_ptr<rhi_texture> texture_loader::load(const texture_data& data, load_options options)
+rhi_ptr<rhi_texture> texture_loader::load(
+    const std::string& name,
+    const texture_data& data,
+    load_options options)
 {
     rhi_extent extent = data.extent;
 
@@ -22,7 +25,7 @@ rhi_ptr<rhi_texture> texture_loader::load(const texture_data& data, load_options
         texture_desc.flags |= RHI_TEXTURE_CUBE;
     }
 
-    rhi_ptr<rhi_texture> texture = render_device::instance().create_texture(texture_desc);
+    rhi_ptr<rhi_texture> texture = render_device::instance().create_texture(name, texture_desc);
 
     rhi_command* command = render_device::instance().allocate_command();
 
@@ -50,7 +53,7 @@ rhi_ptr<rhi_texture> texture_loader::load(const texture_data& data, load_options
     return texture;
 }
 
-rhi_ptr<rhi_texture> texture_loader::load(std::string_view path)
+rhi_ptr<rhi_texture> texture_loader::load(const std::string& name, std::string_view path)
 {
     assert(path.ends_with(".dds"));
 
@@ -60,15 +63,17 @@ rhi_ptr<rhi_texture> texture_loader::load(std::string_view path)
         return nullptr;
     }
 
-    return load(data);
+    return load(name, data);
 }
 
 void texture_loader::upload(rhi_command* command, const texture_data& data, rhi_texture* texture)
 {
-    rhi_ptr<rhi_buffer> staging_buffer = render_device::instance().create_buffer({
-        .size = data.pixels.size(),
-        .flags = RHI_BUFFER_TRANSFER_SRC | RHI_BUFFER_HOST_VISIBLE,
-    });
+    rhi_ptr<rhi_buffer> staging_buffer = render_device::instance().create_buffer(
+        "Texture Loader Staging Buffer",
+        {
+            .size = data.pixels.size(),
+            .flags = RHI_BUFFER_TRANSFER_SRC | RHI_BUFFER_HOST_VISIBLE,
+        });
 
     auto* buffer = static_cast<std::uint8_t*>(staging_buffer->get_buffer_pointer());
     std::memcpy(buffer, data.pixels.data(), data.pixels.size());

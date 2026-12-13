@@ -294,7 +294,6 @@ rhi_texture_dsv* vk_texture::get_dsv(
 
 void vk_texture::set_name(const char* name)
 {
-#ifndef NDEBUG
     VkDebugUtilsObjectNameInfoEXT info = {
         .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
         .objectType = VK_OBJECT_TYPE_IMAGE,
@@ -302,7 +301,6 @@ void vk_texture::set_name(const char* name)
         .pObjectName = name,
     };
     vkSetDebugUtilsObjectNameEXT(m_context->get_device(), &info);
-#endif
 }
 
 vk_texture::view& vk_texture::get_or_create_view(
@@ -618,7 +616,6 @@ rhi_buffer_uav* vk_buffer::get_uav(std::size_t offset, std::size_t size, rhi_for
 
 void vk_buffer::set_name(const char* name)
 {
-#ifndef NDEBUG
     VkDebugUtilsObjectNameInfoEXT info = {
         .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
         .objectType = VK_OBJECT_TYPE_BUFFER,
@@ -626,7 +623,6 @@ void vk_buffer::set_name(const char* name)
         .pObjectName = name,
     };
     vkSetDebugUtilsObjectNameEXT(m_context->get_device(), &info);
-#endif
 }
 
 vk_buffer::view& vk_buffer::get_or_create_view(

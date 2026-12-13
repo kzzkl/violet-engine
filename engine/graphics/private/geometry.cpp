@@ -163,12 +163,20 @@ void geometry::set_additional_buffer(
     std::size_t size,
     rhi_buffer_flags flags)
 {
+    std::string str(name);
+
     m_additional_buffers.insert_or_assign(
-        std::string(name),
-        std::make_unique<raw_buffer>(data, size, flags));
+        str,
+        render_device::instance().create_buffer(
+            "Geometry " + str,
+            {
+                .data = data,
+                .size = size,
+                .flags = flags,
+            }));
 }
 
-raw_buffer* geometry::get_additional_buffer(std::string_view name) const
+rhi_buffer* geometry::get_additional_buffer(std::string_view name) const
 {
     auto iter = m_additional_buffers.find(name);
     return iter == m_additional_buffers.end() ? nullptr : iter->second.get();

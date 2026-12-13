@@ -11,7 +11,7 @@ struct constant_data
     uint visible_vsm_list;
     uint virtual_page_table;
     uint vsm_buffer;
-    uint vsm_directional_buffer;
+    uint vsm_clipmap_buffer;
 };
 PushConstant(constant_data, constant);
 
@@ -22,7 +22,7 @@ groupshared uint gs_virtual_page_indices[64];
 
 uint get_directional_vsm_page_index(float3 position_ws, uint vsm_id)
 {
-    uint cascade = get_directional_cascade(length(position_ws - camera.position));
+    uint cascade = get_clipmap_cascade(length(position_ws - camera.position));
 
     StructuredBuffer<vsm_data> vsms = ResourceDescriptorHeap[constant.vsm_buffer];
     vsm_data vsm = vsms[vsm_id + cascade];
@@ -57,7 +57,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 
     StructuredBuffer<vsm_info> vsm_info = ResourceDescriptorHeap[constant.vsm_info];
     StructuredBuffer<uint> visible_light_list = ResourceDescriptorHeap[constant.visible_light_list];
-    StructuredBuffer<uint> directional_vsms = ResourceDescriptorHeap[constant.vsm_directional_buffer];
+    StructuredBuffer<uint> clipmaps = ResourceDescriptorHeap[constant.vsm_clipmap_buffer];
     
     StructuredBuffer<light_data> lights = ResourceDescriptorHeap[scene.light_buffer];
 
@@ -82,7 +82,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
         {
             if (light.type == LIGHT_DIRECTIONAL)
             {
-                uint vsm_id = get_directional_vsm_id(directional_vsms, vsm_address, camera.camera_id);
+                uint vsm_id = get_clipmap_vsm_id(clipmaps, vsm_address, camera.camera_id);
                 virtual_page_index = get_directional_vsm_page_index(position_ws.xyz, vsm_id);
             }
         }

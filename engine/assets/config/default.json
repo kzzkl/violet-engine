@@ -8,7 +8,13 @@
         "max_draw_commands": 2097152,
         "max_draw_instances": 2097152,
         "max_candidate_clusters": 16777216,
-        "enable_ray_tracing": false
+        "enable_ray_tracing": false,
+        "release": {
+            "enable_debug_utils": false
+        },
+        "debug": {
+            "enable_debug_utils": true
+        }
     },
     "window": {
         "title": "violet app",

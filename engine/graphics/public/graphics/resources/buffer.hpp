@@ -8,7 +8,6 @@ class raw_buffer
 {
 public:
     raw_buffer();
-    raw_buffer(const void* data, std::size_t size, rhi_buffer_flags flags);
     raw_buffer(const raw_buffer&) = delete;
     virtual ~raw_buffer() = default;
 
@@ -46,7 +45,6 @@ public:
     }
 
 protected:
-    void set_buffer(const rhi_buffer_desc& desc);
     void set_buffer(rhi_ptr<rhi_buffer>&& buffer);
 
 private:
@@ -57,15 +55,18 @@ class structured_buffer : public raw_buffer
 {
 public:
     template <std::ranges::contiguous_range R>
-    structured_buffer(R&& data, rhi_buffer_flags flags)
+    structured_buffer(const std::string& name, R&& data, rhi_buffer_flags flags)
     {
-        set_buffer({
-            .data = data.data(),
-            .size = data.size() * sizeof(decltype(*data.data())),
-            .flags = flags,
-        });
+        set_buffer(
+            render_device::instance().create_buffer(
+                name,
+                {
+                    .data = data.data(),
+                    .size = data.size() * sizeof(decltype(*data.data())),
+                    .flags = flags,
+                }));
     }
 
-    structured_buffer(std::size_t buffer_size, rhi_buffer_flags flags);
+    structured_buffer(const std::string& name, std::size_t buffer_size, rhi_buffer_flags flags);
 };
 } // namespace violet

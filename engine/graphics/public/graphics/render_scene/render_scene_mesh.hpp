@@ -2,7 +2,6 @@
 
 #include "graphics/geometry.hpp"
 #include "graphics/gpu_array.hpp"
-#include "graphics/material_manager.hpp"
 #include "graphics/render_scene/render_batcher.hpp"
 #include "graphics/render_scene/render_scene_module.hpp"
 
@@ -53,20 +52,28 @@ public:
 
     rhi_buffer* get_mesh_prev_matrix_buffer() const noexcept
     {
-        return m_mesh_prev_matrices.get_buffer()->get_rhi();
+        return m_mesh_prev_matrices.get_buffer();
     }
 
 private:
-    struct mesh
+    struct mesh_data
     {
-        struct gpu_type
+        struct field
         {
+            static constexpr rhi_pipeline_stage_flags stages =
+                RHI_PIPELINE_STAGE_COMPUTE | RHI_PIPELINE_STAGE_VERTEX;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
+            static constexpr std::string_view name = "Mesh Data";
+
             mat3x4f_gpu matrix_m;
             float scale;
             std::uint32_t flags;
             std::uint32_t prev_matrix_m;
             std::uint32_t padding1;
         };
+
+        using fields = gpu_element_fields<field>;
 
         mat4f matrix_m;
         float scale;
@@ -78,27 +85,39 @@ private:
         std::uint32_t geometry{UINT32_MAX};
     };
 
-    struct mesh_prev_matrix
+    struct mesh_prev_matrix_data
     {
-        struct gpu_type
+        struct field
         {
+            static constexpr rhi_pipeline_stage_flags stages = RHI_PIPELINE_STAGE_COMPUTE;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
             mat4f prev_matrix_m;
         };
+
+        using fields = gpu_element_fields<field>;
 
         mat4f prev_matrix_m;
         render_id mesh_id;
     };
 
-    struct instance
+    struct instance_data
     {
-        struct gpu_type
+        struct field
         {
+            static constexpr rhi_pipeline_stage_flags stages = RHI_PIPELINE_STAGE_COMPUTE;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
+            static constexpr std::string_view name = "Instance Data";
+
             std::uint32_t mesh_id;
             std::uint32_t section_id;
             std::uint32_t material_address;
             std::uint32_t render_batch_id;
             std::uint32_t shadow_batch_id;
         };
+
+        using fields = gpu_element_fields<field>;
 
         std::uint32_t material{UINT32_MAX};
 
@@ -150,10 +169,10 @@ private:
 
     void mark_batch_dirty(render_id instance_id);
 
-    gpu_dense_array<mesh> m_meshes;
-    gpu_append_array<mesh_prev_matrix> m_mesh_prev_matrices;
+    gpu_dense_array<mesh_data> m_meshes;
+    gpu_append_array<mesh_prev_matrix_data> m_mesh_prev_matrices;
 
-    gpu_dense_array<instance> m_instances;
+    gpu_dense_array<instance_data> m_instances;
 
     enum instance_flag : std::uint8_t
     {

@@ -1,6 +1,5 @@
 #include "graphics/render_scene/render_scene.hpp"
 #include "components/camera_component_meta.hpp"
-#include "gpu_buffer_uploader.hpp"
 #include "graphics/extensions/ray_tracing_extension.hpp"
 #include "graphics/geometry_manager.hpp"
 #include "graphics/material_manager.hpp"
@@ -35,11 +34,11 @@ render_scene::render_scene(vsm_manager* vsm_manager)
 
 render_scene::~render_scene() {}
 
-void render_scene::upload(gpu_buffer_uploader* uploader)
+void render_scene::upload(gpu_buffer_uploader& uploader)
 {
     shader::scene_data scene_data = m_context.scene_data;
 
-    m_context.upload(*uploader);
+    m_context.upload(uploader);
 
     auto* material_manager = render_device::instance().get_material_manager();
     auto* geometry_manager = render_device::instance().get_geometry_manager();

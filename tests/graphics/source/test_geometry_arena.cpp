@@ -8,7 +8,7 @@ namespace violet::test
 // used to be one geometry_arena, without creating an RHI buffer (buffer flags default to 0).
 TEST_CASE("geometry_arena: allocates within a single arena", "[graphics][geometry_arena]")
 {
-    geometry_arena_pool<slab_allocator> pool(64 * 1024, 16, 1);
+    geometry_arena_pool<slab_allocator> pool("Test", 64 * 1024, 16, 1);
 
     std::optional<geometry_arena_allocation> first = pool.allocate(128);
 
@@ -38,7 +38,7 @@ TEST_CASE("geometry_arena: allocates within a single arena", "[graphics][geometr
 
 TEST_CASE("geometry_arena: serves up to the maximum allocation size", "[graphics][geometry_arena]")
 {
-    geometry_arena_pool<slab_allocator> pool(64 * 1024, 16, 1);
+    geometry_arena_pool<slab_allocator> pool("Test", 64 * 1024, 16, 1);
 
     // 257 B fits into the arena itself, but the smallest size class that can hold it needs a
     // 128 KiB slab, so it exceeds the maximum allocation size of this configuration.
@@ -48,7 +48,7 @@ TEST_CASE("geometry_arena: serves up to the maximum allocation size", "[graphics
 
 TEST_CASE("geometry_arena: a too small arena rejects every request", "[graphics][geometry_arena]")
 {
-    geometry_arena_pool<slab_allocator> pool(1024, 16, 1);
+    geometry_arena_pool<slab_allocator> pool("Test", 1024, 16, 1);
 
     CHECK_FALSE(pool.allocate(1).has_value());
 }

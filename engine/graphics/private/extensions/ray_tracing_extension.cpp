@@ -96,7 +96,7 @@ private:
 } // namespace
 
 ray_tracing_extension::ray_tracing_extension()
-    : render_device_extension("RayTracing")
+    : render_device_extension("Ray Tracing")
 {
 }
 

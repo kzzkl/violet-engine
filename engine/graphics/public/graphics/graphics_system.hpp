@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/engine.hpp"
+#include "graphics/gpu_buffer_uploader.hpp"
 #include "graphics/render_device.hpp"
 #include "render_graph/rdg_allocator.hpp"
 
@@ -14,7 +15,6 @@ class camera_component;
 class camera_component_meta;
 class vsm_manager;
 class render_scene_manager;
-class gpu_buffer_uploader;
 class graphics_system : public system
 {
 public:

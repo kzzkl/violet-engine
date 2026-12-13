@@ -174,7 +174,7 @@ public:
         std::uint32_t layer,
         std::uint32_t layer_count) override;
 
-    void set_name(const char* name) override;
+    void set_name(const char* name);
 
     VkImage get_image() const noexcept
     {
@@ -364,7 +364,7 @@ public:
     rhi_buffer_srv* get_srv(std::size_t offset, std::size_t size, rhi_format format) override;
     rhi_buffer_uav* get_uav(std::size_t offset, std::size_t size, rhi_format format) override;
 
-    void set_name(const char* name) override;
+    void set_name(const char* name);
 
     VkBuffer get_buffer() const noexcept
     {

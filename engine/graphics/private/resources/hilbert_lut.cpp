@@ -29,7 +29,7 @@ hilbert_lut::hilbert_lut(std::uint32_t level)
         hilbert_indexes.data(),
         hilbert_indexes.size() * sizeof(std::uint32_t));
 
-    set_texture(texture_loader::load(data));
+    set_texture(texture_loader::load("Hilbert LUT", data));
 }
 
 std::uint32_t hilbert_lut::hilbert_index(std::uint32_t x, std::uint32_t y, std::uint32_t level)

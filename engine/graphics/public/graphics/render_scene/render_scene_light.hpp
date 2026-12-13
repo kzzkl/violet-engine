@@ -6,15 +6,19 @@
 
 namespace violet
 {
-class gpu_buffer_uploader;
-
 class render_scene_light : public render_scene_module
 {
 public:
     struct light_data
     {
-        struct gpu_type
+        struct field
         {
+            static constexpr rhi_pipeline_stage_flags stages =
+                RHI_PIPELINE_STAGE_FRAGMENT | RHI_PIPELINE_STAGE_COMPUTE;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
+            static constexpr std::string_view name = "Light Data";
+
             vec3f position;
             std::uint32_t type;
             vec3f direction;
@@ -22,6 +26,8 @@ public:
             vec3f color;
             std::uint32_t padding;
         };
+
+        using fields = gpu_element_fields<field>;
 
         light_type type;
         vec3f position;

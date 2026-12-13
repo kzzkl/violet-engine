@@ -330,12 +330,12 @@ private:
 
             ImGui::SliderFloat("Sample Radius", &shadow->sample_radius, 0.0f, 1.0f);
             ImGui::SliderFloat(
-                "Slope Scale Depth Bias",
-                &shadow->slope_scale_depth_bias,
+                "Slope Depth Bias Scale",
+                &shadow->slope_depth_bias_scale,
                 0.0f,
                 2.0f);
             ImGui::SliderFloat("Normal Bias", &shadow->normal_bias, 0.0f, 2.0f);
-            ImGui::SliderFloat("Constant Bias", &shadow->constant_bias, 0.0f, 1.0f);
+            ImGui::SliderFloat("Constant Bias", &shadow->constant_bias, 0.0f, 10.0f);
 
             int render_page_budget = static_cast<int>(shadow->render_page_budget);
             ImGui::SliderInt("Render Page Budget", &render_page_budget, 0, 64);

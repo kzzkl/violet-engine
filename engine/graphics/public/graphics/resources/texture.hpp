@@ -45,7 +45,6 @@ public:
     }
 
 protected:
-    void set_texture(const rhi_texture_desc& desc);
     void set_texture(rhi_ptr<rhi_texture>&& texture);
 
 private:
@@ -68,6 +67,7 @@ class texture_2d : public raw_texture
 public:
     texture_2d() = default;
     texture_2d(
+        const std::string& name,
         rhi_extent extent,
         rhi_format format,
         rhi_texture_flags flags,
@@ -76,7 +76,7 @@ public:
         rhi_sample_count samples = RHI_SAMPLE_COUNT_1,
         rhi_texture_layout layout = RHI_TEXTURE_LAYOUT_UNDEFINED);
 
-    texture_2d(const texture_data& data);
+    texture_2d(const std::string& name, const texture_data& data);
 };
 
 class texture_3d : public raw_texture
@@ -84,6 +84,7 @@ class texture_3d : public raw_texture
 public:
     texture_3d() = default;
     texture_3d(
+        const std::string& name,
         rhi_extent extent,
         rhi_format format,
         rhi_texture_flags flags,
@@ -92,13 +93,14 @@ public:
         rhi_sample_count samples = RHI_SAMPLE_COUNT_1,
         rhi_texture_layout layout = RHI_TEXTURE_LAYOUT_UNDEFINED);
 
-    texture_3d(const texture_data& data);
+    texture_3d(const std::string& name, const texture_data& data);
 };
 
 class texture_cube : public raw_texture
 {
 public:
     texture_cube(
+        const std::string& name,
         rhi_extent extent,
         rhi_format format,
         rhi_texture_flags flags,
@@ -106,6 +108,6 @@ public:
         rhi_sample_count samples = RHI_SAMPLE_COUNT_1,
         rhi_texture_layout layout = RHI_TEXTURE_LAYOUT_UNDEFINED);
 
-    texture_cube(const texture_data& data);
+    texture_cube(const std::string& name, const texture_data& data);
 };
 } // namespace violet

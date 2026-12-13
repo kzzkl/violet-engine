@@ -1,6 +1,7 @@
 #include "graphics/render_device.hpp"
 #include "common/utility.hpp"
 #include "distance_field/distance_field_manager.hpp"
+#include "extensions/debug_extension.hpp"
 #include "graphics/geometry_manager.hpp"
 #include "graphics/material_manager.hpp"
 #include "graphics/resources/texture.hpp"
@@ -250,14 +251,32 @@ rhi_ptr<rhi_sampler> render_device::create_sampler(const rhi_sampler_desc& desc)
     return {m_rhi->create_sampler(desc), m_rhi_deleter};
 }
 
-rhi_ptr<rhi_buffer> render_device::create_buffer(const rhi_buffer_desc& desc)
+rhi_ptr<rhi_buffer> render_device::create_buffer(
+    const std::string& name,
+    const rhi_buffer_desc& desc)
 {
-    return {m_rhi->create_buffer(desc), m_rhi_deleter};
+    auto buffer = rhi_ptr<rhi_buffer>(m_rhi->create_buffer(desc), m_rhi_deleter);
+
+    if (has_extension<debug_extension>())
+    {
+        m_rhi->set_name(name.c_str(), buffer.get());
+    }
+
+    return buffer;
 }
 
-rhi_ptr<rhi_texture> render_device::create_texture(const rhi_texture_desc& desc)
+rhi_ptr<rhi_texture> render_device::create_texture(
+    const std::string& name,
+    const rhi_texture_desc& desc)
 {
-    return {m_rhi->create_texture(desc), m_rhi_deleter};
+    auto texture = rhi_ptr<rhi_texture>(m_rhi->create_texture(desc), m_rhi_deleter);
+
+    if (has_extension<debug_extension>())
+    {
+        m_rhi->set_name(name.c_str(), texture.get());
+    }
+
+    return texture;
 }
 
 rhi_ptr<rhi_swapchain> render_device::create_swapchain(const rhi_swapchain_desc& desc)
@@ -279,6 +298,22 @@ rhi_ptr<rhi_acceleration_structure> render_device::create_acceleration_structure
     const rhi_acceleration_structure_desc& desc)
 {
     return {m_rhi->create_acceleration_structure(desc), m_rhi_deleter};
+}
+
+void render_device::begin_label(const std::string& label, rhi_command* command)
+{
+    if (has_extension<debug_extension>())
+    {
+        m_rhi->begin_label(label.c_str(), command);
+    }
+}
+
+void render_device::end_label(rhi_command* command)
+{
+    if (has_extension<debug_extension>())
+    {
+        m_rhi->end_label(command);
+    }
 }
 
 rhi_parameter* render_device::allocate_parameter(const rhi_parameter_desc& desc)
@@ -338,7 +373,7 @@ void render_device::create_global_resources()
     empty_texture_data.pixels.resize(4);
     *reinterpret_cast<std::uint32_t*>(empty_texture_data.pixels.data()) = 0xFFFFFFFF;
 
-    auto empty_texture = std::make_unique<texture_2d>(empty_texture_data);
+    auto empty_texture = std::make_unique<texture_2d>("Empty Texture", empty_texture_data);
     // Ensure that the SRV bindless index of the empty_texture is 0.
     (void)empty_texture->get_srv();
     assert(empty_texture->get_srv()->get_bindless() == 0);
@@ -463,10 +498,12 @@ std::vector<std::uint8_t> render_device::compile_shader(
         arguments.push_back(L"-fvk-bind-sampler-heap");
         arguments.push_back(L"1");
         arguments.push_back(L"0");
-#ifndef NDEBUG
-        arguments.push_back(L"-fspv-extension=SPV_KHR_non_semantic_info");
-        arguments.push_back(L"-fspv-debug=vulkan-with-source");
-#endif
+
+        if (has_extension<debug_extension>())
+        {
+            arguments.push_back(L"-fspv-extension=SPV_KHR_non_semantic_info");
+            arguments.push_back(L"-fspv-debug=vulkan-with-source");
+        }
     }
 
     std::wstring entry = string_to_wstring(entry_point);

@@ -55,8 +55,7 @@ struct shadow_mask_fs : public shader_fs
         std::uint32_t vsm_buffer;
         std::uint32_t vsm_virtual_page_table;
         std::uint32_t vsm_physical_shadow_map;
-        std::uint32_t shadow_light_index;
-        std::uint32_t shadow_light_buffer;
+        std::uint32_t vsm_id;
         float normal_bias;
         float constant_bias;
         std::uint32_t sample_count;
@@ -491,8 +490,7 @@ void shading_pass::add_shadow_mask_pass(
         rdg_buffer_srv vsm_buffer;
         rdg_buffer_srv vsm_virtual_page_table;
         rdg_texture_srv vsm_physical_shadow_map;
-        std::uint32_t shadow_light_index;
-        rdg_buffer_srv shadow_light_buffer;
+        std::uint32_t vsm_id;
 
         float normal_bias;
         float constant_bias;
@@ -506,6 +504,11 @@ void shading_pass::add_shadow_mask_pass(
         RDG_PASS_RASTER,
         [&](pass_data& data, rdg_pass& pass)
         {
+            const auto& shadow_module = graph.get_context().get_module<render_scene_shadow>();
+            data.vsm_id = shadow_module.get_shadow_light_vsm_id(
+                shadow_light_index,
+                graph.get_context().get_camera().id);
+
             data.depth_buffer =
                 pass.add_texture_srv(parameter.depth_buffer, RHI_PIPELINE_STAGE_FRAGMENT);
             data.normal_buffer = pass.add_texture_srv(
@@ -523,12 +526,9 @@ void shading_pass::add_shadow_mask_pass(
                 0,
                 0,
                 1);
-            data.shadow_light_buffer =
-                pass.add_buffer_srv(parameter.shadow_light_buffer, RHI_PIPELINE_STAGE_FRAGMENT);
 
             pass.add_render_target(m_shadow_mask, RHI_ATTACHMENT_LOAD_OP_CLEAR);
 
-            data.shadow_light_index = shadow_light_index;
             data.normal_bias = parameter.shadow_normal_bias;
             data.constant_bias = parameter.shadow_constant_bias;
             data.sample_mode = parameter.shadow_sample_mode;
@@ -560,8 +560,7 @@ void shading_pass::add_shadow_mask_pass(
                     .vsm_buffer = data.vsm_buffer.get_bindless(),
                     .vsm_virtual_page_table = data.vsm_virtual_page_table.get_bindless(),
                     .vsm_physical_shadow_map = data.vsm_physical_shadow_map.get_bindless(),
-                    .shadow_light_index = data.shadow_light_index,
-                    .shadow_light_buffer = data.shadow_light_buffer.get_bindless(),
+                    .vsm_id = data.vsm_id,
                     .normal_bias = data.normal_bias,
                     .constant_bias = data.constant_bias,
                     .sample_count = data.sample_count,

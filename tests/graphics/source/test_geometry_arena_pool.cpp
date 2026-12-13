@@ -13,7 +13,7 @@ TEST_CASE(
     constexpr std::uint32_t slots_per_arena = 256;
     constexpr std::uint32_t arena_count = 2;
 
-    geometry_arena_pool<slab_allocator> pool(arena_size, 16, arena_count);
+    geometry_arena_pool<slab_allocator> pool("Test", arena_size, 16, arena_count);
 
     std::vector<geometry_arena_allocation> allocations;
     for (std::uint32_t i = 0; i < slots_per_arena * arena_count; ++i)
@@ -46,7 +46,7 @@ TEST_CASE("geometry_arena_pool: respects the arena limit", "[graphics][geometry_
     constexpr std::uint32_t arena_size = 64 * 1024;
     constexpr std::uint32_t slots_per_arena = 256;
 
-    geometry_arena_pool<slab_allocator> pool(arena_size, 16, 1);
+    geometry_arena_pool<slab_allocator> pool("Test", arena_size, 16, 1);
 
     for (std::uint32_t i = 0; i < slots_per_arena; ++i)
     {
@@ -64,7 +64,7 @@ TEST_CASE(
     "geometry_arena_pool: requests above the arena maximum fail",
     "[graphics][geometry_arena_pool]")
 {
-    geometry_arena_pool<slab_allocator> pool(64 * 1024, 16, 2);
+    geometry_arena_pool<slab_allocator> pool("Test", 64 * 1024, 16, 2);
 
     // 257 B fits into the arena itself, but the smallest size class that can hold it needs a
     // 128 KiB slab, so no arena of this pool can ever satisfy it.
@@ -81,7 +81,7 @@ TEST_CASE(
     "geometry_arena_pool: a pool without arenas rejects every request",
     "[graphics][geometry_arena_pool]")
 {
-    geometry_arena_pool<slab_allocator> pool(64 * 1024, 16, 0);
+    geometry_arena_pool<slab_allocator> pool("Test", 64 * 1024, 16, 0);
 
     CHECK_FALSE(pool.allocate(128).has_value());
 }

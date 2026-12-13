@@ -107,6 +107,11 @@ struct mesh
 #endif
     }
 
+    float4 get_position_ws()
+    {
+        return data.transform_position(get_position());
+    }
+
     float3 get_normal()
     {
         return fetch_attribute<float3>(GEOMETRY_ATTRIBUTE_NORMAL);

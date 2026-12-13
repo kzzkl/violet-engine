@@ -1,5 +1,4 @@
 #include "virtual_shadow_map/vsm_manager.hpp"
-#include "gpu_buffer_uploader.hpp"
 #include "math/matrix.hpp"
 #include "virtual_shadow_map/vsm_common.hpp"
 
@@ -10,19 +9,19 @@ vsm_manager::vsm_manager(bool enable_occlusion)
 {
     auto& device = render_device::instance();
 
-    m_vsms.set_name("VSM Buffer");
+    m_virtual_page_table = device.create_buffer(
+        "VSM Virtual Page Table",
+        {
+            .size = sizeof(std::uint32_t) * MAX_VSM_COUNT * VSM_VIRTUAL_PAGE_TABLE_PAGE_COUNT,
+            .flags = RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST,
+        });
 
-    m_virtual_page_table = device.create_buffer({
-        .size = sizeof(std::uint32_t) * MAX_VSM_COUNT * VSM_VIRTUAL_PAGE_TABLE_PAGE_COUNT,
-        .flags = RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST,
-    });
-    m_virtual_page_table->set_name("VSM Virtual Page Table");
-
-    m_physical_page_table = device.create_buffer({
-        .size = sizeof(vec4u) * VSM_PHYSICAL_PAGE_TABLE_PAGE_COUNT,
-        .flags = RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST,
-    });
-    m_physical_page_table->set_name("VSM Physical Page Table");
+    m_physical_page_table = device.create_buffer(
+        "VSM Physical Page Table",
+        {
+            .size = sizeof(vec4u) * VSM_PHYSICAL_PAGE_TABLE_PAGE_COUNT,
+            .flags = RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST,
+        });
 
     rhi_command* command = device.allocate_command();
 
@@ -44,26 +43,35 @@ vsm_manager::vsm_manager(bool enable_occlusion)
         .layout = RHI_TEXTURE_LAYOUT_GENERAL,
     };
 
-    m_physical_shadow_map = device.create_texture(physical_shadow_map_desc);
-    m_physical_shadow_map->set_name("VSM Physical Shadow Map");
+    m_physical_shadow_map =
+        device.create_texture("VSM Physical Shadow Map", physical_shadow_map_desc);
 
     if (enable_occlusion)
     {
-        m_hzb = device.create_texture({
-            .extent =
-                {
-                    .width = VSM_PHYSICAL_RESOLUTION.x / 2,
-                    .height = VSM_PHYSICAL_RESOLUTION.y / 2,
-                },
-            .format = RHI_FORMAT_R32_FLOAT,
-            .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE,
-            .level_count = static_cast<std::uint32_t>(
-                std::log2(VSM_PHYSICAL_RESOLUTION.x) - std::log2(VSM_PHYSICAL_PAGE_TABLE_SIZE_X)),
-            .layer_count = 1,
-            .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
-        });
-        m_hzb->set_name("VSM HZB");
+        m_hzb = device.create_texture(
+            "VSM HZB",
+            {
+                .extent =
+                    {
+                        .width = VSM_PHYSICAL_RESOLUTION.x / 2,
+                        .height = VSM_PHYSICAL_RESOLUTION.y / 2,
+                    },
+                .format = RHI_FORMAT_R32_FLOAT,
+                .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE,
+                .level_count = static_cast<std::uint32_t>(
+                    std::log2(VSM_PHYSICAL_RESOLUTION.x) -
+                    std::log2(VSM_PHYSICAL_PAGE_TABLE_SIZE_X)),
+                .layer_count = 1,
+                .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
+            });
     }
+
+    m_shadow_render_parameter = device.create_parameter(shader::shadow_render);
+    m_shadow_render_parameter->set_srv(0, m_vsms.get_buffer()->get_srv());
+    m_shadow_render_parameter->set_srv(1, m_virtual_page_table->get_srv());
+    m_shadow_render_parameter->set_uav(
+        2,
+        m_physical_shadow_map->get_uav(RHI_TEXTURE_DIMENSION_2D_ARRAY));
 }
 
 render_id vsm_manager::add_vsm(light_type light_type)
@@ -175,45 +183,40 @@ void vsm_manager::set_vsm(render_id vsm_id, const vsm_directional_light_data& li
         cascade_vsm.view_z_radius = view_z_radius;
         cascade_vsm.texel_size = cascade_radius * 2.0f / static_cast<float>(VSM_VIRTUAL_RESOLUTION);
         cascade_vsm.cascade_index = cascade;
-        cascade_vsm.cascade_count = cascade_count;
 
         m_vsms.mark_dirty(vsm_id + cascade);
     }
 }
 
-void vsm_manager::upload(gpu_buffer_uploader* uploader)
+void vsm_manager::upload(gpu_buffer_uploader& uploader)
 {
-    m_vsms.update(
-        [](const gpu_vsm& vsm) -> gpu_vsm::gpu_type
+    bool resize = m_vsms.upload(
+        uploader,
+        [](const vsm_data& data, vsm_data::fields& fields)
         {
-            return {
-                .page_coord = vsm.page_coord,
-                .cache_epoch = vsm.cache_epoch,
-                .view_z_radius = vsm.view_z_radius,
-                .matrix_v = vsm.matrix_v,
-                .matrix_p = vsm.matrix_p,
-                .matrix_vp = matrix::mul(vsm.matrix_v, vsm.matrix_p),
-                .texel_size = vsm.texel_size,
-                .texel_size_inv = 1.0f / vsm.texel_size,
-                .cascade_index = vsm.cascade_index,
-                .cascade_count = vsm.cascade_count,
-            };
-        },
-        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-        {
-            rhi_buffer_region region = {
-                .offset = offset,
-                .size = size,
-            };
-
-            uploader->upload(
-                buffer,
-                data,
-                size,
-                region,
-                RHI_PIPELINE_STAGE_COMPUTE,
-                RHI_ACCESS_SHADER_READ);
+            fields.set<vsm_data::field>({
+                .matrix_v = data.matrix_v,
+                .matrix_p =
+                    {
+                        data.matrix_p[0][0],
+                        data.matrix_p[1][1],
+                        data.matrix_p[2][2],
+                        data.matrix_p[2][3],
+                    },
+                .matrix_vp = matrix::mul(data.matrix_v, data.matrix_p),
+                .page_coord = data.page_coord,
+                .cache_epoch = data.cache_epoch,
+                .view_z_radius = data.view_z_radius,
+                .texel_size = data.texel_size,
+                .texel_size_inv = 1.0f / data.texel_size,
+                .cascade_index = data.cascade_index,
+            });
         });
+
+    if (resize)
+    {
+        m_shadow_render_parameter->set_srv(0, m_vsms.get_buffer()->get_srv());
+    }
 }
 
 constexpr std::uint32_t vsm_manager::get_vsm_count(light_type light_type)

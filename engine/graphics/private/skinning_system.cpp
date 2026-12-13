@@ -6,7 +6,6 @@
 #include "components/skinned_component.hpp"
 #include "components/skinned_component_meta.hpp"
 #include "components/transform_component.hpp"
-#include "graphics/geometry_manager.hpp"
 
 namespace violet
 {
@@ -214,6 +213,7 @@ void skinning_system::update_skeleton()
                     {
                         skinned_meta.bone_buffers.emplace_back(
                             std::make_unique<structured_buffer>(
+                                "Bone Buffer",
                                 sizeof(mat4f) * skeleton.bones.size(),
                                 RHI_BUFFER_STORAGE | RHI_BUFFER_HOST_VISIBLE));
                     }

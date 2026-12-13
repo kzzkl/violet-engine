@@ -44,7 +44,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
     instance_data instance = instances[visible_item.instance_id];
 
     StructuredBuffer<batch_range> batch_ranges = ResourceDescriptorHeap[constant.batch_ranges];
-    batch_range batch_range = batch_ranges[instance.render_batch_id];
+    batch_range batch_range = batch_ranges[instance.shadow_batch_id];
 
 #ifdef BUILD_CLUSTER_DRAW_INFOS
     StructuredBuffer<cluster_data> clusters = ResourceDescriptorHeap[scene.cluster_buffer];

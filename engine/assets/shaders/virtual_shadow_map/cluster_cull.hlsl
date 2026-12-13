@@ -158,9 +158,9 @@ void process_cluster_node(uint group_index)
         StructuredBuffer<uint4> physical_page_table = ResourceDescriptorHeap[constant.physical_page_table];
         Texture2D<float> hzb = ResourceDescriptorHeap[constant.hzb];
         SamplerState hzb_sampler = ResourceDescriptorHeap[constant.hzb_sampler];
-        if (!vsm_cull(vsm_id, page_bounds, bounds_center, bounds_extent, is_static, vsm, virtual_page_table, physical_page_table, hzb, hzb_sampler))
+        if (!vsm_cull(vsm_id, page_bounds, bounds_center, bounds_extent, is_static, vsm.matrix_p, virtual_page_table, physical_page_table, hzb, hzb_sampler))
 #else
-        if (!vsm_cull(vsm_id, page_bounds, bounds_center, bounds_extent, is_static, vsm, virtual_page_table))
+        if (!vsm_cull(vsm_id, page_bounds, bounds_center, bounds_extent, is_static, vsm.matrix_p, virtual_page_table))
 #endif
         {
             visible = false;
@@ -278,9 +278,9 @@ bool process_cluster(uint3 dtid, out uint cluster_id, out uint instance_id, out 
         StructuredBuffer<uint4> physical_page_table = ResourceDescriptorHeap[constant.physical_page_table];
         Texture2D<float> hzb = ResourceDescriptorHeap[constant.hzb];
         SamplerState hzb_sampler = ResourceDescriptorHeap[constant.hzb_sampler];
-        if (!vsm_cull(vsm_id, page_bounds, bounds_center, bounds_extent, is_static, vsm, virtual_page_table, physical_page_table, hzb, hzb_sampler))
+        if (!vsm_cull(vsm_id, page_bounds, bounds_center, bounds_extent, is_static, vsm.matrix_p, virtual_page_table, physical_page_table, hzb, hzb_sampler))
 #else
-        if (!vsm_cull(vsm_id, page_bounds, bounds_center, bounds_extent, is_static, vsm, virtual_page_table))
+        if (!vsm_cull(vsm_id, page_bounds, bounds_center, bounds_extent, is_static, vsm.matrix_p, virtual_page_table))
 #endif
         {
             visible = false;

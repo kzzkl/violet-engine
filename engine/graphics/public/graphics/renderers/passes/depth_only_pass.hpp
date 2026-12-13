@@ -1,5 +1,6 @@
 #pragma once
 
+#include "graphics/material.hpp"
 #include "graphics/render_graph/render_graph.hpp"
 
 namespace violet

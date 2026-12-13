@@ -1,9 +1,12 @@
 #pragma once
 
 #include "algorithm/hash.hpp"
-#include "graphics/geometry_manager.hpp"
-#include "graphics/material_manager.hpp"
+#include "graphics/geometry.hpp"
+#include "graphics/gpu_array.hpp"
+#include "graphics/gpu_buffer_uploader.hpp"
+#include "graphics/material.hpp"
 #include <span>
+#include <unordered_map>
 
 namespace violet
 {
@@ -160,8 +163,6 @@ private:
     std::unordered_map<batch_key, render_id, batch_hash> m_batch_map;
 };
 
-class gpu_buffer_uploader;
-
 class render_batcher
 {
 public:
@@ -177,7 +178,7 @@ public:
 
     static constexpr std::uint32_t max_pipeline_count = 2048;
 
-    render_batcher();
+    render_batcher(std::string_view name);
 
     virtual ~render_batcher() = default;
 
@@ -214,7 +215,7 @@ public:
 
     rhi_buffer* get_section_batch_buffer() const
     {
-        return m_section_batches.get_buffer()->get_rhi();
+        return m_section_batches.get_buffer();
     }
 
     std::uint32_t get_section_batch_capacity() const
@@ -224,7 +225,7 @@ public:
 
     rhi_buffer* get_cluster_batch_buffer() const
     {
-        return m_cluster_batches.get_buffer()->get_rhi();
+        return m_cluster_batches.get_buffer();
     }
 
     std::uint32_t get_cluster_batch_capacity() const
@@ -272,34 +273,46 @@ private:
     std::vector<std::uint32_t> m_geometry_batch_offsets;
     rhi_ptr<rhi_buffer> m_geometry_batch_offset_buffer;
 
-    struct section_batch
+    struct section_batch_data
     {
-        struct gpu_type
+        struct field
         {
+            static constexpr rhi_pipeline_stage_flags stages = RHI_PIPELINE_STAGE_COMPUTE;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
             std::uint32_t section_id;
             std::uint32_t geometry_batch_id;
         };
 
+        using fields = gpu_element_fields<field>;
+
         std::uint32_t section_id;
         std::uint32_t geometry_batch_id;
     };
-    gpu_sparse_array<section_batch> m_section_batches;
+    gpu_sparse_array<section_batch_data> m_section_batches;
 
-    struct cluster_batch
+    struct cluster_batch_data
     {
-        struct gpu_type
+        struct field
         {
+            static constexpr rhi_pipeline_stage_flags stages = RHI_PIPELINE_STAGE_COMPUTE;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
             std::uint32_t geometry_batch_id;
         };
 
+        using fields = gpu_element_fields<field>;
+
         std::uint32_t geometry_batch_id;
     };
-    gpu_sparse_array<cluster_batch> m_cluster_batches;
+    gpu_sparse_array<cluster_batch_data> m_cluster_batches;
 
     std::uint32_t m_mesh_instance_count{0};
     std::uint32_t m_cluster_instance_count{0};
 
     dirty_flags m_dirty_flags{DIRTY_FLAG_NONE};
+
+    std::string m_name;
 };
 
 template <typename PipelineBatchKey>
@@ -308,6 +321,11 @@ class basic_batcher : public render_batcher
 public:
     using pipeline_batch_type = pipeline_batch<PipelineBatchKey>;
     using pipeline_batch_key = PipelineBatchKey;
+
+    basic_batcher(std::string_view name)
+        : render_batcher(name)
+    {
+    }
 
     const pipeline_batch_type& get_pipeline_batch(render_id pipeline_batch_id) const
     {
@@ -439,6 +457,9 @@ struct shadow_batch_key
 
 class shadow_batcher : public basic_batcher<shadow_batch_key>
 {
+public:
+    shadow_batcher();
+
 private:
     shadow_batch_key get_pipeline_batch_key(const instance_info& instance) const override;
 };

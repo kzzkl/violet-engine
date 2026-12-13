@@ -173,6 +173,24 @@ struct shader
             .size = 0,
         },
     };
+
+    static constexpr parameter shadow_render = {
+        {
+            .type = RHI_PARAMETER_BINDING_TYPE_STORAGE_BUFFER,
+            .stages = RHI_SHADER_STAGE_VERTEX,
+            .size = 1,
+        },
+        {
+            .type = RHI_PARAMETER_BINDING_TYPE_STORAGE_BUFFER,
+            .stages = RHI_SHADER_STAGE_FRAGMENT,
+            .size = 1,
+        },
+        {
+            .type = RHI_PARAMETER_BINDING_TYPE_STORAGE_TEXTURE,
+            .stages = RHI_SHADER_STAGE_FRAGMENT,
+            .size = 1,
+        },
+    };
 };
 
 template <typename T>

@@ -171,15 +171,17 @@ void deferred_renderer::prepare_rhi_resources(render_graph& graph)
             std::uint32_t level_count =
                 static_cast<std::uint32_t>(std::floor(std::log2(max_size))) + 1;
 
-            m_resources.hzb = render_device::instance().create_texture({
-                .extent = hzb_extent,
-                .format = RHI_FORMAT_R32_FLOAT,
-                .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE,
-                .level_count = level_count,
-                .layer_count = 1,
-                .samples = RHI_SAMPLE_COUNT_1,
-                .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
-            });
+            m_resources.hzb = render_device::instance().create_texture(
+                "HZB",
+                {
+                    .extent = hzb_extent,
+                    .format = RHI_FORMAT_R32_FLOAT,
+                    .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE,
+                    .level_count = level_count,
+                    .layer_count = 1,
+                    .samples = RHI_SAMPLE_COUNT_1,
+                    .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
+                });
         }
     }
 
@@ -188,15 +190,17 @@ void deferred_renderer::prepare_rhi_resources(render_graph& graph)
         if (m_resources.prev_scene_color == nullptr ||
             m_resources.prev_scene_color->get_extent() != render_extent)
         {
-            m_resources.prev_scene_color = render_device::instance().create_texture({
-                .extent = render_extent,
-                .format = RHI_FORMAT_R16G16B16A16_FLOAT,
-                .flags =
-                    RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE | RHI_TEXTURE_TRANSFER_DST,
-                .level_count = 1,
-                .layer_count = 1,
-                .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
-            });
+            m_resources.prev_scene_color = render_device::instance().create_texture(
+                "Prev Scene Color",
+                {
+                    .extent = render_extent,
+                    .format = RHI_FORMAT_R16G16B16A16_FLOAT,
+                    .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE |
+                             RHI_TEXTURE_TRANSFER_DST,
+                    .level_count = 1,
+                    .layer_count = 1,
+                    .layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
+                });
             m_prev_scene_color_valid = false;
         }
         else
@@ -362,17 +366,19 @@ void deferred_renderer::prepare_rdg_resources(render_graph& graph)
         graph.add_buffer("Shadow Light Buffer", shadow_module.get_shadow_light_buffer());
 
     m_vsm_buffer = graph.add_buffer("VSM Buffer", shadow_module.get_vsm_buffer());
+
     m_vsm_virtual_page_table =
         graph.add_buffer("VSM Page Table", shadow_module.get_virtual_page_table());
     m_vsm_physical_page_table =
         graph.add_buffer("VSM Physical Page Table", shadow_module.get_physical_page_table());
+
     m_vsm_physical_shadow_map = graph.add_texture(
         "VSM Physical Shadow Map",
         shadow_module.get_physical_shadow_map(),
         RHI_TEXTURE_LAYOUT_GENERAL,
         RHI_TEXTURE_LAYOUT_GENERAL);
-    m_vsm_directional_buffer =
-        graph.add_buffer("VSM Directional Buffer", shadow_module.get_clipmap_buffer());
+    m_vsm_clipmap_buffer =
+        graph.add_buffer("VSM Clipmap Buffer", shadow_module.get_clipmap_buffer());
 
     if (shadow_module.get_hzb() != nullptr)
     {
@@ -537,14 +543,15 @@ void deferred_renderer::add_shadow_pass(render_graph& graph)
         .physical_page_table = m_vsm_physical_page_table,
         .physical_shadow_map = m_vsm_physical_shadow_map,
         .hzb = m_vsm_hzb,
-        .vsm_directional_buffer = m_vsm_directional_buffer,
+        .vsm_clipmap_buffer = m_vsm_clipmap_buffer,
         .lru_state = graph.add_buffer("VSM LRU State", vsm->get_lru_state()),
         .lru_buffer = graph.add_buffer("VSM LRU Buffer", vsm->get_lru_buffer()),
         .lru_curr_index = vsm->get_curr_lru_index(),
         .lru_prev_index = vsm->get_prev_lru_index(),
         .render_page_budget = shadow->render_page_budget,
         .render_coarse_page = shadow->render_coarse_page,
-        .slope_scale_depth_bias = shadow->slope_scale_depth_bias,
+        .slope_depth_bias_scale = shadow->slope_depth_bias_scale,
+        .max_slope_depth_bias = shadow->max_slope_depth_bias,
         .debug_mode = debug_mode,
         .debug_output = m_debug_output,
         .debug_info = debug_info,
@@ -734,6 +741,7 @@ void deferred_renderer::add_sky_lut_pass(render_graph& graph)
         atmosphere_lut_pass::parameter parameter = {
             .sky_view_lut = m_sky_view_lut,
             .aerial_perspective_lut = m_aerial_perspective_lut,
+            .enable_shadow = atmosphere->enable_shadow,
             .enable_multi_scattering = atmosphere->enable_multi_scattering,
         };
 

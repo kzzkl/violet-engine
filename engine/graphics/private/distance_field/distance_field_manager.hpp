@@ -12,7 +12,7 @@ class distance_field_manager
 public:
     distance_field_manager();
 
-    render_id add_distance_field(const distance_field& distance_field_data);
+    render_id add_distance_field(const distance_field& distance_field);
     void remove_distance_field(render_id distance_field_id);
 
     const box3f& get_volume_bounds(render_id distance_field_id) const
@@ -20,11 +20,11 @@ public:
         return m_distance_fields[distance_field_id].volume_bounds;
     }
 
-    void upload(gpu_buffer_uploader* uploader);
+    void upload(gpu_buffer_uploader& uploader);
 
     rhi_buffer* get_distance_field_buffer() const
     {
-        return m_distance_fields.get_buffer()->get_rhi();
+        return m_distance_fields.get_buffer();
     }
 
     rhi_buffer* get_brick_table() const
@@ -40,15 +40,22 @@ public:
 private:
     static constexpr std::uint32_t block_size = 16;
 
-    struct gpu_distance_field
+    struct distance_field_data
     {
-        struct gpu_type
+        struct field
         {
+            static constexpr rhi_pipeline_stage_flags stages = RHI_PIPELINE_STAGE_COMPUTE;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
+            static constexpr std::string_view name = "Distance Field";
+
             vec3u brick_count;
             std::uint32_t brick_table_offset;
             vec3f volume_extent_sdf;
             float max_distance_sdf;
         };
+
+        using fields = gpu_element_fields<field>;
 
         vec3u brick_count;
         box3f volume_bounds;
@@ -75,7 +82,7 @@ private:
         return coord;
     }
 
-    gpu_sparse_array<gpu_distance_field> m_distance_fields;
+    gpu_sparse_array<distance_field_data> m_distance_fields;
 
     std::unique_ptr<persistent_buffer> m_brick_table;
     std::unique_ptr<persistent_texture> m_brick_atlas;

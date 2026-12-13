@@ -1,15 +1,17 @@
 #include "distance_field/distance_field_manager.hpp"
-#include "gpu_buffer_uploader.hpp"
 #include <cstddef>
 
 namespace violet
 {
 distance_field_manager::distance_field_manager()
 {
-    m_brick_table =
-        std::make_unique<persistent_buffer>(sizeof(std::uint32_t) * 1024 * 16, RHI_BUFFER_STORAGE);
+    m_brick_table = std::make_unique<persistent_buffer>(
+        "SDF Brick Table",
+        sizeof(std::uint32_t) * 1024 * 16,
+        RHI_BUFFER_STORAGE);
 
     m_brick_atlas = std::make_unique<persistent_texture>(
+        "SDF BRICK ATLAS",
         rhi_extent{
             .width = 128 * SDF_BRICK_SIZE,
             .height = 128 * SDF_BRICK_SIZE,
@@ -20,20 +22,20 @@ distance_field_manager::distance_field_manager()
         RHI_TEXTURE_SHADER_RESOURCE);
 }
 
-render_id distance_field_manager::add_distance_field(const distance_field& distance_field_data)
+render_id distance_field_manager::add_distance_field(const distance_field& distance_field)
 {
     render_id distance_field_id = m_distance_fields.add();
 
-    auto& distance_field = m_distance_fields[distance_field_id];
-    distance_field.brick_count = distance_field_data.brick_count;
-    distance_field.volume_bounds = distance_field_data.volume_bounds;
+    auto& distance_field_data = m_distance_fields[distance_field_id];
+    distance_field_data.brick_count = distance_field.brick_count;
+    distance_field_data.volume_bounds = distance_field.volume_bounds;
 
-    std::uint32_t brick_count = distance_field_data.get_brick_count();
-    distance_field.brick_table = m_brick_table->allocate(brick_count * sizeof(std::uint32_t));
+    std::uint32_t brick_count = distance_field.get_brick_count();
+    distance_field_data.brick_table = m_brick_table->allocate(brick_count * sizeof(std::uint32_t));
 
-    distance_field.blocks.resize(
-        (distance_field_data.get_active_brick_count() + block_size - 1) / block_size);
-    for (std::uint32_t& block : distance_field.blocks)
+    distance_field_data.blocks.resize(
+        (distance_field.get_active_brick_count() + block_size - 1) / block_size);
+    for (std::uint32_t& block : distance_field_data.blocks)
     {
         block = m_block_allocator.allocate();
     }
@@ -42,13 +44,13 @@ render_id distance_field_manager::add_distance_field(const distance_field& dista
         .distance_field_id = distance_field_id,
     };
 
-    upload_request.brick_data.resize(distance_field_data.brick_data.size());
+    upload_request.brick_data.resize(distance_field.brick_data.size());
 
     std::uint32_t active_brick_index = 0;
     upload_request.brick_table.resize(brick_count);
     for (std::uint32_t i = 0; i < brick_count; ++i)
     {
-        if (distance_field_data.brick_table[i] == SDF_INVALID_BRICK)
+        if (distance_field.brick_table[i] == SDF_INVALID_BRICK)
         {
             upload_request.brick_table[i] = SDF_INVALID_BRICK;
             continue;
@@ -58,13 +60,12 @@ render_id distance_field_manager::add_distance_field(const distance_field& dista
         std::uint32_t block_offset = active_brick_index % block_size;
 
         upload_request.brick_table[i] =
-            (distance_field.blocks[block_index] * block_size) + block_offset;
+            (distance_field_data.blocks[block_index] * block_size) + block_offset;
 
         std::size_t brick_data_size = SDF_BRICK_VOXEL_COUNT * sizeof(std::uint8_t);
         std::memcpy(
             upload_request.brick_data.data() + (active_brick_index * brick_data_size),
-            distance_field_data.brick_data.data() +
-                (distance_field_data.brick_table[i] * brick_data_size),
+            distance_field.brick_data.data() + (distance_field.brick_table[i] * brick_data_size),
             brick_data_size);
 
         ++active_brick_index;
@@ -87,7 +88,7 @@ void distance_field_manager::remove_distance_field(render_id distance_field_id)
     m_distance_fields.remove(distance_field_id);
 }
 
-void distance_field_manager::upload(gpu_buffer_uploader* uploader)
+void distance_field_manager::upload(gpu_buffer_uploader& uploader)
 {
     for (const auto& request : m_upload_queue)
     {
@@ -142,37 +143,23 @@ void distance_field_manager::upload(gpu_buffer_uploader* uploader)
 
     m_upload_queue.clear();
 
-    m_distance_fields.update(
-        [&](const gpu_distance_field& distance_field) -> gpu_distance_field::gpu_type
+    m_distance_fields.upload(
+        uploader,
+        [&](const distance_field_data& data, distance_field_data::fields& fields)
         {
-            vec3f volume_extent_ms = box::get_extent(distance_field.volume_bounds);
+            vec3f volume_extent_ms = box::get_extent(data.volume_bounds);
             vec3f volume_extent_ms_max = vector::max(volume_extent_ms);
             vec3f volume_extent_sdf = volume_extent_ms / volume_extent_ms_max * 2.0f;
             vec3f voxel_extent_sdf =
-                volume_extent_sdf / vec3f(distance_field.brick_count) / SDF_UNIQUE_BRICK_SIZE;
+                volume_extent_sdf / vec3f(data.brick_count) / SDF_UNIQUE_BRICK_SIZE;
 
-            return {
-                .brick_count = distance_field.brick_count,
-                .brick_table_offset = distance_field.brick_table.offset /
-                                      static_cast<std::uint32_t>(sizeof(std::uint32_t)),
+            fields.set<distance_field_data::field>({
+                .brick_count = data.brick_count,
+                .brick_table_offset =
+                    data.brick_table.offset / static_cast<std::uint32_t>(sizeof(std::uint32_t)),
                 .volume_extent_sdf = volume_extent_sdf,
                 .max_distance_sdf = vector::length(voxel_extent_sdf * SDF_MAX_DISTANCE_VOXEL_COUNT),
-            };
-        },
-        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-        {
-            rhi_buffer_region region = {
-                .offset = offset,
-                .size = size,
-            };
-
-            uploader->upload(
-                buffer,
-                data,
-                size,
-                region,
-                RHI_PIPELINE_STAGE_COMPUTE,
-                RHI_ACCESS_SHADER_READ);
+            });
         });
 }
 } // namespace violet

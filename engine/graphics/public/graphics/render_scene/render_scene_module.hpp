@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/type_index.hpp"
+#include "graphics/gpu_buffer_uploader.hpp"
 #include "graphics/shader.hpp"
 #include <memory>
 #include <vector>
@@ -8,7 +9,6 @@
 namespace violet
 {
 class render_scene_context;
-class gpu_buffer_uploader;
 class render_graph;
 
 class render_scene_module

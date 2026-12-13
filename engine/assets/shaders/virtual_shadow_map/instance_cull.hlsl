@@ -99,9 +99,9 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
             StructuredBuffer<uint4> physical_page_table = ResourceDescriptorHeap[constant.physical_page_table];
             Texture2D<float> hzb = ResourceDescriptorHeap[constant.hzb];
             SamplerState hzb_sampler = ResourceDescriptorHeap[constant.hzb_sampler];
-            if (vsm_cull(vsm_id, page_bounds, bounds_center, bounds_extent, static_mesh, vsm, virtual_page_table, physical_page_table, hzb, hzb_sampler))
+            if (vsm_cull(vsm_id, page_bounds, bounds_center, bounds_extent, static_mesh, vsm.matrix_p, virtual_page_table, physical_page_table, hzb, hzb_sampler))
     #else
-            if (vsm_cull(vsm_id, page_bounds, bounds_center, bounds_extent, static_mesh, vsm, virtual_page_table))
+            if (vsm_cull(vsm_id, page_bounds, bounds_center, bounds_extent, static_mesh, vsm.matrix_p, virtual_page_table))
     #endif
             {
                 draw_queue[draw_count] = vsm_id;

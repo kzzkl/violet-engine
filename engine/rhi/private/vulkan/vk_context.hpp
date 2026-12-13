@@ -170,8 +170,6 @@ private:
 
     std::mutex m_mutex;
 
-#ifndef NDEUBG
     VkDebugUtilsMessengerEXT m_debug_messenger{VK_NULL_HANDLE};
-#endif
 };
 } // namespace violet::vk

@@ -20,7 +20,7 @@ public:
 
     rhi_buffer* get_shadow_light_buffer() const noexcept
     {
-        return m_shadow_addresses.get_buffer()->get_rhi();
+        return m_shadow_addresses.get_buffer();
     }
 
     std::uint32_t get_shadow_light_count() const noexcept
@@ -28,9 +28,13 @@ public:
         return m_shadow_addresses.get_size();
     }
 
+    std::uint32_t get_shadow_light_vsm_id(
+        std::uint32_t shadow_light_index,
+        render_id camera_id = INVALID_RENDER_ID) const;
+
     rhi_buffer* get_clipmap_buffer() const noexcept
     {
-        return m_clipmaps.get_buffer()->get_rhi();
+        return m_clipmaps.get_buffer();
     }
 
     rhi_buffer* get_vsm_buffer() const noexcept;
@@ -47,7 +51,7 @@ public:
 
     rhi_buffer* get_invalidation_regions_buffer() const noexcept
     {
-        return m_invalidation_regions.get_buffer()->get_rhi();
+        return m_invalidation_regions.get_buffer();
     }
 
     std::uint32_t get_invalidation_region_count() const noexcept
@@ -57,10 +61,20 @@ public:
 
     render_id get_vsm_id(render_id light_id, render_id camera_id = INVALID_RENDER_ID) const;
 
+    rhi_parameter* get_shadow_render_parameter() const noexcept;
+
 private:
-    struct shadow_address
+    struct shadow_address_data
     {
-        using gpu_type = vec2u;
+        struct field
+        {
+            static constexpr rhi_pipeline_stage_flags stages = RHI_PIPELINE_STAGE_COMPUTE;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
+            vec2u data;
+        };
+
+        using fields = gpu_element_fields<field>;
 
         render_id light_id;
 
@@ -69,9 +83,17 @@ private:
         render_id vsm_address{INVALID_RENDER_ID};
     };
 
-    struct clipmap
+    struct clipmap_data
     {
-        using gpu_type = std::array<std::uint32_t, 16>;
+        struct field
+        {
+            static constexpr rhi_pipeline_stage_flags stages = RHI_PIPELINE_STAGE_COMPUTE;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
+            std::array<std::uint32_t, 16> data;
+        };
+
+        using fields = gpu_element_fields<field>;
 
         struct vsm
         {
@@ -98,21 +120,30 @@ private:
     void allocate_vsm(render_scene_context& context);
     void update_vsm(render_scene_context& context);
 
-    void update_shadow_addresss(gpu_buffer_uploader& uploader);
+    void update_shadow_addresses(gpu_buffer_uploader& uploader);
     void update_clipmaps(gpu_buffer_uploader& uploader);
     void update_invalidation(render_scene_context& context, gpu_buffer_uploader& uploader);
 
     std::unordered_map<render_id, light_snapshot> m_lights;
 
-    gpu_dense_array<shadow_address> m_shadow_addresses;
-    gpu_sparse_array<clipmap> m_clipmaps;
+    gpu_dense_array<shadow_address_data> m_shadow_addresses;
+    gpu_sparse_array<clipmap_data> m_clipmaps;
 
     std::vector<render_id> m_added_lights;
     std::vector<render_id> m_removed_lights;
 
     struct invalidation_region
     {
-        using gpu_type = vec4f;
+        struct field
+        {
+            static constexpr rhi_pipeline_stage_flags stages = RHI_PIPELINE_STAGE_COMPUTE;
+            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
+
+            vec4f data;
+        };
+
+        using fields = gpu_element_fields<field>;
+
         sphere3f sphere;
     };
     gpu_append_array<invalidation_region> m_invalidation_regions;

@@ -51,6 +51,6 @@ ramp_texture::ramp_texture(const std::vector<point>& points, std::uint32_t width
         data.pixels.push_back(static_cast<char>(255));
     }
 
-    set_texture(texture_loader::load(data));
+    set_texture(texture_loader::load("Ramp Texture", data));
 }
 } // namespace violet

@@ -1,13 +1,12 @@
 #pragma once
 
 #include "components/camera_component.hpp"
-#include "graphics/material_manager.hpp"
+#include "graphics/graphics_commom.hpp"
 #include "graphics/render_scene/render_scene_module.hpp"
 #include <vector>
 
 namespace violet
 {
-class gpu_buffer_uploader;
 class render_graph;
 class vsm_manager;
 
@@ -33,7 +32,7 @@ public:
         return m_context.get_module<T>();
     }
 
-    void upload(gpu_buffer_uploader* uploader);
+    void upload(gpu_buffer_uploader& uploader);
     void update(render_graph& graph);
     void reset_states();
 

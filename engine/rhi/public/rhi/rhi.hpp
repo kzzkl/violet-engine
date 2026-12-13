@@ -422,8 +422,6 @@ public:
         std::uint32_t level_count = 0,
         std::uint32_t layer = 0,
         std::uint32_t layer_count = 0) = 0;
-
-    virtual void set_name(const char* name) = 0;
 };
 
 class rhi_buffer_srv : public rhi_descriptor
@@ -480,8 +478,6 @@ public:
         std::size_t offset = 0,
         std::size_t size = 0,
         rhi_format format = RHI_FORMAT_UNDEFINED) = 0;
-
-    virtual void set_name(const char* name) = 0;
 };
 
 enum rhi_filter : std::uint8_t
@@ -724,8 +720,6 @@ class rhi_shader
 {
 public:
     virtual ~rhi_shader() = default;
-
-    virtual void set_name(const char* name) = 0;
 };
 
 enum rhi_cull_mode : std::uint8_t
@@ -1121,9 +1115,6 @@ public:
         const rhi_texture_region* dst_regions,
         std::size_t region_count) = 0;
 
-    virtual void begin_label(const char* label) const = 0;
-    virtual void end_label() const = 0;
-
     virtual void write_timestamp(
         rhi_query_pool* query_pool,
         std::uint32_t index,
@@ -1350,5 +1341,12 @@ public:
     virtual void destroy_acceleration_structure(rhi_acceleration_structure* acceleration_structure)
     {
     }
+
+    // Debug
+    virtual void set_name(const char* name, rhi_texture* texture) = 0;
+    virtual void set_name(const char* name, rhi_buffer* buffer) = 0;
+
+    virtual void begin_label(const char* label, rhi_command* command) const = 0;
+    virtual void end_label(rhi_command* command) const = 0;
 };
 } // namespace violet

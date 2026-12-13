@@ -1,7 +1,6 @@
 #include "graphics/render_scene/render_scene_mesh.hpp"
 #include "components/mesh_component.hpp"
-#include "gpu_buffer_uploader.hpp"
-#include "graphics/geometry_manager.hpp"
+#include "graphics/material_manager.hpp"
 
 namespace violet
 {
@@ -63,7 +62,7 @@ void render_scene_mesh::remove_mesh(render_id mesh_id)
     }
 
     render_id moved_mesh_id = m_meshes.remove(mesh_id);
-    if (moved_mesh_id != mesh_id)
+    if (moved_mesh_id != INVALID_RENDER_ID)
     {
         for (render_id instance_id : m_meshes[moved_mesh_id].instances)
         {
@@ -351,62 +350,35 @@ void render_scene_mesh::update_material()
 
 void render_scene_mesh::update_meshes(render_scene_context& context, gpu_buffer_uploader& uploader)
 {
-    m_meshes.update(
-        [](const mesh& mesh) -> mesh::gpu_type
+    m_meshes.upload(
+        uploader,
+        [](const mesh_data& data, mesh_data::fields& fields)
         {
-            return {
-                .matrix_m = mesh.matrix_m,
-                .scale = mesh.scale,
-                .flags = mesh.flags,
-                .prev_matrix_m = mesh.prev_matrix_m,
-            };
-        },
-        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-        {
-            rhi_buffer_region region = {
-                .offset = offset,
-                .size = size,
-            };
-
-            uploader.upload(
-                buffer,
-                data,
-                size,
-                region,
-                RHI_PIPELINE_STAGE_VERTEX | RHI_PIPELINE_STAGE_COMPUTE,
-                RHI_ACCESS_SHADER_READ);
+            fields.set<mesh_data::field>({
+                .matrix_m = data.matrix_m,
+                .scale = data.scale,
+                .flags = data.flags,
+                .prev_matrix_m = data.prev_matrix_m,
+            });
         });
 
     m_mesh_prev_matrices.each(
-        [&](render_id id, const mesh_prev_matrix& matrix)
+        [&](render_id id, const mesh_prev_matrix_data& data)
         {
-            auto& mesh = m_meshes[matrix.mesh_id];
+            auto& mesh = m_meshes[data.mesh_id];
             mesh.prev_matrix_m = INVALID_RENDER_ID;
-            m_meshes.mark_dirty(matrix.mesh_id);
+            m_meshes.mark_dirty(data.mesh_id);
         });
 
-    m_mesh_prev_matrices.update(
-        [](const mesh_prev_matrix& matrix) -> mesh_prev_matrix::gpu_type
+    m_mesh_prev_matrices.upload(
+        uploader,
+        [](const mesh_prev_matrix_data& data, mesh_prev_matrix_data::fields& fields)
         {
-            return {
-                .prev_matrix_m = matrix.prev_matrix_m,
-            };
+            fields.set<mesh_prev_matrix_data::field>({
+                .prev_matrix_m = data.prev_matrix_m,
+            });
         },
-        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-        {
-            rhi_buffer_region region = {
-                .offset = offset,
-                .size = size,
-            };
-
-            uploader.upload(
-                buffer,
-                data,
-                size,
-                region,
-                RHI_PIPELINE_STAGE_COMPUTE,
-                RHI_ACCESS_SHADER_READ);
-        });
+        true);
 
     m_mesh_prev_matrices.clear();
 
@@ -420,38 +392,24 @@ void render_scene_mesh::update_instances(
 {
     material_manager* material_manager = render_device::instance().get_material_manager();
 
-    m_instances.update(
-        [&](const instance& instance) -> instance::gpu_type
+    m_instances.upload(
+        uploader,
+        [&](const instance_data& data, instance_data::fields& fields)
         {
-            const auto& mesh = m_meshes[instance.mesh_id];
-            const auto* geometry = m_geometries[mesh.geometry].source;
-            const auto* material = m_materials[instance.material].source;
+            const auto& mesh_data = m_meshes[data.mesh_id];
+            const auto* geometry = m_geometries[mesh_data.geometry].source;
+            const auto* material = m_materials[data.material].source;
 
-            return {
-                .mesh_id = m_meshes.get_index(instance.mesh_id),
-                .section_id = instance.section_index == UINT32_MAX ?
+            fields.set<instance_data::field>({
+                .mesh_id = m_meshes.get_index(data.mesh_id),
+                .section_id = data.section_index == UINT32_MAX ?
                                   UINT32_MAX :
-                                  geometry->get_section_id(instance.section_index),
+                                  geometry->get_section_id(data.section_index),
                 .material_address =
                     material_manager->get_material_constant_address(material->get_material_id()),
-                .render_batch_id = instance.render_batch_id,
-                .shadow_batch_id = instance.shadow_batch_id,
-            };
-        },
-        [&](rhi_buffer* buffer, const void* data, std::size_t size, std::size_t offset)
-        {
-            rhi_buffer_region region = {
-                .offset = offset,
-                .size = size,
-            };
-
-            uploader.upload(
-                buffer,
-                data,
-                size,
-                region,
-                RHI_PIPELINE_STAGE_VERTEX | RHI_PIPELINE_STAGE_COMPUTE,
-                RHI_ACCESS_SHADER_READ);
+                .render_batch_id = data.render_batch_id,
+                .shadow_batch_id = data.shadow_batch_id,
+            });
         });
 
     context.scene_data.instance_buffer = m_instances.get_buffer()->get_srv()->get_bindless();

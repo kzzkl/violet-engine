@@ -13,17 +13,19 @@ vsm_feature::vsm_feature()
         std::uint32_t tail;
     };
 
-    m_lru_state = device.create_buffer({
-        .size = sizeof(lru_state_data) * 2,
-        .flags = RHI_BUFFER_STORAGE,
-    });
-    m_lru_state->set_name("VSM LRU State");
+    m_lru_state = device.create_buffer(
+        "VSM LRU State",
+        {
+            .size = sizeof(lru_state_data) * 2,
+            .flags = RHI_BUFFER_STORAGE,
+        });
 
-    m_lru_buffer = device.create_buffer({
-        .size = sizeof(std::uint32_t) * VSM_PHYSICAL_PAGE_TABLE_PAGE_COUNT * 2,
-        .flags = RHI_BUFFER_STORAGE,
-    });
-    m_lru_buffer->set_name("VSM LRU");
+    m_lru_buffer = device.create_buffer(
+        "VSM LRU",
+        {
+            .size = sizeof(std::uint32_t) * VSM_PHYSICAL_PAGE_TABLE_PAGE_COUNT * 2,
+            .flags = RHI_BUFFER_STORAGE,
+        });
 }
 
 void vsm_feature::set_debug_info(bool enable)
@@ -38,11 +40,12 @@ void vsm_feature::set_debug_info(bool enable)
     {
         auto& device = render_device::instance();
 
-        m_debug_info = device.create_buffer({
-            .size = sizeof(debug_info) * device.get_frame_resource_count(),
-            .flags = RHI_BUFFER_STORAGE | RHI_BUFFER_HOST_VISIBLE | RHI_BUFFER_TRANSFER_DST,
-        });
-        m_debug_info->set_name("VSM Debug Info");
+        m_debug_info = device.create_buffer(
+            "VSM Debug Info",
+            {
+                .size = sizeof(debug_info) * device.get_frame_resource_count(),
+                .flags = RHI_BUFFER_STORAGE | RHI_BUFFER_HOST_VISIBLE | RHI_BUFFER_TRANSFER_DST,
+            });
     }
 }
 
