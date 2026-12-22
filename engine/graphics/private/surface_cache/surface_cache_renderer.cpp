@@ -27,7 +27,7 @@ enum surface_cache_shader_variant_flag : shader_variant_flags
     SHADER_VARIANT_CLUSTER = 1 << SHADER_VARIANT_BUILTIN_FLAG_BITS,
 };
 
-struct material_pipeline_surface_cache : public material_raster_pipeline
+struct material_pipeline_surface_cache : public material_pipeline_raster
 {
     struct constant_data
     {
@@ -144,12 +144,13 @@ void surface_cache_renderer::render(
         {
             bool clear = true;
 
-            for (const auto& [section_index, material] : item.materials)
+            for (std::uint32_t section_index = 0; section_index < item.materials.size();
+                 ++section_index)
             {
                 render_surface(
                     graph,
                     item.geometry,
-                    material,
+                    item.materials[section_index],
                     section_index,
                     i,
                     item.faces[i].width,
@@ -412,7 +413,6 @@ void surface_cache_renderer::copy_surface(
                 src_region.extent = dst_region.extent = {
                     .width = face.page_extents[i].x,
                     .height = face.page_extents[i].y,
-                    .depth = 1,
                 };
 
                 command.copy_texture(

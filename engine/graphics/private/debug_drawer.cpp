@@ -33,10 +33,7 @@ debug_drawer::debug_drawer(world& world)
     auto& mesh = m_world.get_component<mesh_component>(m_object);
     mesh.geometry = m_geometry.get();
     mesh.flags = MESH_SKIP_FRUSTUM_CULL | MESH_SKIP_OCCLUSION_CULL;
-    mesh.sections.push_back({
-        .index = 0,
-        .material = m_material.get(),
-    });
+    mesh.materials.push_back(m_material.get());
 }
 
 void debug_drawer::tick()

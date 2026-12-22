@@ -102,7 +102,6 @@ void process_node(aiNode* node, std::int32_t parnet, mesh_loader::scene_data& sc
         mesh_loader::mesh_data mesh_data = {
             .geometry = node->mMeshes[i],
         };
-        mesh_data.sections.push_back(0);
         mesh_data.materials.push_back(-1);
         scene_data.meshes.push_back(mesh_data);
     }

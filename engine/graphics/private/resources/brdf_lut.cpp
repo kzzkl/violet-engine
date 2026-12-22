@@ -72,6 +72,7 @@ brdf_lut::brdf_lut(std::uint32_t size)
                 {
                     .width = size,
                     .height = size,
+                    .depth = 1,
                 },
             .format = RHI_FORMAT_R32G32_FLOAT,
             .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE,

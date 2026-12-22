@@ -136,15 +136,17 @@ private:
     bool initialize_physical_device(
         std::span<rhi_extension*> extensions,
         vk_extension_registry& registry);
-    void initialize_device(vk_extension_registry& registry);
-    void initialize_vma(vk_extension_registry& registry);
-    void initialize_descriptor_pool(bool bindless);
+    void initialize_device(const vk_extension_registry& registry);
+    void initialize_vma(const vk_extension_registry& registry);
+    void initialize_descriptor_pool(bool bindless, const vk_extension_registry& registry);
 
     VkInstance m_instance{VK_NULL_HANDLE};
     VkPhysicalDevice m_physical_device{VK_NULL_HANDLE};
     VkDevice m_device{VK_NULL_HANDLE};
 
     VkPhysicalDeviceProperties2 m_physical_device_properties;
+
+    bool m_enable_ray_tracing{false};
     VkPhysicalDeviceAccelerationStructurePropertiesKHR m_acceleration_structure_properties;
     VkPhysicalDeviceRayTracingPipelinePropertiesKHR m_ray_tracing_pipeline_properties;
 

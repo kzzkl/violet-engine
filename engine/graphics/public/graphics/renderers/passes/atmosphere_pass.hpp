@@ -34,6 +34,8 @@ private:
     rdg_texture* m_environment_map;
 
     atmosphere_data m_atmosphere;
+
+    std::uint32_t m_sun_id;
     vec3f m_sun_direction;
     vec3f m_sun_irradiance;
 

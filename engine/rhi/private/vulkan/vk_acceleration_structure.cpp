@@ -13,7 +13,7 @@ namespace
 {
 VkDeviceAddress get_buffer_address(VkBuffer buffer, VkDevice device) noexcept
 {
-    VkBufferDeviceAddressInfoKHR info = {
+    VkBufferDeviceAddressInfo info = {
         .sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO,
         .buffer = buffer,
     };
@@ -130,7 +130,7 @@ void get_geometry_data(
         VkAccelerationStructureInstanceKHR as_instance = {
             .instanceCustomIndex = instance.custom_index,
             .mask = 0xFF,
-            .instanceShaderBindingTableRecordOffset = 0,
+            .instanceShaderBindingTableRecordOffset = instance.stb_record_offset,
             .flags = VK_GEOMETRY_INSTANCE_TRIANGLE_CULL_DISABLE_BIT_NV,
             .accelerationStructureReference = blas_address,
         };
@@ -175,6 +175,7 @@ void get_geometry_data(
 
 vk_acceleration_structure::vk_acceleration_structure(
     const rhi_acceleration_structure_desc& desc,
+    rhi_command* command,
     vk_context* context)
     : m_context(context)
 {
@@ -187,6 +188,7 @@ vk_acceleration_structure::vk_acceleration_structure(
         get_geometry_data(desc.triangles, geometries, build_range_infos, context);
 
         create_acceleration_structure(
+            command,
             map_as_type(desc.type),
             geometries,
             build_range_infos,
@@ -206,12 +208,24 @@ vk_acceleration_structure::vk_acceleration_structure(
             context);
 
         create_acceleration_structure(
+            command,
             map_as_type(desc.type),
             geometries,
             build_range_infos,
             map_as_flags(desc.flags));
 
-        vk_vma::destroy_buffer(tlas_buffer, tlas_allocation, context->get_vma_allocator());
+        if (command == nullptr)
+        {
+            vk_vma::destroy_buffer(tlas_buffer, tlas_allocation, context->get_vma_allocator());
+        }
+        else
+        {
+            m_context->get_deletion_queue()->push(
+                tlas_buffer,
+                tlas_allocation,
+                m_context->get_vma_allocator());
+        }
+
         break;
     }
     default:
@@ -226,6 +240,7 @@ vk_acceleration_structure::~vk_acceleration_structure()
 }
 
 void vk_acceleration_structure::create_acceleration_structure(
+    rhi_command* command,
     VkAccelerationStructureTypeKHR type,
     std::span<VkAccelerationStructureGeometryKHR> geometries,
     std::span<VkAccelerationStructureBuildRangeInfoKHR> build_range_infos,
@@ -298,7 +313,12 @@ void vk_acceleration_structure::create_acceleration_structure(
         nullptr,
         &m_acceleration_structure));
 
-    vk_command* command = m_context->get_graphics_queue()->allocate_command();
+    bool sync = command == nullptr;
+
+    if (sync)
+    {
+        command = m_context->get_graphics_queue()->allocate_command();
+    }
 
     build_info.dstAccelerationStructure = m_acceleration_structure;
     build_info.scratchData.deviceAddress =
@@ -306,13 +326,22 @@ void vk_acceleration_structure::create_acceleration_structure(
 
     VkAccelerationStructureBuildRangeInfoKHR* build_range_infos_ptr = build_range_infos.data();
     vkCmdBuildAccelerationStructuresKHR(
-        command->get_command_buffer(),
+        static_cast<vk_command*>(command)->get_command_buffer(),
         1,
         &build_info,
         &build_range_infos_ptr);
 
-    m_context->get_graphics_queue()->execute_sync(command);
-
-    vk_vma::destroy_buffer(scratch_buffer, scratch_allocation, m_context->get_vma_allocator());
+    if (sync)
+    {
+        m_context->get_graphics_queue()->execute_sync(command);
+        vk_vma::destroy_buffer(scratch_buffer, scratch_allocation, m_context->get_vma_allocator());
+    }
+    else
+    {
+        m_context->get_deletion_queue()->push(
+            scratch_buffer,
+            scratch_allocation,
+            m_context->get_vma_allocator());
+    }
 }
 } // namespace violet::vk

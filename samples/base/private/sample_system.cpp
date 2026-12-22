@@ -14,9 +14,10 @@
 #include "graphics/graphics_system.hpp"
 #include "graphics/materials/pbr_material.hpp"
 #include "graphics/render_graph/rdg_profiling.hpp"
+#include "graphics/renderers/deferred_renderer.hpp"
 #include "graphics/texture_loader.hpp"
 #include "math/quaternion.hpp"
-#include "sample/deferred_renderer_imgui.hpp"
+#include "sample/imgui_renderer.hpp"
 #include "sample/imgui_system.hpp"
 #include "sample/mesh_loader.hpp"
 #include "tools/texture_tool.hpp"
@@ -369,17 +370,15 @@ entity sample_system::load_model(std::string_view model_path, load_options optio
             auto& entity_mesh = world.get_component<mesh_component>(entity);
             entity_mesh.geometry = m_geometries[mesh_data.geometry + geometry_offset].get();
             entity_mesh.flags |= options & LOAD_OPTION_DYNAMIC_MESH ? 0 : MESH_STATIC;
+            entity_mesh.materials.resize(entity_mesh.geometry->get_section_count());
 
-            for (std::size_t j = 0; j < mesh_data.sections.size(); ++j)
+            for (std::size_t j = 0; j < entity_mesh.materials.size(); ++j)
             {
                 std::size_t material_index = mesh_data.materials[j] == 0xFFFFFFFF ?
                                                  0 :
                                                  mesh_data.materials[j] + material_offset;
 
-                entity_mesh.sections.push_back({
-                    .index = mesh_data.sections[j],
-                    .material = m_materials[material_index].get(),
-                });
+                entity_mesh.materials[j] = m_materials[material_index].get();
             }
         }
 
@@ -527,7 +526,7 @@ void sample_system::initialize_scene(std::string_view skybox_path)
     camera_transform.set_position({0.0f, 0.0f, -10.0f});
 
     auto& main_camera = world.get_component<camera_component>(m_camera);
-    main_camera.renderer = std::make_unique<deferred_renderer_imgui>();
+    main_camera.renderer = std::make_unique<imgui_renderer<deferred_renderer>>();
     main_camera.render_target = m_swapchain.get();
     main_camera.background =
         skybox_path.empty() ? BACKGROUND_TYPE_ATMOSPHERE : BACKGROUND_TYPE_SKYBOX;

@@ -20,6 +20,8 @@ public:
     static VkImageUsageFlags map_image_usage_flags(rhi_texture_flags flags);
     static VkBufferUsageFlags map_buffer_usage_flags(rhi_buffer_flags flags);
 
+    static VkShaderStageFlags map_shader_stage_flags(rhi_shader_stage_flags flags);
+
     static VkPipelineStageFlags2 map_pipeline_stage_flags(rhi_pipeline_stage_flags flags);
     static VkAccessFlags2 map_access_flags(rhi_access_flags flags);
 

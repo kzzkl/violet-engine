@@ -9,7 +9,7 @@ struct material_context
     scene_data scene;
     camera_data camera;
 
-#if !USE_RASTER_INTERPOLATION
+#if RENDER_PATH == RENDER_PATH_VISIBILITY_RESOLVE
     float2 ddx;
     float2 ddy;
 #endif
@@ -17,10 +17,12 @@ struct material_context
     template <typename T>
     T sample_texture(Texture2D<T> texture, SamplerState sampler, float2 uv)
     {
-#if USE_RASTER_INTERPOLATION
+#if RENDER_PATH == RENDER_PATH_RASTER
         return texture.Sample(sampler, uv);
-#else
+#elif RENDER_PATH == RENDER_PATH_VISIBILITY_RESOLVE
         return texture.SampleGrad(sampler, uv, ddx, ddy);
+#elif RENDER_PATH == RENDER_PATH_RAY_TRACE
+        return texture.SampleLevel(sampler, uv, 0);
 #endif
     }
 

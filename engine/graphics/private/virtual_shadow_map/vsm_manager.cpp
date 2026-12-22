@@ -35,6 +35,7 @@ vsm_manager::vsm_manager(bool enable_occlusion)
             {
                 .width = VSM_PHYSICAL_RESOLUTION.x,
                 .height = VSM_PHYSICAL_RESOLUTION.y,
+                .depth = 1,
             },
         .format = RHI_FORMAT_R32_UINT,
         .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE,
@@ -55,6 +56,7 @@ vsm_manager::vsm_manager(bool enable_occlusion)
                     {
                         .width = VSM_PHYSICAL_RESOLUTION.x / 2,
                         .height = VSM_PHYSICAL_RESOLUTION.y / 2,
+                        .depth = 1,
                     },
                 .format = RHI_FORMAT_R32_FLOAT,
                 .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE,

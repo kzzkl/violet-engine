@@ -36,12 +36,32 @@ void rdg_command::set_pipeline(const rdg_raster_pipeline& pipeline)
         desc.blend_state = render_device::instance().get_blend_state<>();
     }
 
-    m_command->set_pipeline(render_device::instance().get_pipeline(desc));
+    set_pipeline(render_device::instance().get_pipeline(desc));
+}
+
+void rdg_command::set_pipeline(rhi_raster_pipeline* pipeline)
+{
+    m_command->set_pipeline(pipeline);
 }
 
 void rdg_command::set_pipeline(const rdg_compute_pipeline& pipeline)
 {
-    m_command->set_pipeline(render_device::instance().get_pipeline(pipeline.get_desc()));
+    set_pipeline(render_device::instance().get_pipeline(pipeline.get_desc()));
+}
+
+void rdg_command::set_pipeline(rhi_compute_pipeline* pipeline)
+{
+    m_command->set_pipeline(pipeline);
+}
+
+void rdg_command::set_pipeline(const rdg_ray_tracing_pipeline& pipeline)
+{
+    set_pipeline(render_device::instance().get_pipeline(pipeline.get_desc()));
+}
+
+void rdg_command::set_pipeline(rhi_ray_tracing_pipeline* pipeline)
+{
+    m_command->set_pipeline(pipeline);
 }
 
 void rdg_command::set_viewport()

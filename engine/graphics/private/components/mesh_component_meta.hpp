@@ -16,29 +16,29 @@ public:
     mesh_component_meta(const mesh_component_meta&) = delete;
     mesh_component_meta(mesh_component_meta&& other) noexcept
         : scene(other.scene),
-          mesh(other.mesh)
+          mesh_id(other.mesh_id)
     {
-        std::swap(other.instances, instances);
+        std::swap(other.instance_ids, instance_ids);
 
         other.scene = nullptr;
-        other.mesh = INVALID_RENDER_ID;
+        other.mesh_id = INVALID_RENDER_ID;
     }
 
     ~mesh_component_meta()
     {
-        for (render_id instance_id : instances)
+        for (render_id instance_id : instance_ids)
         {
             scene->get_module<render_scene_mesh>().remove_instance(instance_id);
         }
 
-        if (mesh != INVALID_RENDER_ID)
+        if (mesh_id != INVALID_RENDER_ID)
         {
-            scene->get_module<render_scene_mesh>().remove_mesh(mesh);
+            scene->get_module<render_scene_mesh>().remove_mesh(mesh_id);
         }
 
-        if (sdf_instance_id != INVALID_RENDER_ID)
+        if (sdf_mesh_id != INVALID_RENDER_ID)
         {
-            scene->get_module<render_scene_sdf>().remove_mesh(sdf_instance_id);
+            scene->get_module<render_scene_sdf>().remove_mesh(sdf_mesh_id);
         }
     }
 
@@ -50,34 +50,34 @@ public:
             return *this;
         }
 
-        for (render_id instance_id : instances)
+        for (render_id instance_id : instance_ids)
         {
             scene->get_module<render_scene_mesh>().remove_instance(instance_id);
         }
 
-        if (mesh != INVALID_RENDER_ID)
+        if (mesh_id != INVALID_RENDER_ID)
         {
-            scene->get_module<render_scene_mesh>().remove_mesh(mesh);
+            scene->get_module<render_scene_mesh>().remove_mesh(mesh_id);
         }
 
         scene = other.scene;
-        mesh = other.mesh;
-        std::swap(other.instances, instances);
+        mesh_id = other.mesh_id;
+        std::swap(other.instance_ids, instance_ids);
 
-        other.instances.clear();
+        other.instance_ids.clear();
         other.scene = nullptr;
-        other.mesh = INVALID_RENDER_ID;
+        other.mesh_id = INVALID_RENDER_ID;
 
         return *this;
     }
 
     render_scene* scene{nullptr};
 
-    render_id mesh{INVALID_RENDER_ID};
-    std::vector<render_id> instances;
+    render_id mesh_id{INVALID_RENDER_ID};
+    std::vector<render_id> instance_ids;
 
-    render_id sdf_instance_id{INVALID_RENDER_ID};
-    render_id tlas_instance_id{INVALID_RENDER_ID};
+    render_id rt_mesh_id{INVALID_RENDER_ID};
+    render_id sdf_mesh_id{INVALID_RENDER_ID};
 };
 
 template <>

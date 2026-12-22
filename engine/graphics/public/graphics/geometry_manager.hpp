@@ -60,8 +60,14 @@ public:
     std::uint32_t get_cluster_stream_offset(geometry_id geometry_id) const;
 
     void upload(gpu_buffer_uploader& uploader);
+    bool build_blas(rhi_command* command);
 
-    void mark_dirty(geometry_id geometry_id);
+    void mark_geometry_dirty(geometry_id geometry_id);
+
+    void mark_blas_dirty(geometry_id geometry_id)
+    {
+        m_dirty_blas.push_back(geometry_id);
+    }
 
     rhi_buffer* get_section_buffer() const noexcept
     {
@@ -210,6 +216,7 @@ private:
     std::vector<geometry_id> m_free_geometry_ids;
 
     std::vector<geometry_id> m_dirty_geometries;
+    std::vector<geometry_id> m_dirty_blas;
 
     std::unique_ptr<geometry_arena_pool<slab_allocator>> m_mesh_vertex_pool;
     std::unique_ptr<geometry_arena_pool<slab_allocator>> m_mesh_index_pool;
@@ -232,6 +239,8 @@ private:
         std::uint32_t offset;
     };
     std::vector<attribute_upload_request> m_attribute_upload_requests;
+
+    rhi_pipeline_stage_flags m_upload_stages;
 
     std::mutex m_mutex;
 };

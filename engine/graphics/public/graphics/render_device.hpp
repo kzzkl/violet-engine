@@ -22,6 +22,7 @@ public:
     void operator()(rhi_shader* shader);
     void operator()(rhi_raster_pipeline* raster_pipeline);
     void operator()(rhi_compute_pipeline* compute_pipeline);
+    void operator()(rhi_ray_tracing_pipeline* tracing_pipeline);
     void operator()(rhi_parameter* parameter);
     void operator()(rhi_sampler* sampler);
     void operator()(rhi_buffer* buffer);
@@ -127,7 +128,8 @@ public:
     bool has_extension() const
     {
         static const std::uint32_t index = extension_index::value<T>();
-        return index < m_extensions.size() && m_extensions[index] != nullptr;
+        return index < m_extensions.size() && m_extensions[index] != nullptr &&
+               m_extensions[index]->is_enabled();
     }
 
     rhi_command* allocate_command();
@@ -220,6 +222,7 @@ public:
 
     rhi_ptr<rhi_raster_pipeline> create_pipeline(const rhi_raster_pipeline_desc& desc);
     rhi_ptr<rhi_compute_pipeline> create_pipeline(const rhi_compute_pipeline_desc& desc);
+    rhi_ptr<rhi_ray_tracing_pipeline> create_pipeline(const rhi_ray_tracing_pipeline_desc& desc);
 
     rhi_ptr<rhi_parameter> create_parameter(const rhi_parameter_desc& desc);
 
@@ -234,7 +237,8 @@ public:
     rhi_ptr<rhi_query_pool> create_query_pool(const rhi_query_pool_desc& desc);
 
     rhi_ptr<rhi_acceleration_structure> create_acceleration_structure(
-        const rhi_acceleration_structure_desc& desc);
+        const rhi_acceleration_structure_desc& desc,
+        rhi_command* command = nullptr);
 
     void begin_label(const std::string& label, rhi_command* command);
     void end_label(rhi_command* command);
@@ -313,6 +317,7 @@ public:
 
     rhi_raster_pipeline* get_pipeline(const rhi_raster_pipeline_desc& desc);
     rhi_compute_pipeline* get_pipeline(const rhi_compute_pipeline_desc& desc);
+    rhi_ray_tracing_pipeline* get_pipeline(const rhi_ray_tracing_pipeline_desc& desc);
 
     rhi_sampler* get_sampler(const rhi_sampler_desc& desc);
 

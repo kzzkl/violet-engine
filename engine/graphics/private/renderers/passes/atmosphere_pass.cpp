@@ -2,7 +2,6 @@
 #include "graphics/render_scene/render_scene_environment.hpp"
 #include "graphics/render_scene/render_scene_shadow.hpp"
 #include "graphics/renderers/passes/ibl_pass.hpp"
-#include "math/matrix.hpp"
 
 namespace violet
 {
@@ -87,17 +86,12 @@ struct aerial_perspective_lut_cs : public shader_cs
     {
         atmosphere_data atmosphere;
 
-        vec3f sun_direction;
+        std::uint32_t sun_id;
         float distance_per_slice;
-        vec3f sun_irradiance;
         std::uint32_t sample_count;
-        vec3f frustum_top_left;
         std::uint32_t transmittance_lut;
-        vec3f frustum_top_right;
         std::uint32_t aerial_perspective_lut;
-        vec3f frustum_bottom_left;
         std::uint32_t multi_scattering_lut;
-        vec3f frustum_bottom_right;
         std::uint32_t vsm_id;
         std::uint32_t vsm_buffer;
         std::uint32_t vsm_virtual_page_table;
@@ -174,8 +168,11 @@ void atmosphere_lut_pass::add(render_graph& graph, const parameter& parameter)
 
     const auto& environment_module = graph.get_context().get_module<render_scene_environment>();
     m_atmosphere = environment_module.get_atmosphere();
+
+    m_sun_id = environment_module.get_sun_id();
     m_sun_direction = environment_module.get_sun_direction();
     m_sun_irradiance = environment_module.get_sun_irradiance();
+
     m_transmittance_lut = environment_module.get_transmittance_lut()->get_srv();
     m_multi_scattering_lut = environment_module.get_multi_scattering_lut()->get_srv();
 
@@ -186,7 +183,7 @@ void atmosphere_lut_pass::add(render_graph& graph, const parameter& parameter)
     {
         m_environment_map = graph.add_texture(
             "Environment Map",
-            {.width = 128, .height = 128},
+            {.width = 128, .height = 128, .depth = 1},
             RHI_FORMAT_R11G11B10_FLOAT,
             RHI_TEXTURE_CUBE | RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE,
             1,
@@ -277,8 +274,7 @@ void atmosphere_lut_pass::add_aerial_perspective_lut_pass(
         rdg_texture_uav aerial_perspective_lut;
 
         atmosphere_data atmosphere;
-        vec3f sun_direction;
-        vec3f sun_irradiance;
+        std::uint32_t sun_id;
 
         rhi_texture_srv* transmittance_lut;
         rhi_texture_srv* multi_scattering_lut;
@@ -288,21 +284,6 @@ void atmosphere_lut_pass::add_aerial_perspective_lut_pass(
         rdg_buffer_srv vsm_virtual_page_table;
         rdg_texture_srv vsm_physical_shadow_map;
     };
-
-    const auto& camera = graph.get_context().get_camera();
-    mat4f matrix_v_inv = matrix::inverse(camera.matrix_v);
-
-    auto get_corner_direction = [&](const vec2f& ndc)
-    {
-        vec4f direction = vector::normalize(
-            vec4f(ndc.x / camera.matrix_p[0][0], ndc.y / camera.matrix_p[1][1], 1.0f, 0.0));
-        return vec3f(matrix::mul(direction, matrix_v_inv));
-    };
-
-    vec3f frustum_top_left = get_corner_direction({-1.0f, 1.0f});
-    vec3f frustum_top_right = get_corner_direction({1.0f, 1.0f});
-    vec3f frustum_bottom_left = get_corner_direction({-1.0f, -1.0f});
-    vec3f frustum_bottom_right = get_corner_direction({1.0f, -1.0f});
 
     graph.add_pass<pass_data>(
         "Aerial Perspective LUT Pass",
@@ -315,8 +296,7 @@ void atmosphere_lut_pass::add_aerial_perspective_lut_pass(
                 RHI_TEXTURE_DIMENSION_3D);
 
             data.atmosphere = m_atmosphere;
-            data.sun_direction = m_sun_direction;
-            data.sun_irradiance = m_sun_irradiance;
+            data.sun_id = m_sun_id;
             data.transmittance_lut = m_transmittance_lut;
             data.multi_scattering_lut =
                 parameter.enable_multi_scattering ? m_multi_scattering_lut : nullptr;
@@ -337,7 +317,12 @@ void atmosphere_lut_pass::add_aerial_perspective_lut_pass(
                     RHI_PIPELINE_STAGE_COMPUTE);
                 data.vsm_physical_shadow_map = pass.add_texture_srv(
                     parameter.vsm_physical_shadow_map,
-                    RHI_PIPELINE_STAGE_COMPUTE);
+                    RHI_PIPELINE_STAGE_COMPUTE,
+                    RHI_TEXTURE_DIMENSION_2D,
+                    0,
+                    1,
+                    0,
+                    1);
             }
             else
             {
@@ -352,16 +337,11 @@ void atmosphere_lut_pass::add_aerial_perspective_lut_pass(
 
             aerial_perspective_lut_cs::constant_data constant = {
                 .atmosphere = data.atmosphere,
-                .sun_direction = data.sun_direction,
+                .sun_id = data.sun_id,
                 .distance_per_slice = AERIAL_PERSPECTIVE_SLICE_DISTANCE,
-                .sun_irradiance = data.sun_irradiance,
                 .sample_count = 40,
-                .frustum_top_left = frustum_top_left,
                 .transmittance_lut = data.transmittance_lut->get_bindless(),
-                .frustum_top_right = frustum_top_right,
                 .aerial_perspective_lut = data.aerial_perspective_lut.get_bindless(),
-                .frustum_bottom_left = frustum_bottom_left,
-                .frustum_bottom_right = frustum_bottom_right,
             };
 
             if (data.multi_scattering_lut != nullptr)

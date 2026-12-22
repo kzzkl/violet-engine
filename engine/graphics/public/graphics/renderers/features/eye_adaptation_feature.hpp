@@ -28,7 +28,7 @@ private:
         m_exposure = render_device::instance().create_texture(
             "Eye Adaptation Exposure",
             {
-                .extent = {.width = 1, .height = 1},
+                .extent = {.width = 1, .height = 1, .depth = 1},
                 .format = RHI_FORMAT_R32_FLOAT,
                 .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE,
                 .level_count = 1,

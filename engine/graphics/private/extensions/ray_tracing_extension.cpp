@@ -8,8 +8,16 @@ namespace violet
 {
 namespace
 {
+class ray_tracing_extension_impl : public vk::vk_extension
+{
+public:
+    virtual std::uint32_t get_shader_group_handle_size() const = 0;
+    virtual std::uint32_t get_shader_group_handle_alignment() const = 0;
+    virtual std::uint32_t get_shader_group_base_alignment() const = 0;
+};
+
 #ifdef VIOLET_ENABLE_VULKAN
-class ray_tracing_extension_vk : public vk::vk_extension
+class ray_tracing_extension_vk : public ray_tracing_extension_impl
 {
 public:
     bool evaluate_for_device(const vk::vk_extension_registry& registry) const override
@@ -79,6 +87,21 @@ public:
         registry.add_property<VkPhysicalDeviceRayTracingPipelinePropertiesKHR>();
     }
 
+    std::uint32_t get_shader_group_handle_size() const override
+    {
+        return m_rtProperties.shaderGroupHandleSize;
+    }
+
+    std::uint32_t get_shader_group_handle_alignment() const override
+    {
+        return m_rtProperties.shaderGroupHandleAlignment;
+    }
+
+    std::uint32_t get_shader_group_base_alignment() const override
+    {
+        return m_rtProperties.shaderGroupBaseAlignment;
+    }
+
 private:
     std::vector<const char*> get_requested_device_extensions() const
     {
@@ -98,6 +121,24 @@ private:
 ray_tracing_extension::ray_tracing_extension()
     : render_device_extension("Ray Tracing")
 {
+}
+
+std::uint32_t ray_tracing_extension::get_shader_group_handle_size() const
+{
+    const auto* impl = static_cast<const ray_tracing_extension_impl*>(get_rhi());
+    return impl->get_shader_group_handle_size();
+}
+
+std::uint32_t ray_tracing_extension::get_shader_group_handle_alignment() const
+{
+    const auto* impl = static_cast<const ray_tracing_extension_impl*>(get_rhi());
+    return impl->get_shader_group_handle_alignment();
+}
+
+std::uint32_t ray_tracing_extension::get_shader_group_base_alignment() const
+{
+    const auto* impl = static_cast<const ray_tracing_extension_impl*>(get_rhi());
+    return impl->get_shader_group_base_alignment();
 }
 
 std::unique_ptr<rhi_extension> ray_tracing_extension::create_rhi(rhi_backend backend)

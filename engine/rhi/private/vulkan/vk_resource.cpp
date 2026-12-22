@@ -197,7 +197,7 @@ vk_texture::vk_texture(
     vk_context* context)
     : m_image(image),
       m_format(vk_utils::map_format(format)),
-      m_extent{.width = extent.width, .height = extent.height},
+      m_extent{.width = extent.width, .height = extent.height, .depth = 1},
       m_level_count(1),
       m_layer_count(1),
       m_flags(flags),
@@ -573,6 +573,16 @@ vk_buffer::vk_buffer(const rhi_buffer_desc& desc, vk_context* context)
                 vk_vma::create_buffer(buffer_info, 0, m_context->get_vma_allocator());
         }
     }
+
+    if (desc.flags & RHI_BUFFER_DEVICE_ADDRESS)
+    {
+        VkBufferDeviceAddressInfo info = {
+            .sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO,
+            .buffer = m_buffer,
+        };
+
+        m_device_address = vkGetBufferDeviceAddress(m_context->get_device(), &info);
+    }
 }
 
 vk_buffer::~vk_buffer()
@@ -710,27 +720,5 @@ vk_sampler::~vk_sampler()
     m_context->get_bindless_manager()->free_sampler(m_bindless);
 
     vkDestroySampler(m_context->get_device(), m_sampler, nullptr);
-}
-
-void vk_sampler::write(
-    VkDescriptorSet descriptor_set,
-    std::uint32_t binding,
-    std::uint32_t array_element) const
-{
-    VkDescriptorImageInfo info = {
-        .sampler = m_sampler,
-    };
-
-    VkWriteDescriptorSet write = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .dstSet = descriptor_set,
-        .dstBinding = binding,
-        .dstArrayElement = array_element,
-        .descriptorCount = 1,
-        .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER,
-        .pImageInfo = &info,
-    };
-
-    vkUpdateDescriptorSets(m_context->get_device(), 1, &write, 0, nullptr);
 }
 } // namespace violet::vk

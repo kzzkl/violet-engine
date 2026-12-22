@@ -131,15 +131,16 @@ void skinning_system::update_skin()
                     auto& mesh_module = mesh_meta.scene->get_module<render_scene_mesh>();
 
                     mesh_module.set_mesh_geometry(
-                        mesh_meta.mesh,
+                        mesh_meta.mesh_id,
                         skinned_meta.skinned_geometry.get());
 
-                    for (std::uint32_t section_index = 0; section_index < mesh.sections.size();
+                    for (std::uint32_t section_index = 0;
+                         section_index < mesh.geometry->get_section_count();
                          ++section_index)
                     {
                         mesh_module.set_instance_geometry(
-                            mesh_meta.instances[section_index],
-                            mesh.sections[section_index].index);
+                            mesh_meta.instance_ids[section_index],
+                            section_index);
                     }
                 }
             },
@@ -283,7 +284,6 @@ void skinning_system::morphing(render_graph& graph)
 
     graph.add_pass(
         "Morphing",
-        RDG_PASS_COMPUTE,
         [&](rdg_command& command)
         {
             auto& device = render_device::instance();
@@ -312,7 +312,6 @@ void skinning_system::skinning(render_graph& graph)
 
     graph.add_pass(
         "Skinning",
-        RDG_PASS_COMPUTE,
         [&](rdg_command& command)
         {
             // auto& device = render_device::instance();

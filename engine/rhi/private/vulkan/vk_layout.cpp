@@ -1,5 +1,7 @@
 #include "vk_layout.hpp"
 #include "vk_context.hpp"
+#include "vk_pipeline.hpp"
+#include "vk_utils.hpp"
 #include <cassert>
 
 namespace violet::vk
@@ -22,14 +24,7 @@ vk_parameter_layout::vk_parameter_layout(
     {
         VkDescriptorSetLayoutBinding binding = {};
         binding.binding = static_cast<std::uint32_t>(i);
-        binding.stageFlags |=
-            bindings[i].stages & RHI_SHADER_STAGE_VERTEX ? VK_SHADER_STAGE_VERTEX_BIT : 0;
-        binding.stageFlags |=
-            bindings[i].stages & RHI_SHADER_STAGE_GEOMETRY ? VK_SHADER_STAGE_GEOMETRY_BIT : 0;
-        binding.stageFlags |=
-            bindings[i].stages & RHI_SHADER_STAGE_FRAGMENT ? VK_SHADER_STAGE_FRAGMENT_BIT : 0;
-        binding.stageFlags |=
-            bindings[i].stages & RHI_SHADER_STAGE_COMPUTE ? VK_SHADER_STAGE_COMPUTE_BIT : 0;
+        binding.stageFlags = vk_utils::map_shader_stage_flags(bindings[i].stages);
 
         assert(binding.stageFlags != 0);
 
@@ -92,13 +87,17 @@ vk_parameter_layout::vk_parameter_layout(
             binding.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
             break;
         }
+        case RHI_PARAMETER_BINDING_TYPE_ACCELERATION_STRUCTURE: {
+            binding.descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
+            break;
+        }
         case RHI_PARAMETER_BINDING_TYPE_MUTABLE: {
             binding.descriptorType = VK_DESCRIPTOR_TYPE_MUTABLE_EXT;
             ++mutable_count;
             break;
         }
         default:
-            break;
+            throw std::runtime_error("Invalid parameter binding type.");
         }
 
         layout_bindings.push_back(binding);
@@ -231,10 +230,28 @@ vk_parameter_layout* vk_layout_manager::get_parameter_layout(
 }
 
 vk_pipeline_layout* vk_layout_manager::get_pipeline_layout(
-    std::uint32_t push_constant_size,
-    VkPipelineStageFlags push_constant_stages,
-    std::span<const vk_parameter_layout*> parameters)
+    std::span<const vk_shader* const> shaders)
 {
+    std::array<const vk_parameter_layout*, rhi_constants::max_parameters> parameters = {};
+    std::uint32_t push_constant_size = 0;
+    VkShaderStageFlags push_constant_stages = 0;
+
+    for (const auto* shader : shaders)
+    {
+        if (shader->get_push_constant_size() != 0)
+        {
+            push_constant_stages |= shader->get_stage();
+            push_constant_size = shader->get_push_constant_size();
+        }
+
+        for (const auto& parameter : shader->get_parameters())
+        {
+            parameters[parameter.space] = parameter.layout;
+        }
+    }
+
+    assert(push_constant_size <= 128);
+
     pipeline_layout_key key = {};
     key.push_constant_size = push_constant_size;
     key.push_constant_stages = push_constant_stages;

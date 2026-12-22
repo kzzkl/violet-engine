@@ -1,8 +1,7 @@
 #pragma once
 
-#include "algorithm/hash.hpp"
 #include "rhi/rhi.hpp"
-#include <functional>
+#include <vector>
 
 namespace violet
 {
@@ -19,16 +18,6 @@ struct rdg_raster_pipeline
     rhi_primitive_topology primitive_topology;
     rhi_sample_count samples;
 
-    bool operator==(const rdg_raster_pipeline& other) const noexcept
-    {
-        return vertex_shader == other.vertex_shader && geometry_shader == other.geometry_shader &&
-               fragment_shader == other.fragment_shader &&
-               rasterizer_state == other.rasterizer_state &&
-               depth_stencil_state == other.depth_stencil_state &&
-               blend_state == other.blend_state && primitive_topology == other.primitive_topology &&
-               samples == other.samples;
-    }
-
     rhi_raster_pipeline_desc get_desc(rhi_render_pass* render_pass) const noexcept
     {
         rhi_raster_pipeline_desc desc = {};
@@ -43,47 +32,11 @@ struct rdg_raster_pipeline
         desc.render_pass = render_pass;
         return desc;
     }
-
-    std::uint64_t hash() const noexcept
-    {
-        std::uint64_t hash = 0;
-        hash = hash::combine(
-            hash,
-            hash::xx_hash(static_cast<const void*>(&vertex_shader), sizeof(rhi_shader*)));
-        hash = hash::combine(
-            hash,
-            hash::xx_hash(static_cast<const void*>(&geometry_shader), sizeof(rhi_shader*)));
-        hash = hash::combine(
-            hash,
-            hash::xx_hash(static_cast<const void*>(&fragment_shader), sizeof(rhi_shader*)));
-        hash = hash::combine(
-            hash,
-            hash::xx_hash(
-                static_cast<const void*>(&rasterizer_state),
-                sizeof(rhi_rasterizer_state*)));
-        hash = hash::combine(
-            hash,
-            hash::xx_hash(
-                static_cast<const void*>(&depth_stencil_state),
-                sizeof(rhi_depth_stencil_state*)));
-        hash = hash::combine(
-            hash,
-            hash::xx_hash(static_cast<const void*>(&blend_state), sizeof(rhi_blend_state*)));
-        hash =
-            hash::combine(hash, hash::xx_hash(&primitive_topology, sizeof(rhi_primitive_topology)));
-        hash = hash::combine(hash, hash::xx_hash(&samples, sizeof(rhi_sample_count)));
-        return hash;
-    }
 };
 
 struct rdg_compute_pipeline
 {
     rhi_shader* compute_shader;
-
-    bool operator==(const rdg_compute_pipeline& other) const noexcept
-    {
-        return compute_shader == other.compute_shader;
-    }
 
     rhi_compute_pipeline_desc get_desc() const noexcept
     {
@@ -91,31 +44,21 @@ struct rdg_compute_pipeline
             .compute_shader = compute_shader,
         };
     }
+};
 
-    std::uint64_t hash() const noexcept
+struct rdg_ray_tracing_pipeline
+{
+    std::vector<rhi_shader*> shaders;
+    std::vector<rhi_ray_tracing_shader_group> groups;
+
+    rhi_ray_tracing_pipeline_desc get_desc() const noexcept
     {
-        return hash::xx_hash(static_cast<const void*>(&compute_shader), sizeof(rhi_shader*));
+        return {
+            .shaders = shaders.data(),
+            .shader_count = static_cast<std::uint32_t>(shaders.size()),
+            .groups = groups.data(),
+            .group_count = static_cast<std::uint32_t>(groups.size()),
+        };
     }
 };
 } // namespace violet
-
-namespace std
-{
-template <>
-struct hash<violet::rdg_raster_pipeline>
-{
-    std::uint64_t operator()(const violet::rdg_raster_pipeline& pipeline) const noexcept
-    {
-        return pipeline.hash();
-    }
-};
-
-template <>
-struct hash<violet::rdg_compute_pipeline>
-{
-    std::uint64_t operator()(const violet::rdg_compute_pipeline& pipeline) const noexcept
-    {
-        return pipeline.hash();
-    }
-};
-} // namespace std

@@ -19,7 +19,7 @@ render_id render_scene_sdf::add_mesh()
 void render_scene_sdf::set_mesh(
     render_id mesh_sdf_id,
     geometry* geometry,
-    std::span<std::pair<std::uint32_t, material*>> materials)
+    std::span<material* const> materials)
 {
     auto& mesh = m_meshes[mesh_sdf_id];
     mesh.geometry = geometry;

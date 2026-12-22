@@ -84,6 +84,17 @@ rhi_compute_pipeline* transient_allocator::get_pipeline(const rhi_compute_pipeli
         });
 }
 
+rhi_ray_tracing_pipeline* transient_allocator::get_pipeline(
+    const rhi_ray_tracing_pipeline_desc& desc)
+{
+    return m_ray_tracing_pipeline_allocator.allocate(
+        desc,
+        [](const rhi_ray_tracing_pipeline_desc& desc)
+        {
+            return render_device::instance().create_pipeline(desc);
+        });
+}
+
 rhi_sampler* transient_allocator::get_sampler(const rhi_sampler_desc& desc)
 {
     return m_sampler_allocator.allocate(
@@ -107,6 +118,7 @@ void transient_allocator::tick()
         m_render_pass_allocator.gc(gc_frame);
         m_raster_pipeline_allocator.gc(gc_frame);
         m_compute_pipeline_allocator.gc(gc_frame);
+        m_ray_tracing_pipeline_allocator.gc(gc_frame);
         m_sampler_allocator.gc(gc_frame);
     }
 

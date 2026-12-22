@@ -14,7 +14,7 @@ enum gbuffer_shader_variant_flag : shader_variant_flags
     SHADER_VARIANT_CLUSTER = 1 << SHADER_VARIANT_BUILTIN_FLAG_BITS,
 };
 
-struct material_pipeline_deferred : public material_raster_pipeline
+struct material_pipeline_deferred : public material_pipeline_raster
 {
     struct deferred_vs : public mesh_vs
     {
@@ -58,7 +58,7 @@ struct material_pipeline_deferred : public material_raster_pipeline
     }
 };
 
-struct material_pipeline_visibility : public material_raster_pipeline
+struct material_pipeline_visibility : public material_pipeline_raster
 {
     struct visibility_vs : public mesh_vs
     {
@@ -104,7 +104,7 @@ struct material_pipeline_visibility : public material_raster_pipeline
     }
 };
 
-struct material_pipeline_visibility_resolve : public material_resolve_pipeline
+struct material_pipeline_visibility_resolve : public material_pipeline_resolve
 {
     struct resolve_cs : public shader_cs
     {
@@ -194,7 +194,7 @@ struct visibility_sort_worklist_cs : public shader_cs
 };
 
 template <gbuffer_pass::debug_mode DebugMode>
-struct material_pipeline_debug : public material_raster_pipeline
+struct material_pipeline_debug : public material_pipeline_raster
 {
     struct debug_vs : public mesh_vs
     {

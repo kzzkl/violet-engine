@@ -100,6 +100,14 @@ struct rhi_compute_pipeline_hash
     }
 };
 
+struct rhi_ray_tracing_pipeline_hash
+{
+    std::size_t operator()(const rhi_ray_tracing_pipeline_desc& desc) const noexcept
+    {
+        return 0;
+    }
+};
+
 struct rhi_sampler_hash
 {
     std::size_t operator()(const rhi_sampler_desc& desc) const noexcept
@@ -202,6 +210,34 @@ inline bool operator==(
     const rhi_compute_pipeline_desc& b) noexcept
 {
     return a.compute_shader == b.compute_shader;
+}
+
+inline bool operator==(
+    const rhi_ray_tracing_pipeline_desc& a,
+    const rhi_ray_tracing_pipeline_desc& b) noexcept
+{
+    if (a.shader_count != b.shader_count || a.group_count != b.group_count)
+    {
+        return false;
+    }
+
+    for (std::size_t i = 0; i < a.shader_count; ++i)
+    {
+        if (a.shaders[i] != b.shaders[i])
+        {
+            return false;
+        }
+    }
+
+    for (std::size_t i = 0; i < a.group_count; ++i)
+    {
+        if (a.groups[i] != b.groups[i])
+        {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 inline bool operator==(const rhi_sampler_desc& a, const rhi_sampler_desc& b) noexcept

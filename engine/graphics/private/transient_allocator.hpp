@@ -214,6 +214,13 @@ struct transient_resource_traits<rhi_compute_pipeline>
 };
 
 template <>
+struct transient_resource_traits<rhi_ray_tracing_pipeline>
+{
+    using desc_type = rhi_ray_tracing_pipeline_desc;
+    using hash_type = rhi_ray_tracing_pipeline_hash;
+};
+
+template <>
 struct transient_resource_traits<rhi_sampler>
 {
     using desc_type = rhi_sampler_desc;
@@ -235,6 +242,7 @@ public:
 
     rhi_raster_pipeline* get_pipeline(const rhi_raster_pipeline_desc& desc);
     rhi_compute_pipeline* get_pipeline(const rhi_compute_pipeline_desc& desc);
+    rhi_ray_tracing_pipeline* get_pipeline(const rhi_ray_tracing_pipeline_desc& desc);
 
     rhi_sampler* get_sampler(const rhi_sampler_desc& desc);
 
@@ -246,8 +254,11 @@ private:
     unique_allocator<rhi_buffer> m_buffer_allocator;
 
     shared_allocator<rhi_render_pass> m_render_pass_allocator;
+
     shared_allocator<rhi_raster_pipeline> m_raster_pipeline_allocator;
     shared_allocator<rhi_compute_pipeline> m_compute_pipeline_allocator;
+    shared_allocator<rhi_ray_tracing_pipeline> m_ray_tracing_pipeline_allocator;
+
     shared_allocator<rhi_sampler> m_sampler_allocator;
 };
 } // namespace violet

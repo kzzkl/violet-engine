@@ -68,6 +68,24 @@ void vk_command::set_pipeline(rhi_compute_pipeline* compute_pipeline)
     m_current_bind_point = VK_PIPELINE_BIND_POINT_COMPUTE;
 }
 
+void vk_command::set_pipeline(rhi_ray_tracing_pipeline* ray_tracing_pipeline)
+{
+    auto* pipeline = static_cast<vk_ray_tracing_pipeline*>(ray_tracing_pipeline);
+    if (m_current_pipeline == pipeline->get_pipeline())
+    {
+        return;
+    }
+
+    vkCmdBindPipeline(
+        m_command_buffer,
+        VK_PIPELINE_BIND_POINT_RAY_TRACING_KHR,
+        pipeline->get_pipeline());
+
+    m_current_pipeline_layout = pipeline->get_pipeline_layout();
+    m_current_pipeline = pipeline->get_pipeline();
+    m_current_bind_point = VK_PIPELINE_BIND_POINT_RAY_TRACING_KHR;
+}
+
 void vk_command::set_parameter(std::uint32_t index, rhi_parameter* parameter)
 {
     VkDescriptorSet descriptor_set = static_cast<vk_parameter*>(parameter)->get_descriptor_set();
@@ -103,7 +121,8 @@ void vk_command::set_viewport(const rhi_viewport& viewport)
         .width = viewport.width,
         .height = -viewport.height,
         .minDepth = viewport.min_depth,
-        .maxDepth = viewport.max_depth};
+        .maxDepth = viewport.max_depth,
+    };
     vkCmdSetViewport(m_command_buffer, 0, 1, &vp);
 }
 
@@ -118,10 +137,12 @@ void vk_command::set_scissor(const rhi_scissor_rect* rects, std::uint32_t rect_c
                     .x = static_cast<std::int32_t>(rects[i].min_x),
                     .y = static_cast<std::int32_t>(rects[i].min_y),
                 },
-            .extent = {
-                .width = rects[i].max_x - rects[i].min_x,
-                .height = rects[i].max_y - rects[i].min_y,
-            }};
+            .extent =
+                {
+                    .width = rects[i].max_x - rects[i].min_x,
+                    .height = rects[i].max_y - rects[i].min_y,
+                },
+        };
         scissors.push_back(rect);
     }
     vkCmdSetScissor(m_command_buffer, 0, rect_count, scissors.data());
@@ -226,6 +247,62 @@ void vk_command::dispatch_indirect(rhi_buffer* command_buffer, std::size_t comma
         m_command_buffer,
         static_cast<vk_buffer*>(command_buffer)->get_buffer(),
         command_buffer_offset);
+}
+
+void vk_command::trace_rays(
+    const rhi_device_address_region* raygen_region,
+    const rhi_device_address_region* miss_region,
+    const rhi_device_address_region* hit_region,
+    const rhi_device_address_region* callable_region,
+    const rhi_extent& extent)
+{
+    std::array<VkStridedDeviceAddressRegionKHR, 4> regions;
+
+    if (raygen_region != nullptr)
+    {
+        regions[0] = {
+            .deviceAddress = raygen_region->device_address,
+            .stride = raygen_region->stride,
+            .size = raygen_region->size,
+        };
+    }
+
+    if (miss_region != nullptr)
+    {
+        regions[1] = {
+            .deviceAddress = miss_region->device_address,
+            .stride = miss_region->stride,
+            .size = miss_region->size,
+        };
+    }
+
+    if (hit_region != nullptr)
+    {
+        regions[2] = {
+            .deviceAddress = hit_region->device_address,
+            .stride = hit_region->stride,
+            .size = hit_region->size,
+        };
+    }
+
+    if (callable_region != nullptr)
+    {
+        regions[3] = {
+            .deviceAddress = callable_region->device_address,
+            .stride = callable_region->stride,
+            .size = callable_region->size,
+        };
+    }
+
+    vkCmdTraceRaysKHR(
+        m_command_buffer,
+        raygen_region == nullptr ? nullptr : regions.data(),
+        miss_region == nullptr ? nullptr : regions.data() + 1,
+        hit_region == nullptr ? nullptr : regions.data() + 2,
+        callable_region == nullptr ? nullptr : regions.data() + 3,
+        extent.width,
+        extent.height,
+        extent.depth);
 }
 
 void vk_command::set_pipeline_barrier(
@@ -630,7 +707,7 @@ vk_command* vk_graphics_queue::allocate_command()
     return command;
 }
 
-void vk_graphics_queue::execute(rhi_command_batch* batches, std::uint32_t batch_count)
+void vk_graphics_queue::execute(const rhi_command_batch* batches, std::uint32_t batch_count)
 {
     std::vector<VkSubmitInfo2> submit_infos(batch_count);
     std::vector<VkCommandBufferSubmitInfo> commands;

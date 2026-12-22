@@ -117,6 +117,19 @@ struct shader
         },
     };
 
+    static constexpr parameter scene_tlas = {
+        {
+            .type = RHI_PARAMETER_BINDING_TYPE_STORAGE_BUFFER,
+            .stages = RHI_SHADER_STAGE_RAY_TRACING,
+            .size = 1,
+        },
+        {
+            .type = RHI_PARAMETER_BINDING_TYPE_ACCELERATION_STRUCTURE,
+            .stages = RHI_SHADER_STAGE_RAY_TRACING,
+            .size = 1,
+        },
+    };
+
     struct camera_data
     {
         mat4f matrix_v;
@@ -168,8 +181,7 @@ struct shader
         },
         {
             .type = RHI_PARAMETER_BINDING_TYPE_SAMPLER,
-            .stages =
-                RHI_SHADER_STAGE_VERTEX | RHI_SHADER_STAGE_FRAGMENT | RHI_SHADER_STAGE_COMPUTE,
+            .stages = RHI_SHADER_STAGE_ALL,
             .size = 0,
         },
     };
@@ -242,6 +254,24 @@ struct shader_cs : public shader
 {
     static constexpr rhi_shader_stage_flag stage = RHI_SHADER_STAGE_COMPUTE;
     static constexpr std::string_view entry_point = "cs_main";
+};
+
+struct shader_rgen : public shader
+{
+    static constexpr rhi_shader_stage_flag stage = RHI_SHADER_STAGE_RAYGEN;
+    static constexpr std::string_view entry_point = "rgen_main";
+};
+
+struct shader_rmiss : public shader
+{
+    static constexpr rhi_shader_stage_flag stage = RHI_SHADER_STAGE_MISS;
+    static constexpr std::string_view entry_point = "rmiss_main";
+};
+
+struct shader_rchit : public shader
+{
+    static constexpr rhi_shader_stage_flag stage = RHI_SHADER_STAGE_CLOSEST_HIT;
+    static constexpr std::string_view entry_point = "rchit_main";
 };
 
 struct fullscreen_vs : public shader_vs

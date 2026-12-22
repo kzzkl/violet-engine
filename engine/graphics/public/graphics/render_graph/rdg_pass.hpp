@@ -8,9 +8,11 @@ namespace violet
 {
 enum rdg_pass_type
 {
+    RDG_PASS_NONE,
     RDG_PASS_RASTER,
     RDG_PASS_COMPUTE,
     RDG_PASS_TRANSFER,
+    RDG_PASS_RAY_TRACING,
 };
 
 class rdg_allocator;

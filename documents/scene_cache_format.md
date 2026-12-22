@@ -37,17 +37,11 @@ struct node
     int32 mesh;
 };
 
-struct submesh
-{
-    uint submesh_index;
-    uint material;
-};
-
 struct mesh
 {
     uint geometry;
-    uint submesh_count;
-    submesh submeshes[submesh_count];
+    uint material_count; // equal to geometry.section_count
+    uint materials[material_count];
 };
 
 struct node_block
@@ -108,7 +102,7 @@ struct cluster_node
     uint32 child_count;
 };
 
-struct submesh
+struct section
 {
     uint32 vertex_offset;
     uint32 index_offset;
@@ -119,7 +113,7 @@ struct submesh
     vec4f bounding_sphere;
 };
 
-struct submesh_clustered
+struct section_clustered
 {
     uint32 cluster_count;
     cluster clusters[cluster_count];
@@ -165,15 +159,15 @@ struct geometry
         }
     }
 
-    uint32 submesh_count;
+    uint32 section_count;
 
     if (flags & GEOMETRY_HAS_CLUSTER)
     {
-        submesh_clustered submeshes[submesh_count];
+        section_clustered sectiones[section_count];
     }
     else
     {
-        submesh submeshes[submesh_count];
+        section sectiones[section_count];
     }
 
     int32 distance_field;

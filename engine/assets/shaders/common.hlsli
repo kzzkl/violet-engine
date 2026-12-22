@@ -13,6 +13,12 @@ static const float HALF_PI = 0.5 * PI;
 
 static const float EPSILON = 1e-10;
 
+static const float INFINITE = asfloat(0x7F800000);
+
+#define RENDER_PATH_RASTER 0
+#define RENDER_PATH_VISIBILITY_RESOLVE 1
+#define RENDER_PATH_RAY_TRACE 2
+
 static const uint SHADING_TILE_SIZE = 16;
 
 struct draw_command

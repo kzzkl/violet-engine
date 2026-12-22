@@ -36,6 +36,7 @@ private:
     void end_frame();
 
     void upload_render_data(std::vector<execute_batch>& batches);
+    void update_blas(std::vector<execute_batch>& batches);
     void update_global_data(std::vector<execute_batch>& batches);
     void update_scene_data(std::vector<execute_batch>& batches);
 

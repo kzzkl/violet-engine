@@ -42,6 +42,11 @@ void rhi_deleter::operator()(rhi_compute_pipeline* compute_pipeline)
     m_rhi->destroy_compute_pipeline(compute_pipeline);
 }
 
+void rhi_deleter::operator()(rhi_ray_tracing_pipeline* ray_tracing_pipeline)
+{
+    m_rhi->destroy_ray_tracing_pipeline(ray_tracing_pipeline);
+}
+
 void rhi_deleter::operator()(rhi_parameter* parameter)
 {
     m_rhi->destroy_parameter(parameter);
@@ -241,6 +246,12 @@ rhi_ptr<rhi_compute_pipeline> render_device::create_pipeline(const rhi_compute_p
     return {m_rhi->create_compute_pipeline(desc), m_rhi_deleter};
 }
 
+rhi_ptr<rhi_ray_tracing_pipeline> render_device::create_pipeline(
+    const rhi_ray_tracing_pipeline_desc& desc)
+{
+    return {m_rhi->create_ray_tracing_pipeline(desc), m_rhi_deleter};
+}
+
 rhi_ptr<rhi_parameter> render_device::create_parameter(const rhi_parameter_desc& desc)
 {
     return {m_rhi->create_parameter(desc), m_rhi_deleter};
@@ -295,9 +306,10 @@ rhi_ptr<rhi_query_pool> render_device::create_query_pool(const rhi_query_pool_de
 }
 
 rhi_ptr<rhi_acceleration_structure> render_device::create_acceleration_structure(
-    const rhi_acceleration_structure_desc& desc)
+    const rhi_acceleration_structure_desc& desc,
+    rhi_command* command)
 {
-    return {m_rhi->create_acceleration_structure(desc), m_rhi_deleter};
+    return {m_rhi->create_acceleration_structure(desc, command), m_rhi_deleter};
 }
 
 void render_device::begin_label(const std::string& label, rhi_command* command)
@@ -352,6 +364,11 @@ rhi_raster_pipeline* render_device::get_pipeline(const rhi_raster_pipeline_desc&
 }
 
 rhi_compute_pipeline* render_device::get_pipeline(const rhi_compute_pipeline_desc& desc)
+{
+    return m_transient_allocator->get_pipeline(desc);
+}
+
+rhi_ray_tracing_pipeline* render_device::get_pipeline(const rhi_ray_tracing_pipeline_desc& desc)
 {
     return m_transient_allocator->get_pipeline(desc);
 }
@@ -504,6 +521,11 @@ std::vector<std::uint8_t> render_device::compile_shader(
             arguments.push_back(L"-fspv-extension=SPV_KHR_non_semantic_info");
             arguments.push_back(L"-fspv-debug=vulkan-with-source");
         }
+
+        if (stage & RHI_SHADER_STAGE_RAY_TRACING)
+        {
+            arguments.push_back(L"-fspv-extension=SPV_KHR_ray_tracing");
+        }
     }
 
     std::wstring entry = string_to_wstring(entry_point);
@@ -530,6 +552,14 @@ std::vector<std::uint8_t> render_device::compile_shader(
     case RHI_SHADER_STAGE_COMPUTE: {
         arguments.push_back(L"-T");
         arguments.push_back(L"cs_6_6");
+        break;
+    }
+    case RHI_SHADER_STAGE_RAYGEN:
+    case RHI_SHADER_STAGE_ANY_HIT:
+    case RHI_SHADER_STAGE_CLOSEST_HIT:
+    case RHI_SHADER_STAGE_MISS: {
+        arguments.push_back(L"-T");
+        arguments.push_back(L"lib_6_6");
         break;
     }
     default:

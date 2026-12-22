@@ -87,15 +87,13 @@ bool read_node(std::ifstream& fin, mesh_loader::scene_data& scene_data)
     {
         read(fin, mesh.geometry);
 
-        std::uint32_t section_count;
-        read(fin, section_count);
+        std::uint32_t material_count;
+        read(fin, material_count);
 
-        mesh.sections.resize(section_count);
-        mesh.materials.resize(section_count);
+        mesh.materials.resize(material_count);
 
-        for (std::uint32_t i = 0; i < section_count; ++i)
+        for (std::uint32_t i = 0; i < material_count; ++i)
         {
-            read(fin, mesh.sections[i]);
             read(fin, mesh.materials[i]);
         }
     }
@@ -128,12 +126,11 @@ bool write_node(std::ofstream& fout, const mesh_loader::scene_data& scene_data)
     {
         write(fout, mesh.geometry);
 
-        auto section_count = static_cast<std::uint32_t>(mesh.sections.size());
-        write(fout, section_count);
+        auto material_count = static_cast<std::uint32_t>(mesh.materials.size());
+        write(fout, material_count);
 
-        for (std::uint32_t i = 0; i < section_count; ++i)
+        for (std::uint32_t i = 0; i < material_count; ++i)
         {
-            write(fout, mesh.sections[i]);
             write(fout, mesh.materials[i]);
         }
     }
@@ -431,6 +428,8 @@ bool read_texture(std::ifstream& fin, mesh_loader::scene_data& scene_data)
 
         read(fin, texture.extent.width);
         read(fin, texture.extent.height);
+        texture.extent.depth = 1;
+
         read(fin, texture.layer_count);
         read(fin, texture.level_count);
 

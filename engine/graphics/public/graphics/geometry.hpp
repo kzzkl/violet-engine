@@ -488,6 +488,7 @@ public:
     }
 
     void update();
+    void update_blas(rhi_command* command);
 
     bool is_clustered() const noexcept
     {
@@ -557,7 +558,6 @@ private:
     void update_buffer();
     void update_section();
     void update_distance_field();
-    void update_blas();
 
     void mark_dirty(dirty_flags dirty_flags);
 
@@ -588,5 +588,7 @@ private:
     geometry_flags m_flags{GEOMETRY_FLAG_NONE};
 
     dirty_flags m_dirty_flags{DIRTY_FLAG_NONE};
+
+    friend class geometry_manager;
 };
 } // namespace violet

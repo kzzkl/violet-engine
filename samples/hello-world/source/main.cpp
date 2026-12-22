@@ -19,7 +19,9 @@
 #include "graphics/renderers/features/taa_feature.hpp"
 #include "graphics/renderers/features/tone_mapping_feature.hpp"
 #include "graphics/renderers/features/vsm_feature.hpp"
+#include "graphics/renderers/path_tracing_renderer.hpp"
 #include "math/euler.hpp"
+#include "sample/imgui_renderer.hpp"
 #include "sample/sample_system.hpp"
 #include <imgui.h>
 #include <vector>
@@ -48,6 +50,7 @@ public:
         m_roots = load_models(config);
 
         auto& main_camera = world.get_component<camera_component>(get_camera());
+        main_camera.renderer = std::make_unique<imgui_renderer<path_tracing_renderer>>();
         main_camera.renderer->set_profiling(true);
 
         m_box_geometry = std::make_unique<box_geometry>();
@@ -60,19 +63,19 @@ public:
         m_unlit_material->set_color({1.0f, 1.0f, 1.0f});
 
         // Plane.
-        entity plane = world.create();
-        world.add_component<transform_component, mesh_component, scene_component>(plane);
+        // entity plane = world.create();
+        // world.add_component<transform_component, mesh_component, scene_component>(plane);
 
-        auto& plane_mesh = world.get_component<mesh_component>(plane);
-        plane_mesh.geometry = m_box_geometry.get();
-        plane_mesh.flags |= MESH_STATIC;
-        plane_mesh.sections.push_back({
-            .index = 0,
-            .material = m_pbr_material.get(),
-        });
-        auto& plane_transform = world.get_component<transform_component>(plane);
-        plane_transform.set_position({0.0f, -1.0f, 0.0f});
-        plane_transform.set_scale({100.0f, 0.05f, 100.0f});
+        // auto& plane_mesh = world.get_component<mesh_component>(plane);
+        // plane_mesh.geometry = m_box_geometry.get();
+        // plane_mesh.flags |= MESH_STATIC;
+        // plane_mesh.sections.push_back({
+        //     .index = 0,
+        //     .material = m_pbr_material.get(),
+        // });
+        // auto& plane_transform = world.get_component<transform_component>(plane);
+        // plane_transform.set_position({0.0f, -1.0f, 0.0f});
+        // plane_transform.set_scale({100.0f, 0.05f, 100.0f});
 
         // for (std::uint32_t i = 0; i < 1; ++i)
         // {

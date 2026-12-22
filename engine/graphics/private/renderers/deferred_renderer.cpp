@@ -163,6 +163,7 @@ void deferred_renderer::prepare_rhi_resources(render_graph& graph)
         rhi_extent hzb_extent = {
             .width = previous_pow2(render_extent.width),
             .height = previous_pow2(render_extent.height),
+            .depth = 1,
         };
 
         if (m_resources.hzb == nullptr || m_resources.hzb->get_extent() != hzb_extent)
@@ -657,6 +658,7 @@ void deferred_renderer::add_ssgi_pass(render_graph& graph)
     rhi_extent half_extent = {
         .width = m_render_extent.width / 2,
         .height = m_render_extent.height / 2,
+        .depth = 1,
     };
 
     m_indirect_diffuse = graph.add_texture(
@@ -713,7 +715,7 @@ void deferred_renderer::add_sky_lut_pass(render_graph& graph)
 
         m_sky_view_lut = graph.add_texture(
             "Sky View LUT",
-            {.width = 192, .height = 108},
+            {.width = 192, .height = 108, .depth = 1},
             RHI_FORMAT_R11G11B10_FLOAT,
             RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE);
 

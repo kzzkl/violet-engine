@@ -12,7 +12,6 @@ public:
     struct mesh_data
     {
         std::uint32_t geometry;
-        std::vector<std::uint32_t> sections;
         std::vector<std::uint32_t> materials;
     };
 

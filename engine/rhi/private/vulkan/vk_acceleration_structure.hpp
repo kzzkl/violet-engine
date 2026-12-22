@@ -10,7 +10,10 @@ class vk_context;
 class vk_acceleration_structure : public rhi_acceleration_structure
 {
 public:
-    vk_acceleration_structure(const rhi_acceleration_structure_desc& desc, vk_context* context);
+    vk_acceleration_structure(
+        const rhi_acceleration_structure_desc& desc,
+        rhi_command* command,
+        vk_context* context);
     ~vk_acceleration_structure();
 
     VkAccelerationStructureKHR get_acceleration_structure() const noexcept
@@ -20,6 +23,7 @@ public:
 
 private:
     void create_acceleration_structure(
+        rhi_command* command,
         VkAccelerationStructureTypeKHR type,
         std::span<VkAccelerationStructureGeometryKHR> geometries,
         std::span<VkAccelerationStructureBuildRangeInfoKHR> build_range_infos,

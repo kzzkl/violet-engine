@@ -351,6 +351,11 @@ public:
         return m_mapping_pointer;
     }
 
+    std::uint64_t get_device_address() const noexcept override
+    {
+        return m_device_address;
+    }
+
     std::size_t get_size() const noexcept override
     {
         return m_buffer_size;
@@ -410,6 +415,8 @@ private:
     VmaAllocation m_allocation;
     std::size_t m_buffer_size;
 
+    VkDeviceAddress m_device_address{0};
+
     rhi_buffer_flags m_flags{0};
 
     void* m_mapping_pointer;
@@ -419,7 +426,7 @@ private:
     vk_context* m_context;
 };
 
-class vk_sampler : public rhi_sampler, public vk_descriptor
+class vk_sampler : public rhi_sampler
 {
 public:
     vk_sampler(const rhi_sampler_desc& desc, vk_context* context);
@@ -429,9 +436,6 @@ public:
     {
         return m_bindless;
     }
-
-    void write(VkDescriptorSet descriptor_set, std::uint32_t binding, std::uint32_t array_element)
-        const override;
 
     VkSampler get_sampler() const noexcept
     {

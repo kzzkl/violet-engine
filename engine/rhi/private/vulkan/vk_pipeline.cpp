@@ -13,6 +13,13 @@ vk_shader::vk_shader(const rhi_shader_desc& desc, vk_context* context)
       m_push_constant_size(static_cast<std::uint32_t>(desc.push_constant_size)),
       m_context(context)
 {
+    m_stage = static_cast<VkShaderStageFlagBits>(vk_utils::map_shader_stage_flags(desc.stage));
+
+    if (m_stage == 0)
+    {
+        throw std::runtime_error("Invalid shader stage.");
+    }
+
     VkShaderModuleCreateInfo shader_module_info = {
         .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
         .codeSize = desc.code_size,
@@ -273,30 +280,7 @@ vk_raster_pipeline::vk_raster_pipeline(const rhi_raster_pipeline_desc& desc, vk_
         .blendConstants = {0.0f, 0.0f, 0.0f, 0.0f},
     };
 
-    std::array<const vk_parameter_layout*, rhi_constants::max_parameters> parameters = {};
-    std::uint32_t push_constant_size = 0;
-    VkShaderStageFlags push_constant_stages = 0;
-
-    for (vk_shader* shader : shaders)
-    {
-        if (shader->get_push_constant_size() != 0)
-        {
-            push_constant_stages |= shader->get_stage();
-            push_constant_size = shader->get_push_constant_size();
-        }
-
-        for (const auto& parameter : shader->get_parameters())
-        {
-            parameters[parameter.space] = parameter.layout;
-        }
-    }
-
-    assert(push_constant_size <= 128);
-
-    m_pipeline_layout = m_context->get_layout_manager()->get_pipeline_layout(
-        push_constant_size,
-        push_constant_stages,
-        parameters);
+    m_pipeline_layout = m_context->get_layout_manager()->get_pipeline_layout(shaders);
 
     std::vector<VkDynamicState> dynamic_state = {
         VK_DYNAMIC_STATE_VIEWPORT,
@@ -345,7 +329,7 @@ vk_raster_pipeline::~vk_raster_pipeline()
 vk_compute_pipeline::vk_compute_pipeline(const rhi_compute_pipeline_desc& desc, vk_context* context)
     : m_context(context)
 {
-    auto* compute_shader = static_cast<vk_compute_shader*>(desc.compute_shader);
+    auto* compute_shader = static_cast<vk_shader*>(desc.compute_shader);
 
     VkPipelineShaderStageCreateInfo compute_shader_stage_info = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
@@ -360,10 +344,8 @@ vk_compute_pipeline::vk_compute_pipeline(const rhi_compute_pipeline_desc& desc, 
         parameters[parameter.space] = parameter.layout;
     }
 
-    m_pipeline_layout = m_context->get_layout_manager()->get_pipeline_layout(
-        compute_shader->get_push_constant_size(),
-        VK_SHADER_STAGE_COMPUTE_BIT,
-        parameters);
+    m_pipeline_layout =
+        m_context->get_layout_manager()->get_pipeline_layout(std::span{&compute_shader, 1});
 
     VkComputePipelineCreateInfo pipeline_info = {
         .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
@@ -385,5 +367,102 @@ vk_compute_pipeline::vk_compute_pipeline(const rhi_compute_pipeline_desc& desc, 
 vk_compute_pipeline::~vk_compute_pipeline()
 {
     vkDestroyPipeline(m_context->get_device(), m_pipeline, nullptr);
+}
+
+vk_ray_tracing_pipeline::vk_ray_tracing_pipeline(
+    const rhi_ray_tracing_pipeline_desc& desc,
+    vk_context* context)
+    : m_group_count(desc.group_count),
+      m_context(context)
+{
+    std::vector<const vk_shader*> shaders(desc.shader_count);
+    for (std::size_t i = 0; i < desc.shader_count; ++i)
+    {
+        shaders[i] = static_cast<const vk_shader*>(desc.shaders[i]);
+    }
+
+    std::vector<VkPipelineShaderStageCreateInfo> stages(desc.shader_count);
+    for (std::size_t i = 0; i < desc.shader_count; ++i)
+    {
+        stages[i] = {
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+            .stage = shaders[i]->get_stage(),
+            .module = shaders[i]->get_module(),
+            .pName = shaders[i]->get_entry_point().c_str(),
+        };
+    }
+
+    m_pipeline_layout = m_context->get_layout_manager()->get_pipeline_layout(shaders);
+
+    std::vector<VkRayTracingShaderGroupCreateInfoKHR> groups(desc.group_count);
+
+    auto get_group_type =
+        [](rhi_ray_tracing_shader_group_type type) -> VkRayTracingShaderGroupTypeKHR
+    {
+        switch (type)
+        {
+        case RHI_RAY_TRACING_SHADER_GROUP_TYPE_GENERAL:
+            return VK_RAY_TRACING_SHADER_GROUP_TYPE_GENERAL_KHR;
+        case RHI_RAY_TRACING_SHADER_GROUP_TYPE_TRIANGLES_HIT_GROUP:
+            return VK_RAY_TRACING_SHADER_GROUP_TYPE_TRIANGLES_HIT_GROUP_KHR;
+        case RHI_RAY_TRACING_SHADER_GROUP_TYPE_PROCEDURAL_HIT_GROUP:
+            return VK_RAY_TRACING_SHADER_GROUP_TYPE_PROCEDURAL_HIT_GROUP_KHR;
+        default:
+            throw std::runtime_error("Invalid ray tracing shader group type");
+        };
+    };
+
+    auto get_shader_index = [](std::uint32_t shader_index)
+    {
+        return shader_index == 0xFFFFFFFF ? VK_SHADER_UNUSED_KHR : shader_index;
+    };
+
+    for (std::size_t i = 0; i < desc.group_count; ++i)
+    {
+        const auto& group = desc.groups[i];
+        groups[i] = {
+            .sType = VK_STRUCTURE_TYPE_RAY_TRACING_SHADER_GROUP_CREATE_INFO_KHR,
+            .type = get_group_type(group.type),
+            .generalShader = get_shader_index(group.general_shader),
+            .closestHitShader = get_shader_index(group.closest_hit_shader),
+            .anyHitShader = get_shader_index(group.any_hit_shader),
+            .intersectionShader = get_shader_index(group.intersection_shader),
+        };
+    }
+
+    VkRayTracingPipelineCreateInfoKHR pipeline_info{
+        .sType = VK_STRUCTURE_TYPE_RAY_TRACING_PIPELINE_CREATE_INFO_KHR,
+        .stageCount = static_cast<uint32_t>(stages.size()),
+        .pStages = stages.data(),
+        .groupCount = static_cast<uint32_t>(groups.size()),
+        .pGroups = groups.data(),
+        .maxPipelineRayRecursionDepth = desc.max_recursion_depth,
+        .layout = m_pipeline_layout->get_layout(),
+    };
+
+    vk_check(vkCreateRayTracingPipelinesKHR(
+        m_context->get_device(),
+        {},
+        VK_NULL_HANDLE,
+        1,
+        &pipeline_info,
+        nullptr,
+        &m_pipeline));
+}
+
+vk_ray_tracing_pipeline::~vk_ray_tracing_pipeline()
+{
+    vkDestroyPipeline(m_context->get_device(), m_pipeline, nullptr);
+}
+
+void vk_ray_tracing_pipeline::get_group_handles(void* data, std::size_t size) const
+{
+    vk_check(vkGetRayTracingShaderGroupHandlesKHR(
+        m_context->get_device(),
+        m_pipeline,
+        0,
+        m_group_count,
+        size,
+        data));
 }
 } // namespace violet::vk

@@ -29,6 +29,8 @@ public:
 
     void set_pipeline(rhi_raster_pipeline* raster_pipeline) override;
     void set_pipeline(rhi_compute_pipeline* compute_pipeline) override;
+    void set_pipeline(rhi_ray_tracing_pipeline* ray_tracing_pipeline) override;
+
     void set_parameter(std::uint32_t index, rhi_parameter* parameter) override;
     void set_constant(const void* data, std::size_t size, std::size_t offset) override;
 
@@ -65,6 +67,13 @@ public:
 
     void dispatch(std::uint32_t x, std::uint32_t y, std::uint32_t z) override;
     void dispatch_indirect(rhi_buffer* command_buffer, std::size_t command_buffer_offset) override;
+
+    void trace_rays(
+        const rhi_device_address_region* raygen_region,
+        const rhi_device_address_region* miss_region,
+        const rhi_device_address_region* hit_region,
+        const rhi_device_address_region* callable_region,
+        const rhi_extent& extent) override;
 
     void set_pipeline_barrier(
         const rhi_buffer_barrier* buffer_barriers,
@@ -151,7 +160,7 @@ public:
 
     vk_command* allocate_command();
 
-    void execute(rhi_command_batch* batches, std::uint32_t batch_count);
+    void execute(const rhi_command_batch* batches, std::uint32_t batch_count);
     void execute_sync(rhi_command* command);
 
     void begin_frame();

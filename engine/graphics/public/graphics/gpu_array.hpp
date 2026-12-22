@@ -300,9 +300,11 @@ public:
 
         bool need_resize = false;
 
-        if (get_size() > get_capacity())
+        std::uint32_t high_water_mark = m_allocator.get_high_water_mark();
+
+        if (high_water_mark > get_capacity())
         {
-            reserve(get_size());
+            reserve(high_water_mark);
             need_resize = true;
         }
 
@@ -317,7 +319,7 @@ public:
                 {
                     auto& array = std::get<I>(arrays);
 
-                    array.resize(get_size());
+                    array.resize(high_water_mark);
                     fields.template set_pointer<T>(array.data());
                 });
 
@@ -544,6 +546,11 @@ public:
         m_size = 0;
     }
 
+    std::uint32_t get_high_water_mark() const noexcept
+    {
+        return m_size;
+    }
+
 private:
     std::uint32_t m_size{0};
 };
@@ -601,6 +608,11 @@ public:
         m_allocator.reset();
     }
 
+    std::uint32_t get_high_water_mark() const noexcept
+    {
+        return static_cast<std::uint32_t>(m_index_to_id.size());
+    }
+
     render_id get_id(std::uint32_t index) const
     {
         return m_index_to_id[index];
@@ -626,7 +638,9 @@ class gpu_array_sparse_allocator
 public:
     render_id add()
     {
-        return m_allocator.allocate();
+        render_id id = m_allocator.allocate();
+        m_high_water_mark = std::max(m_high_water_mark, id + 1);
+        return id;
     }
 
     void remove(render_id id)
@@ -637,10 +651,17 @@ public:
     void clear()
     {
         m_allocator.reset();
+        m_high_water_mark = 0;
+    }
+
+    std::uint32_t get_high_water_mark() const noexcept
+    {
+        return m_high_water_mark;
     }
 
 private:
     index_allocator m_allocator;
+    std::uint32_t m_high_water_mark{0};
 };
 
 template <typename Element>
@@ -664,6 +685,8 @@ public:
 
         m_allocations.emplace(allocation.offset, allocation);
 
+        m_high_water_mark = std::max(m_high_water_mark, allocation.offset + count);
+
         return allocation.offset;
     }
 
@@ -679,6 +702,12 @@ public:
     {
         m_allocations.clear();
         m_allocator.reset();
+        m_high_water_mark = 0;
+    }
+
+    std::uint32_t get_high_water_mark() const noexcept
+    {
+        return m_high_water_mark;
     }
 
     std::uint32_t get_count(render_id id) const noexcept
@@ -689,6 +718,8 @@ public:
 private:
     std::unordered_map<render_id, buffer_allocation> m_allocations;
     buffer_allocator m_allocator;
+
+    std::uint32_t m_high_water_mark{0};
 };
 
 template <typename Element>

@@ -206,10 +206,56 @@ void geometry::update()
 
     if (m_dirty_flags & DIRTY_FLAG_BLAS)
     {
-        update_blas();
+        auto& device = render_device::instance();
+        auto* geometry_manager = device.get_geometry_manager();
+        geometry_manager->mark_blas_dirty(m_geometry_id);
     }
 
     m_dirty_flags = DIRTY_FLAG_NONE;
+}
+
+void geometry::update_blas(rhi_command* command)
+{
+    assert(m_blas != nullptr);
+
+    auto& device = render_device::instance();
+    auto* geometry_manager = device.get_geometry_manager();
+
+    std::vector<rhi_acceleration_structure_desc::section> sections(m_sections.size());
+    std::ranges::transform(
+        m_sections,
+        sections.begin(),
+        [](const geometry_section& section)
+        {
+            return rhi_acceleration_structure_desc::section{
+                .vertex_offset = section.vertex_offset,
+                .index_offset = section.index_offset,
+                .index_count = section.index_count,
+            };
+        });
+
+    std::size_t vertex_buffer_offset = geometry_manager->get_vertex_buffer_offset(m_geometry_id);
+    std::size_t index_buffer_offset = geometry_manager->get_index_buffer_offset(m_geometry_id);
+
+    m_blas->m_blas = device.create_acceleration_structure(
+        {
+            .type = RHI_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL,
+            .flags = RHI_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE,
+            .geometry_type = RHI_GEOMETRY_TYPE_TRIANGLES,
+            .triangles =
+                {
+                    .vertex_format = RHI_FORMAT_R32G32B32_FLOAT,
+                    .vertex_count = m_vertex_count,
+                    .vertex_buffer = geometry_manager->get_vertex_buffer(m_geometry_id),
+                    .vertex_buffer_offset = vertex_buffer_offset,
+                    .index_size = sizeof(std::uint32_t),
+                    .index_buffer = geometry_manager->get_index_buffer(m_geometry_id),
+                    .index_buffer_offset = index_buffer_offset,
+                    .sections = sections.data(),
+                    .section_count = static_cast<std::uint32_t>(sections.size()),
+                },
+        },
+        command);
 }
 
 void geometry::initialize_mesh(const geometry_builder& builder)
@@ -382,51 +428,6 @@ void geometry::update_distance_field()
     std::vector<std::uint8_t>{}.swap(m_sdf->m_distance_field.brick_data);
 }
 
-void geometry::update_blas()
-{
-    // assert(m_blas != nullptr);
-
-    // auto& device = render_device::instance();
-    // auto* geometry_manager = device.get_geometry_manager();
-
-    // std::vector<rhi_acceleration_structure_desc::section> sections(m_sections.size());
-    // std::ranges::transform(
-    //     m_sections,
-    //     sections.begin(),
-    //     [](const geometry_section& section)
-    //     {
-    //         return rhi_acceleration_structure_desc::section{
-    //             .vertex_offset = section.vertex_offset,
-    //             .index_offset = section.index_offset,
-    //             .index_count = section.index_count,
-    //         };
-    //     });
-
-    // std::size_t vertex_buffer_offset =
-    //     geometry_manager->get_attribute_buffer_offset(m_geometry_id,
-    //     GEOMETRY_BUFFER_MESH_VERTEX);
-    // std::size_t index_buffer_offset =
-    //     geometry_manager->get_attribute_buffer_offset(m_geometry_id, GEOMETRY_BUFFER_MESH_INDEX);
-
-    // m_blas->m_blas = device.create_acceleration_structure({
-    //     .type = RHI_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL,
-    //     .flags = RHI_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE,
-    //     .geometry_type = RHI_GEOMETRY_TYPE_TRIANGLES,
-    //     .triangles =
-    //         {
-    //             .vertex_format = RHI_FORMAT_R32G32B32_FLOAT,
-    //             .vertex_count = m_vertex_count,
-    //             .vertex_buffer = geometry_manager->get_vertex_buffer()->get_rhi(),
-    //             .vertex_buffer_offset = vertex_buffer_offset,
-    //             .index_size = sizeof(std::uint32_t),
-    //             .index_buffer = geometry_manager->get_index_buffer()->get_rhi(),
-    //             .index_buffer_offset = index_buffer_offset,
-    //             .sections = sections.data(),
-    //             .section_count = static_cast<std::uint32_t>(sections.size()),
-    //         },
-    // });
-}
-
 void geometry::mark_dirty(dirty_flags dirty_flags)
 {
     if (dirty_flags == DIRTY_FLAG_NONE)
@@ -436,7 +437,7 @@ void geometry::mark_dirty(dirty_flags dirty_flags)
 
     if (m_dirty_flags == DIRTY_FLAG_NONE)
     {
-        render_device::instance().get_geometry_manager()->mark_dirty(m_geometry_id);
+        render_device::instance().get_geometry_manager()->mark_geometry_dirty(m_geometry_id);
     }
 
     m_dirty_flags |= dirty_flags;

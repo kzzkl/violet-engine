@@ -31,7 +31,7 @@ rhi_command* vk_rhi::allocate_command()
     return m_context->get_graphics_queue()->allocate_command();
 }
 
-void vk_rhi::execute(rhi_command_batch* batches, std::uint32_t batch_count)
+void vk_rhi::execute(const rhi_command_batch* batches, std::uint32_t batch_count)
 {
     m_context->get_graphics_queue()->execute(batches, batch_count);
 }
@@ -67,14 +67,8 @@ rhi_shader* vk_rhi::create_shader(const rhi_shader_desc& desc)
     {
     case RHI_SHADER_STAGE_VERTEX:
         return new vk_vertex_shader(desc, m_context.get());
-    case RHI_SHADER_STAGE_GEOMETRY:
-        return new vk_geometry_shader(desc, m_context.get());
-    case RHI_SHADER_STAGE_FRAGMENT:
-        return new vk_fragment_shader(desc, m_context.get());
-    case RHI_SHADER_STAGE_COMPUTE:
-        return new vk_compute_shader(desc, m_context.get());
     default:
-        throw std::runtime_error("Invalid shader stage.");
+        return new vk_shader(desc, m_context.get());
     }
 }
 
@@ -174,14 +168,26 @@ void vk_rhi::destroy_query_pool(rhi_query_pool* query_pool)
 }
 
 rhi_acceleration_structure* vk_rhi::create_acceleration_structure(
-    const rhi_acceleration_structure_desc& desc)
+    const rhi_acceleration_structure_desc& desc,
+    rhi_command* command)
 {
-    return new vk_acceleration_structure(desc, m_context.get());
+    return new vk_acceleration_structure(desc, command, m_context.get());
 }
 
 void vk_rhi::destroy_acceleration_structure(rhi_acceleration_structure* acceleration_structure)
 {
     m_context->get_deletion_queue()->push(acceleration_structure);
+}
+
+rhi_ray_tracing_pipeline* vk_rhi::create_ray_tracing_pipeline(
+    const rhi_ray_tracing_pipeline_desc& desc)
+{
+    return new vk_ray_tracing_pipeline(desc, m_context.get());
+}
+
+void vk_rhi::destroy_ray_tracing_pipeline(rhi_ray_tracing_pipeline* ray_tracing_pipeline)
+{
+    m_context->get_deletion_queue()->push(ray_tracing_pipeline);
 }
 
 void vk_rhi::set_name(const char* name, rhi_texture* texture)

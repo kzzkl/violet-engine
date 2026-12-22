@@ -73,11 +73,11 @@ public:
 
     template <typename ExecuteFunctor>
         requires std::is_invocable_v<ExecuteFunctor, rdg_command&>
-    void add_pass(std::string_view name, rdg_pass_type pass_type, ExecuteFunctor&& execute)
+    void add_pass(std::string_view name, ExecuteFunctor&& execute)
     {
         auto* pass = m_allocator->allocate_pass<rdg_lambda_pass<rdg_no_data>>();
         pass->set_name(name);
-        pass->set_pass_type(pass_type);
+        pass->set_pass_type(RDG_PASS_NONE);
         pass->set_execute(std::forward<ExecuteFunctor>(execute));
 
         add_pass(pass);

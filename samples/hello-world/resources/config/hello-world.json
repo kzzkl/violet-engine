@@ -6,24 +6,32 @@
     },
     "hello_world": {
         "default_settings": {
-            "generate_cluster": true,
+            "generate_cluster": false,
             "generate_texture_mipmap": true,
             "generate_distance_field": false,
-            "compress_texture": true,
+            "compress_texture": false,
             "dynamic_mesh": false
         },
         "models": [
             {
+                "path2": "D:/Workspace/assets/models/obj/terrain.obj",
+                "path1": "D:/Workspace/assets/models/gltf/DamagedHelmet/glTF/DamagedHelmet.gltf",
                 "path": "D:/Workspace/assets/models/gltf/Bistro.glb"
             }
         ],
         "ignore_models": [
             {
-                "path": "D:/Workspace/assets/models/gltf/DamagedHelmet/glTF/DamagedHelmet.gltf"
+                "path": "D:/Workspace/assets/models/gltf/Bistro.glb",
+                "position": [
+                    0.0,
+                    -5.0,
+                    0.0
+                ]
             }
         ]
     },
     "graphics": {
-        "enable_debug_utils": true
+        "enable_debug_utils": true,
+        "enable_ray_tracing": true
     }
 }

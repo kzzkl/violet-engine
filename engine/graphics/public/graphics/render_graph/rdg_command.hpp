@@ -20,7 +20,13 @@ public:
     rdg_command(rhi_command* command, const render_context* context);
 
     void set_pipeline(const rdg_raster_pipeline& pipeline);
+    void set_pipeline(rhi_raster_pipeline* pipeline);
+
     void set_pipeline(const rdg_compute_pipeline& pipeline);
+    void set_pipeline(rhi_compute_pipeline* pipeline);
+
+    void set_pipeline(const rdg_ray_tracing_pipeline& pipeline);
+    void set_pipeline(rhi_ray_tracing_pipeline* pipeline);
 
     void set_parameter(std::uint32_t index, rdg_parameter_type type)
     {
@@ -165,6 +171,16 @@ public:
     void dispatch_indirect(rhi_buffer* command_buffer, std::uint32_t command_buffer_offset = 0)
     {
         m_command->dispatch_indirect(command_buffer, command_buffer_offset);
+    }
+
+    void trace_rays(
+        const rhi_device_address_region* raygen_region,
+        const rhi_device_address_region* miss_region,
+        const rhi_device_address_region* hit_region,
+        const rhi_device_address_region* callable_region,
+        const rhi_extent& extent)
+    {
+        m_command->trace_rays(raygen_region, miss_region, hit_region, callable_region, extent);
     }
 
     void clear_texture(

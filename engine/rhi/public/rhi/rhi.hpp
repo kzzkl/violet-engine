@@ -323,12 +323,9 @@ struct rhi_extent
 {
     std::uint32_t width;
     std::uint32_t height;
-    std::uint32_t depth{1};
+    std::uint32_t depth;
 
-    bool operator==(const rhi_extent& other) const noexcept
-    {
-        return width == other.width && height == other.height && depth == other.depth;
-    }
+    bool operator==(const rhi_extent&) const noexcept = default;
 };
 
 inline std::uint32_t rhi_get_level_count(rhi_extent extent)
@@ -446,6 +443,7 @@ enum rhi_buffer_flag : std::uint32_t
     RHI_BUFFER_INDIRECT = 1 << 9,
     RHI_BUFFER_DEVICE_ADDRESS = 1 << 10,
     RHI_BUFFER_ACCELERATION_STRUCTURE_BUILD_INPUT = 1 << 11,
+    RHI_BUFFER_SHADER_BINDING_TABLE = 1 << 12,
 };
 using rhi_buffer_flags = std::uint32_t;
 
@@ -465,6 +463,11 @@ public:
     virtual void* get_buffer_pointer() const noexcept
     {
         return nullptr;
+    }
+
+    virtual std::uint64_t get_device_address() const noexcept
+    {
+        return 0;
     }
 
     virtual std::size_t get_size() const noexcept = 0;
@@ -523,6 +526,86 @@ public:
     virtual ~rhi_sampler() = default;
 };
 
+enum rhi_geometry_type
+{
+    RHI_GEOMETRY_TYPE_TRIANGLES,
+    RHI_GEOMETRY_TYPE_AABBS,
+    RHI_GEOMETRY_TYPE_INSTANCES,
+};
+
+enum rhi_acceleration_structure_type
+{
+    RHI_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL,
+    RHI_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL,
+};
+
+enum rhi_acceleration_structure_flag
+{
+    RHI_ACCELERATION_STRUCTURE_NONE = 0,
+    RHI_ACCELERATION_STRUCTURE_ALLOW_UPDATE = 1 << 0,
+    RHI_ACCELERATION_STRUCTURE_ALLOW_COMPACTION = 1 << 1,
+    RHI_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE = 1 << 2,
+    RHI_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD = 1 << 3,
+};
+using rhi_acceleration_structure_flags = std::uint32_t;
+
+class rhi_acceleration_structure;
+struct rhi_acceleration_structure_desc
+{
+    rhi_acceleration_structure_type type;
+    rhi_acceleration_structure_flags flags;
+
+    rhi_geometry_type geometry_type;
+
+    struct section
+    {
+        std::uint32_t vertex_offset;
+        std::uint32_t index_offset;
+        std::uint32_t index_count;
+    };
+
+    struct triangle_data
+    {
+        rhi_format vertex_format;
+        std::uint32_t vertex_count;
+        rhi_buffer* vertex_buffer;
+        std::size_t vertex_buffer_offset;
+
+        std::uint32_t index_size;
+        rhi_buffer* index_buffer;
+        std::size_t index_buffer_offset;
+
+        const section* sections;
+        std::uint32_t section_count;
+    };
+
+    struct instance
+    {
+        rhi_acceleration_structure* blas;
+        float transform[12];
+        std::uint32_t custom_index;
+        std::uint32_t stb_record_offset;
+    };
+
+    struct instance_data
+    {
+        const instance* instances;
+        std::uint32_t instance_count;
+    };
+
+    union
+    {
+        triangle_data triangles;
+        instance_data instances;
+    };
+};
+
+class rhi_acceleration_structure
+{
+public:
+    virtual ~rhi_acceleration_structure() = default;
+};
+
 enum rhi_attachment_type : std::uint8_t
 {
     RHI_ATTACHMENT_TYPE_RENDER_TARGET,
@@ -574,6 +657,8 @@ enum rhi_pipeline_stage_flag : std::uint32_t
     RHI_PIPELINE_STAGE_END = 1 << 9,
     RHI_PIPELINE_STAGE_HOST = 1 << 10,
     RHI_PIPELINE_STAGE_DRAW_INDIRECT = 1 << 11,
+    RHI_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD = 1 << 12,
+    RHI_PIPELINE_STAGE_RAY_TRACING = 1 << 13,
 };
 using rhi_pipeline_stage_flags = std::uint32_t;
 
@@ -625,7 +710,15 @@ enum rhi_shader_stage_flag : std::uint32_t
     RHI_SHADER_STAGE_VERTEX = 1 << 0,
     RHI_SHADER_STAGE_GEOMETRY = 1 << 1,
     RHI_SHADER_STAGE_FRAGMENT = 1 << 2,
+    RHI_SHADER_STAGE_RASTER = RHI_SHADER_STAGE_VERTEX | RHI_SHADER_STAGE_GEOMETRY |
+        RHI_SHADER_STAGE_FRAGMENT,
     RHI_SHADER_STAGE_COMPUTE = 1 << 3,
+    RHI_SHADER_STAGE_RAYGEN = 1 << 4,
+    RHI_SHADER_STAGE_ANY_HIT = 1 << 5,
+    RHI_SHADER_STAGE_CLOSEST_HIT = 1 << 6,
+    RHI_SHADER_STAGE_MISS = 1 << 7,
+    RHI_SHADER_STAGE_RAY_TRACING = RHI_SHADER_STAGE_RAYGEN | RHI_SHADER_STAGE_ANY_HIT |
+        RHI_SHADER_STAGE_CLOSEST_HIT | RHI_SHADER_STAGE_MISS,
     RHI_SHADER_STAGE_ALL = 0x7FFFFFFF,
 };
 using rhi_shader_stage_flags = std::uint32_t;
@@ -638,6 +731,7 @@ enum rhi_parameter_binding_type : std::uint8_t
     RHI_PARAMETER_BINDING_TYPE_STORAGE_TEXTURE,
     RHI_PARAMETER_BINDING_TYPE_TEXTURE,
     RHI_PARAMETER_BINDING_TYPE_SAMPLER,
+    RHI_PARAMETER_BINDING_TYPE_ACCELERATION_STRUCTURE,
     RHI_PARAMETER_BINDING_TYPE_MUTABLE,
 };
 
@@ -673,13 +767,20 @@ public:
         const void* data,
         std::size_t size,
         std::size_t offset = 0) = 0;
+
     virtual void set_srv(std::uint32_t index, rhi_texture_srv* srv, std::uint32_t offset = 0) = 0;
     virtual void set_srv(std::uint32_t index, rhi_buffer_srv* srv, std::uint32_t offset = 0) = 0;
     virtual void set_uav(std::uint32_t index, rhi_texture_uav* uav, std::uint32_t offset = 0) = 0;
     virtual void set_uav(std::uint32_t index, rhi_buffer_uav* uav, std::uint32_t offset = 0) = 0;
+
     virtual void set_sampler(
         std::uint32_t index,
         rhi_sampler* sampler,
+        std::uint32_t offset = 0) = 0;
+
+    virtual void set_acceleration_structure(
+        std::uint32_t index,
+        rhi_acceleration_structure* acceleration_structure,
         std::uint32_t offset = 0) = 0;
 };
 
@@ -868,6 +969,45 @@ public:
     virtual ~rhi_compute_pipeline() = default;
 };
 
+enum rhi_ray_tracing_shader_group_type : std::uint32_t
+{
+    RHI_RAY_TRACING_SHADER_GROUP_TYPE_GENERAL,
+    RHI_RAY_TRACING_SHADER_GROUP_TYPE_TRIANGLES_HIT_GROUP,
+    RHI_RAY_TRACING_SHADER_GROUP_TYPE_PROCEDURAL_HIT_GROUP,
+};
+
+struct rhi_ray_tracing_shader_group
+{
+    rhi_ray_tracing_shader_group_type type;
+
+    std::uint32_t general_shader{0xFFFFFFFF};
+    std::uint32_t closest_hit_shader{0xFFFFFFFF};
+    std::uint32_t any_hit_shader{0xFFFFFFFF};
+    std::uint32_t intersection_shader{0xFFFFFFFF};
+
+    bool operator==(const rhi_ray_tracing_shader_group&) const = default;
+};
+
+struct rhi_ray_tracing_pipeline_desc
+{
+    const rhi_shader* const* shaders;
+    std::uint32_t shader_count;
+
+    const rhi_ray_tracing_shader_group* groups;
+    std::uint32_t group_count;
+
+    std::uint32_t max_recursion_depth{3};
+};
+
+class rhi_ray_tracing_pipeline
+{
+public:
+    virtual ~rhi_ray_tracing_pipeline() = default;
+
+    virtual std::uint32_t get_group_count() const = 0;
+    virtual void get_group_handles(void* data, std::size_t size) const = 0;
+};
+
 union rhi_clear_value
 {
     union
@@ -1005,6 +1145,13 @@ public:
     virtual std::uint32_t get_size() const = 0;
 };
 
+struct rhi_device_address_region
+{
+    std::uint64_t device_address;
+    std::uint64_t stride;
+    std::uint64_t size;
+};
+
 class rhi_command
 {
 public:
@@ -1019,6 +1166,8 @@ public:
 
     virtual void set_pipeline(rhi_raster_pipeline* raster_pipeline) = 0;
     virtual void set_pipeline(rhi_compute_pipeline* compute_pipeline) = 0;
+    virtual void set_pipeline(rhi_ray_tracing_pipeline* ray_tracing_pipeline) = 0;
+
     virtual void set_parameter(std::uint32_t index, rhi_parameter* parameter) = 0;
     virtual void set_constant(const void* data, std::size_t size, std::size_t offset = 0) = 0;
 
@@ -1059,6 +1208,13 @@ public:
     virtual void dispatch_indirect(
         rhi_buffer* command_buffer,
         std::size_t command_buffer_offset) = 0;
+
+    virtual void trace_rays(
+        const rhi_device_address_region* raygen_region,
+        const rhi_device_address_region* miss_region,
+        const rhi_device_address_region* hit_region,
+        const rhi_device_address_region* callable_region,
+        const rhi_extent& extent) = 0;
 
     virtual void set_pipeline_barrier(
         const rhi_buffer_barrier* buffer_barriers,
@@ -1130,13 +1286,13 @@ struct rhi_command_batch_fence
 
 struct rhi_command_batch
 {
-    rhi_command** commands;
+    rhi_command* const* commands;
     std::uint32_t command_count;
 
-    rhi_command_batch_fence* signal_fences;
+    const rhi_command_batch_fence* signal_fences;
     std::uint32_t signal_fence_count;
 
-    rhi_command_batch_fence* wait_fences;
+    const rhi_command_batch_fence* wait_fences;
     std::uint32_t wait_fence_count;
 };
 
@@ -1164,85 +1320,6 @@ public:
     virtual rhi_texture* get_texture() = 0;
     virtual rhi_texture* get_texture(std::uint32_t index) = 0;
     virtual std::uint32_t get_texture_count() const noexcept = 0;
-};
-
-enum rhi_geometry_type
-{
-    RHI_GEOMETRY_TYPE_TRIANGLES,
-    RHI_GEOMETRY_TYPE_AABBS,
-    RHI_GEOMETRY_TYPE_INSTANCES,
-};
-
-enum rhi_acceleration_structure_type
-{
-    RHI_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL,
-    RHI_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL,
-};
-
-enum rhi_acceleration_structure_flag
-{
-    RHI_ACCELERATION_STRUCTURE_NONE = 0,
-    RHI_ACCELERATION_STRUCTURE_ALLOW_UPDATE = 1 << 0,
-    RHI_ACCELERATION_STRUCTURE_ALLOW_COMPACTION = 1 << 1,
-    RHI_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE = 1 << 2,
-    RHI_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD = 1 << 3,
-};
-using rhi_acceleration_structure_flags = std::uint32_t;
-
-class rhi_acceleration_structure;
-struct rhi_acceleration_structure_desc
-{
-    rhi_acceleration_structure_type type;
-    rhi_acceleration_structure_flags flags;
-
-    rhi_geometry_type geometry_type;
-
-    struct section
-    {
-        std::uint32_t vertex_offset;
-        std::uint32_t index_offset;
-        std::uint32_t index_count;
-    };
-
-    struct triangle_data
-    {
-        rhi_format vertex_format;
-        std::uint32_t vertex_count;
-        rhi_buffer* vertex_buffer;
-        std::size_t vertex_buffer_offset;
-
-        std::uint32_t index_size;
-        rhi_buffer* index_buffer;
-        std::size_t index_buffer_offset;
-
-        const section* sections;
-        std::uint32_t section_count;
-    };
-
-    struct instance
-    {
-        rhi_acceleration_structure* blas;
-        float transform[12];
-        std::uint32_t custom_index;
-    };
-
-    struct instance_data
-    {
-        const instance* instances;
-        std::uint32_t instance_count;
-    };
-
-    union
-    {
-        triangle_data triangles;
-        instance_data instances;
-    };
-};
-
-class rhi_acceleration_structure
-{
-public:
-    virtual ~rhi_acceleration_structure() = default;
 };
 
 enum rhi_backend : std::uint8_t
@@ -1280,7 +1357,7 @@ public:
     virtual bool initialize(const rhi_desc& desc) = 0;
 
     virtual rhi_command* allocate_command() = 0;
-    virtual void execute(rhi_command_batch* batchs, std::uint32_t batch_count) = 0;
+    virtual void execute(const rhi_command_batch* batchs, std::uint32_t batch_count) = 0;
     virtual void execute_sync(rhi_command* command) = 0;
 
     virtual void begin_frame() = 0;
@@ -1331,16 +1408,15 @@ public:
     virtual void destroy_query_pool(rhi_query_pool* query_pool) = 0;
 
     // Ray tracing
-
     virtual rhi_acceleration_structure* create_acceleration_structure(
-        const rhi_acceleration_structure_desc& desc)
-    {
-        return nullptr;
-    }
+        const rhi_acceleration_structure_desc& desc,
+        rhi_command* command) = 0;
+    virtual void destroy_acceleration_structure(
+        rhi_acceleration_structure* acceleration_structure) = 0;
 
-    virtual void destroy_acceleration_structure(rhi_acceleration_structure* acceleration_structure)
-    {
-    }
+    virtual rhi_ray_tracing_pipeline* create_ray_tracing_pipeline(
+        const rhi_ray_tracing_pipeline_desc& desc) = 0;
+    virtual void destroy_ray_tracing_pipeline(rhi_ray_tracing_pipeline* ray_tracing_pipeline) = 0;
 
     // Debug
     virtual void set_name(const char* name, rhi_texture* texture) = 0;
