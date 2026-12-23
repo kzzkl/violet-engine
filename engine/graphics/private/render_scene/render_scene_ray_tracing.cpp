@@ -1,10 +1,8 @@
-#include <cstddef>
-
+#include "graphics/render_scene/render_scene_ray_tracing.hpp"
 #include "common/utility.hpp"
 #include "graphics/extensions/ray_tracing_extension.hpp"
 #include "graphics/material_manager.hpp"
-#include "graphics/render_graph/render_graph.hpp"
-#include "graphics/render_scene/render_scene_ray_tracing.hpp"
+#include "graphics/render_scene/render_scene_camera.hpp"
 
 namespace violet
 {
@@ -12,17 +10,11 @@ render_scene_ray_tracing::render_scene_ray_tracing()
     : m_instances(16, 1024 * 1024),
       m_sbt_allocator(16)
 {
-    auto& device = render_device::instance();
-    m_tlas_parameter = device.create_parameter(shader::scene_tlas);
 }
 
 render_id render_scene_ray_tracing::add_mesh(render_id mesh_id)
 {
-    render_id id = m_mesh_allocator.allocate();
-    if (id >= m_meshes.size())
-    {
-        m_meshes.resize(id + 1);
-    }
+    render_id id = m_meshes.add();
 
     m_meshes[id] = {
         .mesh_id = mesh_id,
@@ -73,6 +65,8 @@ void render_scene_ray_tracing::set_mesh(
     sbt_record_key sbt_record_key;
     sbt_record_key.reserve(materials.size());
 
+    mesh.force_opaque = true;
+
     for (std::uint32_t i = 0; i < materials.size(); ++i)
     {
         m_instances[mesh.instance_offset + i] = {
@@ -84,29 +78,13 @@ void render_scene_ray_tracing::set_mesh(
 
         sbt_record_key.push_back(
             material_manager->get_material_shader_id(materials[i]->get_material_id()));
+
+        mesh.force_opaque &= !materials[i]->get_opacity_cutoff();
     }
 
     mesh.sbt_record = acquire_sbt_record(sbt_record_key);
-}
 
-void render_scene_ray_tracing::set_mesh_matrix(render_id rt_mesh_id, const mat4f& matrix)
-{
-    float* transform = m_meshes[rt_mesh_id].transform;
-
-    transform[0] = matrix[0][0];
-    transform[1] = matrix[1][0];
-    transform[2] = matrix[2][0];
-    transform[3] = matrix[3][0];
-
-    transform[4] = matrix[0][1];
-    transform[5] = matrix[1][1];
-    transform[6] = matrix[2][1];
-    transform[7] = matrix[3][1];
-
-    transform[8] = matrix[0][2];
-    transform[9] = matrix[1][2];
-    transform[10] = matrix[2][2];
-    transform[11] = matrix[3][2];
+    m_meshes.mark_dirty(rt_mesh_id);
 }
 
 void render_scene_ray_tracing::remove_mesh(render_id rt_mesh_id)
@@ -138,12 +116,34 @@ void render_scene_ray_tracing::remove_mesh(render_id rt_mesh_id)
         .valid = false,
     };
 
-    m_mesh_allocator.free(rt_mesh_id);
+    m_meshes.remove(rt_mesh_id);
 }
 
 void render_scene_ray_tracing::upload(render_scene_context& context, gpu_buffer_uploader& uploader)
 {
-    const material_manager* material_manager = render_device::instance().get_material_manager();
+    auto& device = render_device::instance();
+
+    m_meshes.upload(
+        uploader,
+        [&](const mesh_data& data, mesh_data::fields& fields)
+        {
+            std::uint32_t flags = 0;
+
+            if (data.force_opaque)
+            {
+                flags |= 0x00000004; // VK_GEOMETRY_INSTANCE_FORCE_OPAQUE_BIT_KHR
+            }
+
+            fields.set<mesh_data::field>({
+                .mesh_id = data.mesh_id,
+                .instance_offset = data.instance_offset,
+                .sbt_record_offset = data.sbt_record,
+                .flags = flags,
+                .blas_address = data.geometry->get_blas()->get_blas()->get_device_address(),
+            });
+        });
+
+    const material_manager* material_manager = device.get_material_manager();
 
     m_instances.upload(
         uploader,
@@ -157,53 +157,57 @@ void render_scene_ray_tracing::upload(render_scene_context& context, gpu_buffer_
             });
         });
 
-    m_tlas_parameter->set_srv(0, m_instances.get_buffer()->get_srv());
-}
+    auto& camera_module = context.get_module<render_scene_camera>();
 
-void render_scene_ray_tracing::update(render_scene_context& context, render_graph& graph)
-{
-    if (m_tlas == nullptr && !m_meshes.empty())
-    {
-        auto& device = render_device::instance();
-
-        std::vector<rhi_acceleration_structure_desc::instance> tlas_meshes;
-
-        for (auto& mesh : m_meshes)
+    camera_module.each_removed_camera(
+        [&](render_id camera_id)
         {
-            if (!mesh.valid)
-            {
-                continue;
-            }
+            m_cameras.erase(camera_id);
+        });
 
-            rhi_acceleration_structure_desc::instance instance_desc = {
-                .blas = mesh.geometry->get_blas()->get_blas(),
-                .custom_index = mesh.instance_offset,
-                .stb_record_offset = mesh.sbt_record,
-            };
-            std::memcpy(instance_desc.transform, mesh.transform, sizeof(instance_desc.transform));
+    auto create_tlas = [&]()
+    {
+        return device.create_acceleration_structure({
+            .type = RHI_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL,
+            .flags = RHI_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE |
+                     RHI_ACCELERATION_STRUCTURE_ALLOW_REBUILD,
+            .geometry_type = RHI_GEOMETRY_TYPE_INSTANCES,
+            .instances =
+                {
+                    .instance_count = m_tlas_high_water_mark,
+                },
+        });
+    };
 
-            tlas_meshes.push_back(instance_desc);
+    if (m_tlas_high_water_mark < m_meshes.get_high_water_mark())
+    {
+        m_tlas_high_water_mark = math::next_power_of_two(m_meshes.get_high_water_mark());
+
+        for (auto& camera : m_cameras)
+        {
+            camera.second.tlas = create_tlas();
+            camera.second.tlas_parameter->set_acceleration_structure(1, camera.second.tlas.get());
         }
+    }
 
-        graph.add_pass(
-            "Update TLAS",
-            [&, tlas_meshes](rdg_command& command)
-            {
-                m_tlas = device.create_acceleration_structure(
-                    {
-                        .type = RHI_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL,
-                        .flags = RHI_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE,
-                        .geometry_type = RHI_GEOMETRY_TYPE_INSTANCES,
-                        .instances =
-                            {
-                                .instances = tlas_meshes.data(),
-                                .instance_count = static_cast<std::uint32_t>(tlas_meshes.size()),
-                            },
-                    },
-                    command.get_rhi());
+    camera_module.each_added_camera(
+        [&](render_id camera_id)
+        {
+            auto tlas = create_tlas();
+            auto parameter = device.create_parameter(shader::scene_tlas);
+            parameter->set_acceleration_structure(1, tlas.get());
 
-                m_tlas_parameter->set_acceleration_structure(1, m_tlas.get());
-            });
+            m_cameras.emplace(
+                camera_id,
+                camera{
+                    .tlas = std::move(tlas),
+                    .tlas_parameter = std::move(parameter),
+                });
+        });
+
+    for (const auto& camera : m_cameras)
+    {
+        camera.second.tlas_parameter->set_srv(0, m_instances.get_buffer()->get_srv());
     }
 }
 
@@ -355,6 +359,8 @@ std::uint32_t render_scene_ray_tracing::acquire_sbt_record(const sbt_record_key&
 
     m_sbt_records.emplace(key, sbt_record);
 
+    m_sbt_cache.clear();
+
     return sbt_record.offset;
 }
 
@@ -368,6 +374,8 @@ void render_scene_ray_tracing::release_sbt_record(const sbt_record_key& key)
         {
             m_sbt_allocator.free(iter->second.offset);
             m_sbt_records.erase(iter);
+
+            m_sbt_cache.clear();
         }
     }
 }

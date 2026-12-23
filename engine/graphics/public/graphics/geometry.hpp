@@ -38,6 +38,7 @@ enum geometry_flag
     GEOMETRY_FLAG_BLAS = 1 << 2,
     GEOMETRY_FLAG_MORPH = 1 << 3,
     GEOMETRY_FLAG_STREAMING = 1 << 4,
+    GEOMETRY_FLAG_FORCE_OPAQUE = 1 << 5,
 };
 using geometry_flags = std::uint32_t;
 
@@ -493,6 +494,11 @@ public:
     bool is_clustered() const noexcept
     {
         return m_flags & GEOMETRY_FLAG_CLUSTERED;
+    }
+
+    bool is_force_opaque() const noexcept
+    {
+        return m_flags & GEOMETRY_FLAG_FORCE_OPAQUE;
     }
 
     bool has_attribute(geometry_attribute_type type) const

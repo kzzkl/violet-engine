@@ -274,6 +274,12 @@ struct shader_rchit : public shader
     static constexpr std::string_view entry_point = "rchit_main";
 };
 
+struct shader_rahit : public shader
+{
+    static constexpr rhi_shader_stage_flag stage = RHI_SHADER_STAGE_ANY_HIT;
+    static constexpr std::string_view entry_point = "rahit_main";
+};
+
 struct fullscreen_vs : public shader_vs
 {
     static constexpr std::string_view path = "assets/shaders/fullscreen.hlsl";

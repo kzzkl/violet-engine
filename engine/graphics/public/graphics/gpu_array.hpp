@@ -300,7 +300,7 @@ public:
 
         bool need_resize = false;
 
-        std::uint32_t high_water_mark = m_allocator.get_high_water_mark();
+        std::uint32_t high_water_mark = get_high_water_mark();
 
         if (high_water_mark > get_capacity())
         {
@@ -412,6 +412,11 @@ public:
     std::uint32_t get_capacity() const noexcept
     {
         return m_capacity;
+    }
+
+    std::uint32_t get_high_water_mark() const noexcept
+    {
+        return m_allocator.get_high_water_mark();
     }
 
     template <typename T>

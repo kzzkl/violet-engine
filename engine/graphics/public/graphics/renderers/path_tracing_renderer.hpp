@@ -18,6 +18,7 @@ protected:
     }
 
 private:
+    void build_tlas(render_graph& graph);
     void add_ray_tracing_pass(render_graph& graph);
 
     void add_present_pass(render_graph& graph);

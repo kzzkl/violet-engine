@@ -14,6 +14,7 @@ public:
         float phi_start = 0.0f,
         float phi_length = math::PI * 2.0f,
         float theta_start = 0.0f,
-        float theta_length = math::PI);
+        float theta_length = math::PI,
+        geometry_flags flags = GEOMETRY_FLAG_NONE);
 };
 } // namespace violet

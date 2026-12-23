@@ -69,13 +69,12 @@ struct material_pipeline_surface_cache : public material_pipeline_raster
 
     rdg_raster_pipeline get_pipeline(
         std::span<const std::wstring> defines,
-        const material_render_state& render_state) const override
+        const material_render_state& render_state,
+        shader_variant_flags variant_flags) const override
     {
         auto& device = render_device::instance();
 
         std::vector<std::wstring> macros(defines.begin(), defines.end());
-
-        shader_variant_flags variant_flags = get_variant_flags();
 
         if (variant_flags & SHADER_VARIANT_OPACITY_CUTOFF)
         {

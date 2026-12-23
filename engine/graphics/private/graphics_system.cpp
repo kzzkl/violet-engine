@@ -36,7 +36,10 @@ graphics_system::~graphics_system()
 #endif
     m_scene_manager = nullptr;
     m_vsm_manager = nullptr;
-    m_gpu_buffer_uploader = nullptr;
+
+    m_global_uploader = nullptr;
+    m_scene_uploader = nullptr;
+
     m_fences.clear();
     m_frame_fence = nullptr;
     m_update_fence = nullptr;
@@ -155,7 +158,8 @@ bool graphics_system::initialize(const dictionary& config)
     m_vsm_manager = std::make_unique<vsm_manager>();
     m_scene_manager = std::make_unique<render_scene_manager>(m_vsm_manager.get());
 
-    m_gpu_buffer_uploader = std::make_unique<gpu_buffer_uploader>(4ull * 1024 * 1024);
+    m_global_uploader = std::make_unique<gpu_buffer_uploader>(4ull * 1024 * 1024);
+    m_scene_uploader = std::make_unique<gpu_buffer_uploader>(4ull * 1024 * 1024);
 
 #ifndef NDEBUG
     m_debug_drawer = std::make_unique<debug_drawer>(get_world());
@@ -196,19 +200,21 @@ void graphics_system::begin_frame()
     finish_fences.clear();
 
     m_allocator->tick();
-    m_gpu_buffer_uploader->tick();
+
+    m_global_uploader->tick();
+    m_scene_uploader->tick();
 }
 
 void graphics_system::end_frame()
 {
     auto& device = render_device::instance();
 
-    device.get_material_manager()->upload(*m_gpu_buffer_uploader);
-    device.get_geometry_manager()->upload(*m_gpu_buffer_uploader);
-    device.get_distance_field_manager()->upload(*m_gpu_buffer_uploader);
+    device.get_material_manager()->upload(*m_global_uploader);
+    device.get_geometry_manager()->upload(*m_global_uploader);
+    device.get_distance_field_manager()->upload(*m_global_uploader);
 
     get_system<skinning_system>().pre_update();
-    device.get_geometry_manager()->upload(*m_gpu_buffer_uploader);
+    device.get_geometry_manager()->upload(*m_global_uploader);
 
     get_system<mesh_system>().update(*m_scene_manager);
     get_system<skinning_system>().update();
@@ -216,12 +222,12 @@ void graphics_system::end_frame()
     get_system<environment_system>().update(*m_scene_manager);
     get_system<camera_system>().update(*m_scene_manager);
 
-    device.get_surface_cache_manager()->upload(*m_gpu_buffer_uploader);
+    device.get_surface_cache_manager()->upload(*m_global_uploader);
 
     std::vector<execute_batch> batches;
 
-    upload_render_data(batches);
-    update_blas(batches);
+    upload_global_data(batches);
+    upload_scene_data(batches);
     update_global_data(batches);
     update_scene_data(batches);
 
@@ -247,54 +253,19 @@ void graphics_system::end_frame()
     device.end_frame();
 }
 
-void graphics_system::upload_render_data(std::vector<execute_batch>& batches)
-{
-    m_scene_manager->each_scene(
-        [&](render_scene& scene)
-        {
-            scene.upload(*m_gpu_buffer_uploader);
-        });
-
-    m_vsm_manager->upload(*m_gpu_buffer_uploader);
-
-    if (m_gpu_buffer_uploader->empty())
-    {
-        return;
-    }
-
-    auto& device = render_device::instance();
-
-    rhi_command* command = device.allocate_command();
-
-    device.begin_label("Upload Data", command);
-
-    m_gpu_buffer_uploader->record(command);
-
-    device.end_label(command);
-
-    execute_batch batch;
-    batch.commands.push_back(command);
-    batch.signal_fences.push_back({
-        .fence = m_update_fence.get(),
-        .stages = RHI_PIPELINE_STAGE_END,
-        .value = ++m_update_fence_value,
-    });
-
-    batches.push_back(batch);
-}
-
-void graphics_system::update_blas(std::vector<execute_batch>& batches)
+void graphics_system::upload_global_data(std::vector<execute_batch>& batches)
 {
     auto& device = render_device::instance();
     auto* geometry_manager = device.get_geometry_manager();
 
-    if (!geometry_manager->build_blas(nullptr))
+    if (m_global_uploader->empty() && !geometry_manager->build_blas(nullptr))
     {
         return;
     }
 
     rhi_command* command = device.allocate_command();
 
+    m_global_uploader->record(command);
     geometry_manager->build_blas(command);
 
     execute_batch batch;
@@ -339,6 +310,42 @@ void graphics_system::update_global_data(std::vector<execute_batch>& batches)
         .stages = RHI_PIPELINE_STAGE_TRANSFER,
         .value = m_update_fence_value,
     });
+    batch.signal_fences.push_back({
+        .fence = m_update_fence.get(),
+        .stages = RHI_PIPELINE_STAGE_END,
+        .value = ++m_update_fence_value,
+    });
+
+    batches.push_back(batch);
+}
+
+void graphics_system::upload_scene_data(std::vector<execute_batch>& batches)
+{
+    m_scene_manager->each_scene(
+        [&](render_scene& scene)
+        {
+            scene.upload(*m_scene_uploader);
+        });
+
+    m_vsm_manager->upload(*m_scene_uploader);
+
+    if (m_scene_uploader->empty())
+    {
+        return;
+    }
+
+    auto& device = render_device::instance();
+
+    rhi_command* command = device.allocate_command();
+
+    device.begin_label("Upload Data", command);
+
+    m_scene_uploader->record(command);
+
+    device.end_label(command);
+
+    execute_batch batch;
+    batch.commands.push_back(command);
     batch.signal_fences.push_back({
         .fence = m_update_fence.get(),
         .stages = RHI_PIPELINE_STAGE_END,

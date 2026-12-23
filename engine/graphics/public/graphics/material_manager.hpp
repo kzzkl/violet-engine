@@ -26,17 +26,6 @@ public:
     static constexpr material_pipeline_type type = T;
 
     virtual ~material_pipeline() = default;
-
-protected:
-    shader_variant_flags get_variant_flags() const noexcept
-    {
-        return m_variant_flags;
-    }
-
-private:
-    shader_variant_flags m_variant_flags;
-
-    friend class material_manager;
 };
 
 template <typename T, material_pipeline_type Type>
@@ -47,13 +36,16 @@ class material_pipeline_raster : public material_pipeline<MATERIAL_PIPELINE_TYPE
 public:
     virtual rdg_raster_pipeline get_pipeline(
         std::span<const std::wstring> defines,
-        const material_render_state& render_state) const = 0;
+        const material_render_state& render_state,
+        shader_variant_flags variant_flags) const = 0;
 };
 
 class material_pipeline_resolve : public material_pipeline<MATERIAL_PIPELINE_TYPE_RESOLVE>
 {
 public:
-    virtual rdg_compute_pipeline get_pipeline(std::span<const std::wstring> defines) const = 0;
+    virtual rdg_compute_pipeline get_pipeline(
+        std::span<const std::wstring> defines,
+        shader_variant_flags variant_flags) const = 0;
 };
 
 class material_pipeline_ray_tracing : public material_pipeline<MATERIAL_PIPELINE_TYPE_RAY_TRACING>
@@ -63,6 +55,8 @@ public:
     {
         render_id shader_id;
         std::span<const std::wstring> defines;
+
+        shader_variant_flags variant_flags;
     };
 
     virtual rdg_ray_tracing_pipeline get_pipeline(std::span<const shader> shaders) const = 0;
@@ -180,9 +174,11 @@ public:
         const auto& render_state = m_render_states[render_state_id];
 
         T pipeline;
-        pipeline.m_variant_flags = variant_flags | shader.variant_flags;
 
-        return m_raster_pipelines[key] = pipeline.get_pipeline(shader.defines, render_state);
+        return m_raster_pipelines[key] = pipeline.get_pipeline(
+                   shader.defines,
+                   render_state,
+                   variant_flags | shader.variant_flags);
     }
 
     template <typename T>
@@ -223,9 +219,8 @@ public:
         auto& device = render_device::instance();
 
         T pipeline;
-        pipeline.m_variant_flags = variant_flags;
 
-        auto rdg = pipeline.get_pipeline(resolve.defines);
+        auto rdg = pipeline.get_pipeline(resolve.defines, variant_flags);
         auto rhi = device.create_pipeline(rdg.get_desc());
 
         auto* result = rhi.get();
@@ -250,11 +245,14 @@ public:
         std::vector<material_pipeline_ray_tracing::shader> shaders;
         for (render_id shader_id = 0; shader_id < m_shaders.size(); ++shader_id)
         {
-            if (m_shaders[shader_id].reference_count != 0)
+            const auto& shader = m_shaders[shader_id];
+
+            if (shader.reference_count != 0)
             {
                 shaders.push_back({
                     .shader_id = shader_id,
-                    .defines = m_shaders[shader_id].shader.defines,
+                    .defines = shader.shader.defines,
+                    .variant_flags = shader.shader.variant_flags,
                 });
             }
         }

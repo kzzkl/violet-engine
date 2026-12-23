@@ -6,7 +6,8 @@ plane_geometry::plane_geometry(
     float width,
     float height,
     std::size_t width_segments,
-    std::size_t height_segments)
+    std::size_t height_segments,
+    geometry_flags flags)
 {
     const float width_half = width / 2;
     const float height_half = height / 2;
@@ -65,7 +66,8 @@ plane_geometry::plane_geometry(
     }
 
     geometry_builder builder;
-    builder.set_positions(positions)
+    builder.add_flags(flags)
+        .set_positions(positions)
         .set_normals(normals)
         .set_tangents(tangents)
         .set_uvs(uvs)

@@ -89,13 +89,6 @@ void mesh_system::update(render_scene_manager& scene_manager)
                         transform.matrix,
                         transform.scale);
                 }
-
-                if (mesh_meta.rt_mesh_id != INVALID_RENDER_ID)
-                {
-                    render_scene->get_module<render_scene_ray_tracing>().set_mesh_matrix(
-                        mesh_meta.rt_mesh_id,
-                        transform.matrix);
-                }
             },
             [this](auto& view)
             {

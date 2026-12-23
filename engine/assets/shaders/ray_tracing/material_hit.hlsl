@@ -17,11 +17,8 @@ struct rt_instance
 
 StructuredBuffer<rt_instance> instances : register(t0, space3);
 
-[shader("closesthit")]
-void rchit_main(inout hit_payload payload, in BuiltInTriangleIntersectionAttributes attr)
+mesh load_mesh(uint instance_id, in BuiltInTriangleIntersectionAttributes attributes)
 {
-    uint instance_id = InstanceID() + GeometryIndex();
-
     rt_instance instance = instances[instance_id];
 
     StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
@@ -32,7 +29,10 @@ void rchit_main(inout hit_payload payload, in BuiltInTriangleIntersectionAttribu
     mesh mesh;
     mesh.data = meshes[instance.mesh_id];
     mesh.material_address = instance.material_address;
-    mesh.barycentrics = float3(1 - attr.barycentrics.x - attr.barycentrics.y, attr.barycentrics.x, attr.barycentrics.y);
+    mesh.barycentrics = float3(
+        1 - attributes.barycentrics.x - attributes.barycentrics.y,
+        attributes.barycentrics.x,
+        attributes.barycentrics.y);
 
     [unroll]
     for (uint i = 0; i < GEOMETRY_ATTRIBUTE_COUNT; ++i)
@@ -48,6 +48,16 @@ void rchit_main(inout hit_payload payload, in BuiltInTriangleIntersectionAttribu
         index_buffer[index_offset],
         index_buffer[index_offset + 1],
         index_buffer[index_offset + 2]);
+
+    return mesh;
+}
+
+[shader("closesthit")]
+void rchit_main(inout hit_payload payload, in BuiltInTriangleIntersectionAttributes attributes)
+{
+    uint instance_id = InstanceID() + GeometryIndex();
+
+    mesh mesh = load_mesh(instance_id, attributes);
 
     material_context context;
     context.camera = camera;
@@ -66,3 +76,38 @@ void rchit_main(inout hit_payload payload, in BuiltInTriangleIntersectionAttribu
     // payload.color = float3(1, 0, 0); // Red color
     payload.color = surface.albedo;
 }
+
+#ifdef SHADER_VARIANT_OPACITY_CUTOFF
+[shader("anyhit")]
+void rahit_main(inout hit_payload payload, in BuiltInTriangleIntersectionAttributes attributes)
+{
+    uint instance_id = InstanceID() + GeometryIndex();
+
+    rt_instance instance = instances[instance_id];
+
+    material_data material = load_material<material_data>(scene.material_buffer, instance.material_address);
+
+    if (material.common.get_opacity_mask() == 0)
+    {
+        return;
+    }
+
+    mesh mesh = load_mesh(instance_id, attributes);
+
+    material_context context;
+    context.camera = camera;
+    context.scene = scene;
+
+    material::varying varying = material.data.evaluate_varying(context, mesh);
+
+    Texture2D<float4> opacity_mask = ResourceDescriptorHeap[material.common.get_opacity_mask()];
+    SamplerState point_repeat_sampler = get_point_repeat_sampler();
+
+    float mask = opacity_mask.SampleLevel(point_repeat_sampler, varying.uv, 0).a;
+
+    if (mask * 255.0 < material.common.get_opacity_cutoff())
+    {
+        IgnoreHit();
+    }
+}
+#endif

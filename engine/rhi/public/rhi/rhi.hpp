@@ -546,8 +546,24 @@ enum rhi_acceleration_structure_flag
     RHI_ACCELERATION_STRUCTURE_ALLOW_COMPACTION = 1 << 1,
     RHI_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE = 1 << 2,
     RHI_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD = 1 << 3,
+    RHI_ACCELERATION_STRUCTURE_ALLOW_REBUILD = 1 << 4,
 };
 using rhi_acceleration_structure_flags = std::uint32_t;
+
+enum rhi_acceleration_structure_geometry_flag
+{
+    RHI_ACCELERATION_STRUCTURE_GEOMETRY_NONE = 0,
+    RHI_ACCELERATION_STRUCTURE_GEOMETRY_OPAQUE = 1 << 0,
+};
+using rhi_acceleration_structure_geometry_flags = std::uint32_t;
+
+enum rhi_acceleration_structure_instance_flag
+{
+    RHI_ACCELERATION_STRUCTURE_INSTANCE_NONE = 0,
+    RHI_ACCELERATION_STRUCTURE_INSTANCE_FORCE_OPAQUE = 1 << 0,
+    RHI_ACCELERATION_STRUCTURE_INSTANCE_FORCE_NO_OPAQUE = 1 << 1,
+};
+using rhi_acceleration_structure_instance_flags = std::uint32_t;
 
 class rhi_acceleration_structure;
 struct rhi_acceleration_structure_desc
@@ -562,6 +578,8 @@ struct rhi_acceleration_structure_desc
         std::uint32_t vertex_offset;
         std::uint32_t index_offset;
         std::uint32_t index_count;
+
+        rhi_acceleration_structure_geometry_flags flags;
     };
 
     struct triangle_data
@@ -585,6 +603,8 @@ struct rhi_acceleration_structure_desc
         float transform[12];
         std::uint32_t custom_index;
         std::uint32_t stb_record_offset;
+
+        rhi_acceleration_structure_instance_flags flags;
     };
 
     struct instance_data
@@ -600,10 +620,15 @@ struct rhi_acceleration_structure_desc
     };
 };
 
+class rhi_command;
 class rhi_acceleration_structure
 {
 public:
     virtual ~rhi_acceleration_structure() = default;
+
+    virtual void build(rhi_command* command, rhi_buffer* instances) = 0;
+
+    virtual std::uint64_t get_device_address() const = 0;
 };
 
 enum rhi_attachment_type : std::uint8_t
@@ -678,6 +703,8 @@ enum rhi_access_flag : std::uint32_t
     RHI_ACCESS_INDIRECT_COMMAND_READ = 1 << 10,
     RHI_ACCESS_VERTEX_ATTRIBUTE_READ = 1 << 11,
     RHI_ACCESS_INDEX_READ = 1 << 12,
+    RHI_ACCESS_ACCELERATION_STRUCTURE_READ = 1 << 13,
+    RHI_ACCESS_ACCELERATION_STRUCTURE_WRITE = 1 << 14,
 };
 using rhi_access_flags = std::uint32_t;
 

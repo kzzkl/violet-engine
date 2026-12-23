@@ -404,6 +404,13 @@ VkAccessFlags2 vk_utils::map_access_flags(rhi_access_flags flags)
         (flags & RHI_ACCESS_VERTEX_ATTRIBUTE_READ) ? VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT : 0;
     result |= (flags & RHI_ACCESS_INDEX_READ) ? VK_ACCESS_2_INDEX_READ_BIT : 0;
 
+    result |= (flags & RHI_ACCESS_ACCELERATION_STRUCTURE_READ) ?
+                  VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR :
+                  0;
+    result |= (flags & RHI_ACCESS_ACCELERATION_STRUCTURE_WRITE) ?
+                  VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR :
+                  0;
+
     return result;
 }
 

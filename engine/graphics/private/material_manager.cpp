@@ -280,28 +280,26 @@ shading_model* material_manager::get_shading_model(render_id shading_model_id) c
 
 void material_manager::upload(gpu_buffer_uploader& uploader)
 {
-    if (m_dirty_materials.empty())
+    if (!m_dirty_materials.empty())
     {
-        return;
-    }
-
-    for (auto& [material_id, dirty_flags] : m_dirty_materials[0])
-    {
-        auto* material = m_materials[material_id].material;
-        if (material != nullptr)
+        for (auto& [material_id, dirty_flags] : m_dirty_materials[0])
         {
-            dirty_flags = material->get_dirty_flags();
-            material->update();
+            auto* material = m_materials[material_id].material;
+            if (material != nullptr)
+            {
+                dirty_flags = material->get_dirty_flags();
+                material->update();
+            }
         }
+
+        std::swap(m_dirty_materials[0], m_dirty_materials[1]);
+        m_dirty_materials[0].clear();
+
+        m_material_buffer->upload(
+            uploader,
+            RHI_PIPELINE_STAGE_VERTEX | RHI_PIPELINE_STAGE_FRAGMENT | RHI_PIPELINE_STAGE_COMPUTE,
+            RHI_ACCESS_SHADER_READ);
     }
-
-    std::swap(m_dirty_materials[0], m_dirty_materials[1]);
-    m_dirty_materials[0].clear();
-
-    m_material_buffer->upload(
-        uploader,
-        RHI_PIPELINE_STAGE_VERTEX | RHI_PIPELINE_STAGE_FRAGMENT | RHI_PIPELINE_STAGE_COMPUTE,
-        RHI_ACCESS_SHADER_READ);
 
     if (m_ray_tracing_dirty)
     {

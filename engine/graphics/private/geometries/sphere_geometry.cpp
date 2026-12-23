@@ -10,7 +10,8 @@ sphere_geometry::sphere_geometry(
     float phi_start,
     float phi_length,
     float theta_start,
-    float theta_length)
+    float theta_length,
+    geometry_flags flags)
 {
     std::vector<vec3f> positions;
     std::vector<vec3f> normals;
@@ -107,7 +108,8 @@ sphere_geometry::sphere_geometry(
     bounding_box.max = vec3f{radius, radius, radius};
 
     geometry_builder builder;
-    builder.set_positions(positions)
+    builder.add_flags(flags)
+        .set_positions(positions)
         .set_normals(normals)
         .set_tangents(tangents)
         .set_uvs(uvs)
@@ -115,7 +117,11 @@ sphere_geometry::sphere_geometry(
         .add_section({
             .index_count = static_cast<std::uint32_t>(indexes.size()),
             .bounding_box = bounding_box,
-            .bounding_sphere = sphere3f{vec3f{0.0f, 0.0f, 0.0f}, radius},
+            .bounding_sphere =
+                sphere3f{
+                    .center = vec3f{0.0f, 0.0f, 0.0f},
+                    .radius = radius,
+                },
         });
 
     initialize(builder);

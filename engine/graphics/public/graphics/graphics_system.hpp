@@ -35,9 +35,9 @@ private:
     void begin_frame();
     void end_frame();
 
-    void upload_render_data(std::vector<execute_batch>& batches);
-    void update_blas(std::vector<execute_batch>& batches);
+    void upload_global_data(std::vector<execute_batch>& batches);
     void update_global_data(std::vector<execute_batch>& batches);
+    void upload_scene_data(std::vector<execute_batch>& batches);
     void update_scene_data(std::vector<execute_batch>& batches);
 
     void render(execute_batch& batch, std::vector<rhi_swapchain*>& swapchains);
@@ -65,7 +65,8 @@ private:
     rhi_ptr<rhi_fence> m_update_fence;
     std::uint64_t m_update_fence_value{0};
 
-    std::unique_ptr<gpu_buffer_uploader> m_gpu_buffer_uploader;
+    std::unique_ptr<gpu_buffer_uploader> m_global_uploader;
+    std::unique_ptr<gpu_buffer_uploader> m_scene_uploader;
 
     std::uint32_t m_system_version{0};
 

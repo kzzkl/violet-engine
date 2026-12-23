@@ -9,7 +9,8 @@ box_geometry::box_geometry(
     float depth,
     std::size_t width_segments,
     std::size_t height_segments,
-    std::size_t depth_segments)
+    std::size_t depth_segments,
+    geometry_flags flags)
 {
     std::vector<vec3f> positions;
     std::vector<vec3f> normals;
@@ -115,7 +116,8 @@ box_geometry::box_geometry(
     build_plane(0, 1, 2, -1, -1, -1); // nz
 
     geometry_builder builder;
-    builder.set_positions(positions)
+    builder.add_flags(flags)
+        .set_positions(positions)
         .set_normals(normals)
         .set_tangents(tangents)
         .set_uvs(uvs)
