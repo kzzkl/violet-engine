@@ -104,12 +104,14 @@ float3 evaluate_pbr_brdf(float3 N, float3 V, float3 L, float3 albedo, float meta
     float NdotL = saturate(dot(N, L));
     float NdotV = saturate(dot(N, V));
 
-    if (NdotL <= 0.0 || NdotV <= 0.0)
+    float3 H_sum = V + L;
+
+    if (NdotL <= 0.0 || NdotV <= 0.0 || dot(H_sum, H_sum) < 1e-8)
     {
         return 0.0;
     }
 
-    float3 H = normalize(L + V);
+    float3 H = normalize(H_sum);
     float NdotH = saturate(dot(N, H));
     float VdotH = saturate(dot(V, H));
 

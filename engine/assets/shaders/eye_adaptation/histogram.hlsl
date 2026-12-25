@@ -14,7 +14,7 @@ groupshared uint gs_histogram[HISTOGRAM_BIN_COUNT];
 
 float get_histogram_bin_from_luminance(float luminance, float2 scale_offset)
 {
-    return saturate(log2(luminance) * scale_offset.x + scale_offset.y);
+    return saturate(log2(max(luminance, 1e-6)) * scale_offset.x + scale_offset.y);
 }
 
 [shader("compute")]

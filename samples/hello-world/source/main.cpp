@@ -57,8 +57,8 @@ public:
             std::make_unique<box_geometry>(1.0f, 1.0f, 1.0f, 1, 1, 1, GEOMETRY_FLAG_BLAS);
 
         m_pbr_material = std::make_unique<pbr_material>();
-        m_pbr_material->set_metallic(0.0f);
-        m_pbr_material->set_roughness(0.8f);
+        m_pbr_material->set_metallic(0.7f);
+        m_pbr_material->set_roughness(0.2f);
 
         m_unlit_material = std::make_unique<unlit_material>();
         m_unlit_material->set_color({1.0f, 1.0f, 1.0f});
@@ -301,7 +301,7 @@ private:
                 atmosphere->enable_shadow = enable_atmosphere_shadow;
             }
 
-            static vec3f ground_color = {0.184f, 0.184f, 0.184f};
+            static vec3f ground_color = {0.3f, 0.3f, 0.3f};
             if (ImGui::ColorEdit3("Ground Color", &ground_color.x))
             {
                 auto& atmosphere = world.get_component<atmosphere_component>(get_sky());
@@ -367,6 +367,19 @@ private:
 
             if (enable_tone_mapping)
             {
+                static int mode = static_cast<int>(tone_mapping->mode);
+                const char* mode_items[] = {
+                    "AgX",
+                    "AgX Punchy",
+                    "ACES",
+                    "Khronos PBR Neutral",
+                };
+
+                if (ImGui::Combo("Mode##ToneMapping", &mode, mode_items, IM_ARRAYSIZE(mode_items)))
+                {
+                    tone_mapping->mode = static_cast<tone_mapping_mode>(mode);
+                }
+
                 ImGui::Checkbox("Dithering", &tone_mapping->dithering);
             }
         }
@@ -475,6 +488,7 @@ private:
 
             if (enable_eye_adaptation)
             {
+                ImGui::SliderFloat("Exposure Bias", &eye_adaptation->exposure_bias, 0.0f, 2.0f);
                 ImGui::SliderFloat("Min EV", &eye_adaptation->min_ev, -10.0f, 0.0f);
                 ImGui::SliderFloat("Max EV", &eye_adaptation->max_ev, 0.0f, 10.0f);
                 ImGui::SliderFloat("Low Percent", &eye_adaptation->low_percent, 0.0f, 1.0f);

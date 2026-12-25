@@ -156,6 +156,8 @@ void vk_swapchain::update()
         .imageColorSpace = formats[0].colorSpace,
         .imageArrayLayers = 1,
         .imageUsage = vk_utils::map_image_usage_flags(m_flags),
+        .preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR,
+        .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
     };
 
     if (capabilities.maxImageCount > 0 && swapchain_info.minImageCount > capabilities.maxImageCount)
@@ -169,18 +171,16 @@ void vk_swapchain::update()
 
     for (auto& format : formats)
     {
-        if (format.format == VK_FORMAT_B8G8R8A8_SRGB &&
+        if (format.format == VK_FORMAT_B8G8R8A8_UNORM &&
             format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
         {
-            swapchain_info.imageFormat = VK_FORMAT_B8G8R8A8_SRGB;
+            swapchain_info.imageFormat = VK_FORMAT_B8G8R8A8_UNORM;
             swapchain_info.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
             break;
         }
     }
 
-    // Use (std::numeric_limits<std::uint32_t>::max)() avoid max being replaced by macros in
-    // minwindef.h
-    if (capabilities.currentExtent.width != (std::numeric_limits<std::uint32_t>::max)())
+    if (capabilities.currentExtent.width != std::numeric_limits<std::uint32_t>::max())
     {
         swapchain_info.imageExtent = capabilities.currentExtent;
     }
@@ -210,7 +210,8 @@ void vk_swapchain::update()
 
     std::vector<std::uint32_t> queue_family_indexes{
         m_context->get_graphics_queue()->get_family_index(),
-        m_context->get_present_queue()->get_family_index()};
+        m_context->get_present_queue()->get_family_index(),
+    };
     if (queue_family_indexes[0] == queue_family_indexes[1])
     {
         swapchain_info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;

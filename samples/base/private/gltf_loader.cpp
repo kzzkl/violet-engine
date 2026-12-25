@@ -148,6 +148,7 @@ bool gltf_loader::load(std::string_view path, mesh_loader::scene_data& scene_dat
             texture.level_count = 1;
             texture.extent.height = image.height;
             texture.extent.width = image.width;
+            texture.extent.depth = 1;
             texture.pixels.resize(image.image.size());
             std::memcpy(texture.pixels.data(), image.image.data(), image.image.size());
         }

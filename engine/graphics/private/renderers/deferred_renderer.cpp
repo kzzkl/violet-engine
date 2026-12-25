@@ -857,6 +857,7 @@ void deferred_renderer::add_eye_adaptation_pass(render_graph& graph)
     graph.add_pass<eye_adaptation_pass>({
         .render_target = m_render_target,
         .exposure = exposure,
+        .exposure_bias = eye_adaptation->exposure_bias,
         .min_ev = eye_adaptation->min_ev,
         .max_ev = eye_adaptation->max_ev,
         .low_percent = eye_adaptation->low_percent,
@@ -866,6 +867,7 @@ void deferred_renderer::add_eye_adaptation_pass(render_graph& graph)
         .speed_down = eye_adaptation->speed_down,
         .speed_up = eye_adaptation->speed_up,
         .delta_time = get_delta_time(),
+        .history_valid = eye_adaptation->is_history_valid(),
         .debug_output = m_debug_mode == DEBUG_MODE_EYE_ADAPTATION ? m_debug_output : nullptr,
     });
 }
@@ -919,6 +921,7 @@ void deferred_renderer::add_tone_mapping_pass(render_graph& graph)
     graph.add_pass<tone_mapping_pass>({
         .hdr_texture = m_render_target,
         .ldr_texture = ldr_target,
+        .mode = tone_mapping->mode,
         .dithering = tone_mapping->dithering,
         .frame = get_frame(),
     });

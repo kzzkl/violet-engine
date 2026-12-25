@@ -14,6 +14,7 @@
         },
         "models": [
             {
+                "path3": "D:/Workspace/assets/models/gltf/CornellBox.glb",
                 "path2": "D:/Workspace/assets/models/obj/terrain.obj",
                 "path1": "D:/Workspace/assets/models/gltf/DamagedHelmet/glTF/DamagedHelmet.gltf",
                 "path": "D:/Workspace/assets/models/gltf/Bistro.glb"

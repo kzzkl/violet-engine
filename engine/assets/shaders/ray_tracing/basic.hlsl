@@ -176,7 +176,13 @@ bool sample_pbr_brdf(
         return false;
     }
 
-    float3 H = normalize(V + L);
+    float3 H_sum = V + L;
+    if (dot(H_sum, H_sum) < 1e-8)
+    {
+        return false;
+    }
+
+    float3 H = normalize(H_sum);
     float NdotH = saturate(dot(N, H));
 
     float pdf_spec = pdf_ggx_vndf(NdotV, NdotH, roughness);
@@ -215,7 +221,7 @@ void rgen_main()
 
     uint max_bounces = 12;
 
-    float3 radiance = 0.0;
+    float3 accumulated = 0.0;
     float3 throughput = 1.0;
 
     StructuredBuffer<light_data> lights = ResourceDescriptorHeap[scene.light_buffer];
@@ -229,6 +235,8 @@ void rgen_main()
         hit_payload payload = (hit_payload)0;
 
         TraceRay(scene_tlas, ray_flags, 0xFF, 0, 1, 0, ray, payload);
+
+        float3 radiance = 0.0;
 
         if (!payload.hit)
         {
@@ -248,6 +256,8 @@ void rgen_main()
             }
 
             radiance += throughput * payload.emissive;
+            accumulated += i > 0 ? clamp(radiance, 0.0, 10.0) : radiance;
+
             break;
         }
 
@@ -283,6 +293,7 @@ void rgen_main()
         }
 
         radiance += throughput * (payload.emissive + brdf * light.color * NdotL);
+        accumulated += i > 0 ? clamp(radiance, 0.0, 10.0) : radiance;
 
         float3 next_direction;
         float3 brdf_weight;
@@ -307,16 +318,16 @@ void rgen_main()
         ray.Direction = next_direction;
     }
 
+    if (any(isnan(accumulated)) || any(isinf(accumulated)))
+    {
+        accumulated = 0.0;
+    }
+
     RWTexture2D<float4> render_target = ResourceDescriptorHeap[constant.render_target];
 
-    float3 accumulated;
-    if (constant.sample_count == 0)
+    if (constant.sample_count != 0)
     {
-        accumulated = radiance;
-    }
-    else
-    {
-        accumulated = lerp(render_target[launch_id].xyz, radiance, 1.0 / float(constant.sample_count + 1));
+        accumulated = lerp(render_target[launch_id].xyz, accumulated, 1.0 / float(constant.sample_count + 1));
     }
 
     render_target[launch_id] = float4(accumulated, 1.0);

@@ -17,6 +17,7 @@ struct tone_mapping_cs : public shader_cs
         std::uint32_t blue_noise;
         std::uint32_t blue_noise_slice;
         vec2f blue_noise_size_inv;
+        std::uint32_t mode;
     };
 
     static constexpr parameter_layout parameters = {
@@ -32,6 +33,7 @@ void tone_mapping_pass::add(render_graph& graph, const parameter& parameter)
         rdg_texture_srv hdr_texture;
         rdg_texture_uav ldr_texture;
 
+        tone_mapping_mode mode;
         bool dithering;
         std::uint32_t frame;
     };
@@ -46,6 +48,7 @@ void tone_mapping_pass::add(render_graph& graph, const parameter& parameter)
             data.ldr_texture =
                 pass.add_texture_uav(parameter.ldr_texture, RHI_PIPELINE_STAGE_COMPUTE);
 
+            data.mode = parameter.mode;
             data.dithering = parameter.dithering;
             data.frame = parameter.frame;
         },
@@ -60,6 +63,7 @@ void tone_mapping_pass::add(render_graph& graph, const parameter& parameter)
             tone_mapping_cs::constant_data constant = {
                 .hdr = data.hdr_texture.get_bindless(),
                 .ldr = data.ldr_texture.get_bindless(),
+                .mode = static_cast<std::uint32_t>(data.mode),
             };
 
             if (data.dithering)

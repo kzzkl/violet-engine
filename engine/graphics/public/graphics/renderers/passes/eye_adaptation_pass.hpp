@@ -12,6 +12,8 @@ public:
         rdg_texture* render_target;
         rdg_texture* exposure;
 
+        float exposure_bias;
+
         float min_ev;
         float max_ev;
 
@@ -23,6 +25,7 @@ public:
         float speed_up;
 
         float delta_time;
+        bool history_valid;
 
         rdg_texture* debug_output;
     };
