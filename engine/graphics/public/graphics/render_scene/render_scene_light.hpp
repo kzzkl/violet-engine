@@ -47,6 +47,11 @@ public:
 
     void upload(render_scene_context& context, gpu_buffer_uploader& uploader) override;
 
+    void reset() override
+    {
+        m_light_changed = false;
+    }
+
     const light_data& get_light(render_id light_id) const
     {
         return m_lights[light_id];
@@ -57,9 +62,16 @@ public:
         return m_lights.get_size();
     }
 
+    bool is_light_changed() const noexcept
+    {
+        return m_light_changed;
+    }
+
 private:
     void update_light(gpu_buffer_uploader* uploader);
 
     gpu_dense_array<light_data> m_lights;
+
+    bool m_light_changed{false};
 };
 } // namespace violet

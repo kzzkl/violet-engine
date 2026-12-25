@@ -37,7 +37,7 @@ struct pbr_material
         varying.normal_ws = mul((float3x3)matrix_m, normal);
 
         float4 tangent = mesh.fetch_attribute<float4>(GEOMETRY_ATTRIBUTE_TANGENT);
-        varying.tangent_ws = mul(matrix_m, tangent);
+        varying.tangent_ws = float4(mul((float3x3)matrix_m, tangent.xyz), tangent.w);
 
         varying.uv = mesh.fetch_attribute<float2>(GEOMETRY_ATTRIBUTE_UV);
 

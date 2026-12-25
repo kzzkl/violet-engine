@@ -45,6 +45,13 @@ public:
             result = available.rayTracingPipeline;
         }
 
+        if (result)
+        {
+            const auto& available =
+                registry.get_available_feature<VkPhysicalDeviceRayQueryFeaturesKHR>();
+            result = available.rayQuery;
+        }
+
         return result;
     }
 
@@ -72,6 +79,11 @@ public:
             requested.rayTracingPipeline = VK_TRUE;
         }
 
+        {
+            auto& requested = registry.get_requested_feature<VkPhysicalDeviceRayQueryFeaturesKHR>();
+            requested.rayQuery = VK_TRUE;
+        }
+
         m_rtProperties = registry.get_property<VkPhysicalDeviceRayTracingPipelinePropertiesKHR>();
         m_asProperties =
             registry.get_property<VkPhysicalDeviceAccelerationStructurePropertiesKHR>();
@@ -82,6 +94,7 @@ public:
         registry.add_feature<VkPhysicalDeviceVulkan12Features>();
         registry.add_feature<VkPhysicalDeviceAccelerationStructureFeaturesKHR>();
         registry.add_feature<VkPhysicalDeviceRayTracingPipelineFeaturesKHR>();
+        registry.add_feature<VkPhysicalDeviceRayQueryFeaturesKHR>();
 
         registry.add_property<VkPhysicalDeviceAccelerationStructurePropertiesKHR>();
         registry.add_property<VkPhysicalDeviceRayTracingPipelinePropertiesKHR>();
@@ -109,6 +122,7 @@ private:
             VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME,   // Build acceleration structures
             VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME,     // Use vkCmdTraceRaysKHR
             VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME, // Required by ray tracing pipeline
+            VK_KHR_RAY_QUERY_EXTENSION_NAME,                // Required by ray tracing pipeline
         };
     }
 

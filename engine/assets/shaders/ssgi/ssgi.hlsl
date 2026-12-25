@@ -114,6 +114,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
         {
             float2 velocity = motion_vector.SampleLevel(linear_clamp_sampler, hit.position.xy, 0.0).xy;
             float3 scene = scene_color.SampleLevel(linear_clamp_sampler, hit.position.xy + velocity, 0.0).rgb;
+            scene *= PI;
             trace_color = lerp(sky, scene, hit.is_hit ? 1.0 : 0.0);
         }
 

@@ -53,29 +53,28 @@ public:
         main_camera.renderer = std::make_unique<imgui_renderer<path_tracing_renderer>>();
         main_camera.renderer->set_profiling(true);
 
-        m_box_geometry = std::make_unique<box_geometry>();
+        m_box_geometry =
+            std::make_unique<box_geometry>(1.0f, 1.0f, 1.0f, 1, 1, 1, GEOMETRY_FLAG_BLAS);
 
         m_pbr_material = std::make_unique<pbr_material>();
-        m_pbr_material->set_metallic(0.5f);
-        m_pbr_material->set_roughness(0.5f);
+        m_pbr_material->set_metallic(0.0f);
+        m_pbr_material->set_roughness(0.8f);
 
         m_unlit_material = std::make_unique<unlit_material>();
         m_unlit_material->set_color({1.0f, 1.0f, 1.0f});
 
         // Plane.
-        // entity plane = world.create();
-        // world.add_component<transform_component, mesh_component, scene_component>(plane);
+        entity plane = world.create();
+        world.add_component<transform_component, mesh_component, scene_component>(plane);
 
-        // auto& plane_mesh = world.get_component<mesh_component>(plane);
-        // plane_mesh.geometry = m_box_geometry.get();
-        // plane_mesh.flags |= MESH_STATIC;
-        // plane_mesh.sections.push_back({
-        //     .index = 0,
-        //     .material = m_pbr_material.get(),
-        // });
-        // auto& plane_transform = world.get_component<transform_component>(plane);
-        // plane_transform.set_position({0.0f, -1.0f, 0.0f});
-        // plane_transform.set_scale({100.0f, 0.05f, 100.0f});
+        auto& plane_mesh = world.get_component<mesh_component>(plane);
+        plane_mesh.geometry = m_box_geometry.get();
+        plane_mesh.flags |= MESH_STATIC;
+        plane_mesh.materials.push_back(m_pbr_material.get());
+
+        auto& plane_transform = world.get_component<transform_component>(plane);
+        plane_transform.set_position({0.0f, -1.0f, 0.0f});
+        plane_transform.set_scale({100.0f, 0.05f, 100.0f});
 
         // for (std::uint32_t i = 0; i < 1; ++i)
         // {
@@ -302,7 +301,7 @@ private:
                 atmosphere->enable_shadow = enable_atmosphere_shadow;
             }
 
-            static vec3f ground_color = {0.1f, 0.1f, 0.1f};
+            static vec3f ground_color = {0.184f, 0.184f, 0.184f};
             if (ImGui::ColorEdit3("Ground Color", &ground_color.x))
             {
                 auto& atmosphere = world.get_component<atmosphere_component>(get_sky());

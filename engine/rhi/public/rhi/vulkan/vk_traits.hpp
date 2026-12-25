@@ -54,6 +54,13 @@ struct vk_structure_traits<VkPhysicalDeviceRayTracingPipelineFeaturesKHR>
 };
 
 template <>
+struct vk_structure_traits<VkPhysicalDeviceRayQueryFeaturesKHR>
+{
+    static constexpr VkStructureType type =
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
+};
+
+template <>
 struct vk_structure_traits<VkPhysicalDeviceProperties2>
 {
     static constexpr VkStructureType type = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;

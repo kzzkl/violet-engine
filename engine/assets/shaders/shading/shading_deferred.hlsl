@@ -41,28 +41,6 @@ static const uint LIGHTING_STAGE_DIRECT_LIGHTING_SHADOWED = 0;
 static const uint LIGHTING_STAGE_DIRECT_LIGHTING_UNSHADOWED = 1;
 static const uint LIGHTING_STAGE_INDIRECT_LIGHTING = 2;
 
-float3 get_sun_transmittance(constant_data constant, float3 position, float3 sun_direction)
-{
-    position += float3(0.0, constant.planet_radius, 0.0);
-    position.y = max(position.y, constant.planet_radius + 1.0);
-
-    if (ray_sphere_intersection(position, -sun_direction, 0.0, constant.planet_radius) > 0.0)
-    {
-        return 0.0;
-    }
-
-    float r = length(position);
-    float mu = -sun_direction.y;
-
-    float2 uv;
-    get_transmittance_lut_uv(constant.planet_radius, constant.atmosphere_radius, r, mu, uv);
-
-    Texture2D<float3> transmittance_lut = ResourceDescriptorHeap[constant.transmittance_lut];
-    SamplerState linear_clamp_sampler = get_linear_clamp_sampler();
-    float3 transmittance = transmittance_lut.SampleLevel(linear_clamp_sampler, uv, 0.0);
-    return transmittance;
-}
-
 [shader("compute")]
 [numthreads(SHADING_TILE_SIZE, SHADING_TILE_SIZE, 1)]
 void cs_main(uint3 gtid : SV_GroupThreadID, uint3 gid : SV_GroupID)
@@ -125,7 +103,13 @@ void cs_main(uint3 gtid : SV_GroupThreadID, uint3 gid : SV_GroupID)
         light_data light = lights[constant.shadow_light_index];
         if (constant.shadow_light_index == constant.sun_index)
         {
-            light.color *= get_sun_transmittance(constant, surface.position_ws, light.direction);
+            Texture2D<float3> transmittance_lut = ResourceDescriptorHeap[constant.transmittance_lut];
+            light.color *= get_sun_transmittance(
+                constant.planet_radius,
+                constant.atmosphere_radius,
+                surface.position_ws,
+                light.direction,
+                transmittance_lut);
         }
 
         lighting = model.evaluate_direct_lighting(context, light, shadow_mask[coord]);
@@ -143,7 +127,13 @@ void cs_main(uint3 gtid : SV_GroupThreadID, uint3 gid : SV_GroupID)
 
             if (i == constant.sun_index)
             {
-                light.color *= get_sun_transmittance(constant, surface.position_ws, light.direction);
+                Texture2D<float3> transmittance_lut = ResourceDescriptorHeap[constant.transmittance_lut];
+                light.color *= get_sun_transmittance(
+                    constant.planet_radius,
+                    constant.atmosphere_radius,
+                    surface.position_ws,
+                    light.direction,
+                    transmittance_lut);
             }
 
             lighting += model.evaluate_direct_lighting(context, light, 1.0);

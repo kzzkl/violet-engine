@@ -525,6 +525,7 @@ std::vector<std::uint8_t> render_device::compile_shader(
         if (stage & RHI_SHADER_STAGE_RAY_TRACING)
         {
             arguments.push_back(L"-fspv-extension=SPV_KHR_ray_tracing");
+            arguments.push_back(L"-fspv-extension=SPV_KHR_ray_query");
         }
     }
 

@@ -14,7 +14,7 @@ void renderer::render(render_graph& graph, float delta_time)
     rhi_extent extent = graph.get_context().get_render_target()->get_extent();
     for (const auto& feature : m_features)
     {
-        if (feature->is_enable())
+        if (feature != nullptr && feature->is_enable())
         {
             feature->update(extent.width, extent.height);
         }

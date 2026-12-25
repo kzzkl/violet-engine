@@ -4,11 +4,13 @@ namespace violet
 {
 render_id render_scene_light::add_light(std::uint32_t type)
 {
+    m_light_changed = true;
     return m_lights.add();
 }
 
 void render_scene_light::remove_light(render_id light_id)
 {
+    m_light_changed = true;
     m_lights.remove(light_id);
 }
 
@@ -18,6 +20,8 @@ void render_scene_light::set_light_data(
     const vec3f& position,
     const vec3f& direction)
 {
+    m_light_changed = true;
+
     auto& light = m_lights[light_id];
 
     light.color = color;
@@ -29,6 +33,8 @@ void render_scene_light::set_light_data(
 
 void render_scene_light::set_light_shadow(render_id light_id, bool cast_shadow)
 {
+    m_light_changed = true;
+
     auto& light = m_lights[light_id];
 
     light.cast_shadow = cast_shadow;

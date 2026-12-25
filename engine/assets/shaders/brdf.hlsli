@@ -41,12 +41,10 @@ float3 importance_sample_ggx(float2 xi, float3 n, float roughness)
     return normalize(sample_vec);
 }
 
-float g_smith(float3 n, float3 v, float3 l, float roughness)
+float g_smith(float NdotV, float NdotL, float roughness)
 {
     float k = (roughness * roughness) / 2.0;
 
-    float NdotV = saturate(dot(n, v));
-    float NdotL = saturate(dot(n, l));
     float ggx1 = NdotV / (NdotV * (1.0 - k) + k + EPSILON);
     float ggx2 = NdotL / (NdotL * (1.0 - k) + k + EPSILON);
 
@@ -63,7 +61,8 @@ float v_smith_joint_approx(float NdotV, float NdotL, float roughness)
 
 float v_smith_ggx_correlated(float NdotV, float NdotL, float roughness) 
 {
-    float a2 = roughness * roughness;
+    float a = roughness * roughness;
+    float a2 = a * a;
 
     float ggx_v = NdotL * sqrt(NdotV * NdotV * (1.0 - a2) + a2);
     float ggx_l = NdotV * sqrt(NdotL * NdotL * (1.0 - a2) + a2);
@@ -97,4 +96,34 @@ float3 f_schlick_roughness(float VdotH, float3 F0, float roughness)
 {
     return F0 + (max((1.0 - roughness).xxx, F0) - F0) * pow(1.0 - VdotH, 5.0);
 }
+
+float3 evaluate_pbr_brdf(float3 N, float3 V, float3 L, float3 albedo, float metallic, float roughness)
+{
+    roughness = max(roughness, 0.04);
+
+    float NdotL = saturate(dot(N, L));
+    float NdotV = saturate(dot(N, V));
+
+    if (NdotL <= 0.0 || NdotV <= 0.0)
+    {
+        return 0.0;
+    }
+
+    float3 H = normalize(L + V);
+    float NdotH = saturate(dot(N, H));
+    float VdotH = saturate(dot(V, H));
+
+    float3 F0 = lerp(0.04, albedo, metallic);
+
+    float d = d_ggx(NdotH, roughness);
+    float vis = v_smith_ggx_correlated(NdotV, NdotL, roughness);
+    float3 f = f_schlick(VdotH, F0);
+    float3 specular = d * vis * f;
+
+    float3 kd = (1.0 - f) * (1.0 - metallic);
+    float3 diffuse = albedo / PI * kd;
+
+    return specular + diffuse;
+}
+
 #endif

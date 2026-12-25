@@ -39,7 +39,7 @@ struct unlit_material
         surface.roughness = 1.0;
         surface.metallic = 0.0;
         surface.emissive = 0.0;
-        surface.normal_ws = varying.normal_ws;
+        surface.normal_ws = normalize(varying.normal_ws);
 
         return surface;
     }
