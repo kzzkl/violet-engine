@@ -14,6 +14,7 @@ struct histogram_cs : public shader_cs
         vec2f scale_offset;
         std::uint32_t render_target;
         std::uint32_t histogram;
+        float center_weight;
     };
 
     static constexpr parameter_layout parameters = {
@@ -158,6 +159,7 @@ void eye_adaptation_pass::histogram(render_graph& graph, const parameter& parame
         rdg_buffer_uav histogram;
 
         vec2f scale_offset;
+        float center_weight;
     };
 
     graph.add_pass<pass_data>(
@@ -168,6 +170,7 @@ void eye_adaptation_pass::histogram(render_graph& graph, const parameter& parame
             data.render_target = pass.add_texture_srv(m_render_target, RHI_PIPELINE_STAGE_COMPUTE);
             data.histogram = pass.add_buffer_uav(m_histogram, RHI_PIPELINE_STAGE_COMPUTE);
             data.scale_offset = m_scale_offset;
+            data.center_weight = parameter.center_weight;
         },
         [](const pass_data& data, rdg_command& command)
         {
@@ -182,6 +185,7 @@ void eye_adaptation_pass::histogram(render_graph& graph, const parameter& parame
                     .scale_offset = data.scale_offset,
                     .render_target = data.render_target.get_bindless(),
                     .histogram = data.histogram.get_bindless(),
+                    .center_weight = data.center_weight,
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);

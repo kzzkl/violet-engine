@@ -67,7 +67,9 @@ void mesh_system::update(render_scene_manager& scene_manager)
                         mesh_meta.sdf_mesh_id = sdf_module.add_mesh();
                     }
 
-                    if (mesh.geometry->get_blas() != nullptr)
+                    if (mesh.geometry->get_blas() != nullptr ||
+                        (mesh.geometry->get_proxy() != nullptr &&
+                         mesh.geometry->get_proxy()->get_blas() != nullptr))
                     {
                         auto& ray_tracing_module =
                             render_scene->get_module<render_scene_ray_tracing>();
@@ -121,14 +123,17 @@ void mesh_system::update(render_scene_manager& scene_manager)
                     sdf_module.set_mesh(mesh_meta.sdf_mesh_id, mesh.geometry, mesh.materials);
                 }
 
-                if (mesh.geometry->get_blas() != nullptr)
+                if (mesh.geometry->get_blas() != nullptr ||
+                    (mesh.geometry->get_proxy() != nullptr &&
+                     mesh.geometry->get_proxy()->get_blas() != nullptr))
                 {
                     auto& ray_tracing_module =
                         mesh_meta.scene->get_module<render_scene_ray_tracing>();
 
                     ray_tracing_module.set_mesh(
                         mesh_meta.rt_mesh_id,
-                        mesh.geometry,
+                        mesh.geometry->get_blas() != nullptr ? mesh.geometry :
+                                                               mesh.geometry->get_proxy(),
                         mesh.materials);
                 }
 

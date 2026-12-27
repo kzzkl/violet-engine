@@ -171,6 +171,7 @@ struct geometry
     }
 
     int32 distance_field;
+    int32 proxy;
 };
 
 struct geometry_block

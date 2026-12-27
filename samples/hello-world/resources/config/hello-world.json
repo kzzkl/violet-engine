@@ -6,7 +6,8 @@
     },
     "hello_world": {
         "default_settings": {
-            "generate_cluster": false,
+            "generate_cluster": true,
+            "generate_proxy": true,
             "generate_texture_mipmap": true,
             "generate_distance_field": false,
             "compress_texture": false,
@@ -33,6 +34,6 @@
     },
     "graphics": {
         "enable_debug_utils": true,
-        "enable_ray_tracing": true
+        "enable_ray_tracing": false
     }
 }

@@ -11,6 +11,7 @@ public:
     float max_ev{4.0f};
 
     float exposure_bias{0.0f};
+    float center_weight{0.8f};
 
     float low_percent{0.1f};
     float high_percent{0.9f};

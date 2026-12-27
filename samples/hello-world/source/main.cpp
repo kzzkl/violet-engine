@@ -50,7 +50,7 @@ public:
         m_roots = load_models(config);
 
         auto& main_camera = world.get_component<camera_component>(get_camera());
-        main_camera.renderer = std::make_unique<imgui_renderer<path_tracing_renderer>>();
+        // main_camera.renderer = std::make_unique<imgui_renderer<path_tracing_renderer>>();
         main_camera.renderer->set_profiling(true);
 
         m_box_geometry =
@@ -182,6 +182,32 @@ private:
                 {
                     renderer->set_visibility_rendering_enabled(visibility_rendering_enabled);
                 }
+            }
+        }
+
+        if (ImGui::CollapsingHeader("Geometry"))
+        {
+            static bool enable_proxy = false;
+            if (ImGui::Checkbox("Show Proxy", &enable_proxy))
+            {
+                world.get_view().write<mesh_component>().each(
+                    [&](mesh_component& mesh)
+                    {
+                        if (enable_proxy)
+                        {
+                            if (mesh.geometry->get_proxy() != nullptr)
+                            {
+                                mesh.geometry = mesh.geometry->get_proxy();
+                            }
+                        }
+                        else
+                        {
+                            if (mesh.geometry->get_proxy_source() != nullptr)
+                            {
+                                mesh.geometry = mesh.geometry->get_proxy_source();
+                            }
+                        }
+                    });
             }
         }
 
@@ -489,6 +515,7 @@ private:
             if (enable_eye_adaptation)
             {
                 ImGui::SliderFloat("Exposure Bias", &eye_adaptation->exposure_bias, 0.0f, 2.0f);
+                ImGui::SliderFloat("Center Weight", &eye_adaptation->center_weight, 0.0f, 1.0f);
                 ImGui::SliderFloat("Min EV", &eye_adaptation->min_ev, -10.0f, 0.0f);
                 ImGui::SliderFloat("Max EV", &eye_adaptation->max_ev, 0.0f, 10.0f);
                 ImGui::SliderFloat("Low Percent", &eye_adaptation->low_percent, 0.0f, 1.0f);
@@ -533,7 +560,7 @@ private:
             auto& main_camera = world.get_component<camera_component>(get_camera());
             auto* cluster = main_camera.renderer->get_feature<cluster_feature>();
 
-            ImGui::SliderFloat("Cluster Threshold", &cluster->threshold, 0.0f, 10.0f);
+            ImGui::SliderFloat("Cluster Threshold", &cluster->threshold, 0.0f, 1000.0f);
         }
 
         if (ImGui::CollapsingHeader("Profiling"))

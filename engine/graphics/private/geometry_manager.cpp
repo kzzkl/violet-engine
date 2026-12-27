@@ -360,9 +360,9 @@ void geometry_manager::upload(gpu_buffer_uploader& uploader)
                 field.vertex_buffer =
                     get_vertex_buffer(geometry->get_geometry_id())->get_srv()->get_bindless();
                 field.source_buffer =
-                    geometry->get_attribute_source() == nullptr ?
+                    geometry->get_source() == nullptr ?
                         0 :
-                        get_vertex_buffer(geometry->get_attribute_source()->get_geometry_id())
+                        get_vertex_buffer(geometry->get_source()->get_geometry_id())
                             ->get_srv()
                             ->get_bindless();
                 field.index_buffer =
@@ -380,7 +380,7 @@ void geometry_manager::upload(gpu_buffer_uploader& uploader)
                         if (geometry->is_attribute_shared(type))
                         {
                             attribute_offset = get_vertex_attribute_offset(
-                                geometry->get_attribute_source(),
+                                geometry->get_source(),
                                 data.section_index,
                                 type);
 

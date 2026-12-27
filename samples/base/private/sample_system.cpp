@@ -50,6 +50,7 @@ sample_system::load_options get_load_options(
     };
 
     set_option("generate_cluster", sample_system::LOAD_OPTION_GENERATE_CLUSTERS);
+    set_option("generate_proxy", sample_system::LOAD_OPTION_GENERATE_PROXY);
     set_option("generate_texture_mipmap", sample_system::LOAD_OPTION_GENERATE_MIPMAPS);
     set_option("generate_distance_field", sample_system::LOAD_OPTION_GENERATE_DISTANCE_FIELD);
     set_option("compress_texture", sample_system::LOAD_OPTION_COMPRESS_TEXTURES);
@@ -218,13 +219,36 @@ entity sample_system::load_model(std::string_view model_path, load_options optio
 
     mesh_loader::scene_data scene_data;
 
-    bool result = mesh_loader::load(
-        model_path,
-        scene_data,
-        options & LOAD_OPTION_GENERATE_CLUSTERS,
-        options & LOAD_OPTION_GENERATE_MIPMAPS,
-        options & LOAD_OPTION_COMPRESS_TEXTURES,
-        options & LOAD_OPTION_GENERATE_DISTANCE_FIELD);
+    mesh_loader loader;
+
+    if (options & LOAD_OPTION_GENERATE_CLUSTERS)
+    {
+        loader.generate_clusters();
+    }
+
+    if (options & LOAD_OPTION_GENERATE_PROXY)
+    {
+        loader.generate_proxy(0.8f, 0.5f);
+    }
+
+    if (options & LOAD_OPTION_GENERATE_MIPMAPS)
+    {
+        loader.generate_mipmaps();
+    }
+
+    if (options & LOAD_OPTION_COMPRESS_TEXTURES)
+    {
+        loader.compress_textures();
+    }
+
+    if (options & LOAD_OPTION_GENERATE_DISTANCE_FIELD)
+    {
+        loader.generate_distance_field();
+    }
+
+    loader.save_cache();
+
+    bool result = loader.load(model_path, scene_data);
 
     if (!result)
     {
@@ -245,9 +269,10 @@ entity sample_system::load_model(std::string_view model_path, load_options optio
         geometry_flags flags = GEOMETRY_FLAG_NONE;
         flags |= geometry_data.cluster_data.empty() ? 0 : GEOMETRY_FLAG_CLUSTERED;
         flags |= geometry_data.distance_field != -1 ? GEOMETRY_FLAG_SDF : 0;
-        flags |= enable_ray_tracing ? GEOMETRY_FLAG_BLAS : 0;
 
         geometry_builder builder;
+        geometry_builder proxy_builder;
+
         builder.add_flags(flags).reserve_sections(geometry_data.sections.size());
 
         if (flags & GEOMETRY_FLAG_CLUSTERED)
@@ -282,10 +307,41 @@ entity sample_system::load_model(std::string_view model_path, load_options optio
                     .bounding_sphere = section_data.bounding_sphere,
                 });
             }
+
+            if (enable_ray_tracing)
+            {
+                builder.add_flags(GEOMETRY_FLAG_BLAS);
+            }
+        }
+
+        if (geometry_data.proxy != -1)
+        {
+            const auto& proxy_data = scene_data.geometry_proxies[geometry_data.proxy];
+            proxy_builder.set_positions(proxy_data.positions)
+                .set_normals(proxy_data.normals)
+                .set_tangents(proxy_data.tangents)
+                .set_uvs(proxy_data.uvs)
+                .set_indexes(proxy_data.indexes);
+
+            for (const auto& section_data : proxy_data.sections)
+            {
+                proxy_builder.add_section({
+                    .vertex_offset = section_data.vertex_offset,
+                    .index_offset = section_data.index_offset,
+                    .index_count = section_data.index_count,
+                    .bounding_box = section_data.bounding_box,
+                    .bounding_sphere = section_data.bounding_sphere,
+                });
+            }
+
+            if (enable_ray_tracing)
+            {
+                proxy_builder.add_flags(GEOMETRY_FLAG_BLAS);
+            }
         }
 
         auto model_geometry = std::make_unique<geometry>();
-        model_geometry->initialize(builder);
+        model_geometry->initialize(builder, proxy_builder);
 
         if (geometry_data.distance_field != -1)
         {

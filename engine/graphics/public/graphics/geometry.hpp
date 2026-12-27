@@ -219,9 +219,9 @@ public:
         return *this;
     }
 
-    geometry_builder& set_attribute_source(geometry* attribute_source)
+    geometry_builder& set_source(geometry* source)
     {
-        m_attribute_source = attribute_source;
+        m_source = source;
         return *this;
     }
 
@@ -249,6 +249,11 @@ public:
         return *this;
     }
 
+    operator bool() const noexcept
+    {
+        return !m_sections.empty();
+    }
+
 private:
     geometry_flags m_flags{GEOMETRY_FLAG_NONE};
 
@@ -256,7 +261,7 @@ private:
     std::uint32_t m_index_count{0};
 
     std::array<geometry_attribute_desc, GEOMETRY_ATTRIBUTE_COUNT> m_attributes;
-    geometry* m_attribute_source{nullptr};
+    geometry* m_source{nullptr};
 
     std::vector<std::byte> m_cluster_data;
 
@@ -366,7 +371,7 @@ public:
 
     geometry& operator=(const geometry&) = delete;
 
-    void initialize(const geometry_builder& builder);
+    void initialize(const geometry_builder& builder, const geometry_builder& proxy_builder = {});
 
     void set_positions(std::span<const vec3f> positions);
     std::span<const vec3f> get_positions() const noexcept;
@@ -511,9 +516,19 @@ public:
         return m_attributes[type].shared;
     }
 
-    geometry* get_attribute_source() const noexcept
+    geometry* get_source() const noexcept
     {
-        return m_attribute_source;
+        return m_source;
+    }
+
+    geometry* get_proxy() const noexcept
+    {
+        return m_proxy.get();
+    }
+
+    geometry* get_proxy_source() const noexcept
+    {
+        return m_proxy_source;
     }
 
 private:
@@ -538,9 +553,9 @@ private:
         const auto& attribute = m_attributes[type];
         assert(attribute.stride == sizeof(T));
 
-        if (attribute.data.empty() && m_attribute_source != nullptr)
+        if (attribute.data.empty() && m_source != nullptr)
         {
-            return m_attribute_source->get_attribute<T>(type);
+            return m_source->get_attribute<T>(type);
         }
 
         return {
@@ -553,9 +568,9 @@ private:
     {
         const auto& attribute = m_attributes[type];
 
-        if (attribute.data.empty() && m_attribute_source != nullptr)
+        if (attribute.data.empty() && m_source != nullptr)
         {
-            return m_attribute_source->get_buffer_size(type);
+            return m_source->get_buffer_size(type);
         }
 
         return attribute.data.size();
@@ -569,8 +584,6 @@ private:
 
     std::array<geometry_attribute, GEOMETRY_ATTRIBUTE_COUNT> m_attributes;
     std::array<std::uint8_t, GEOMETRY_ATTRIBUTE_COUNT> m_attribute_dirty_flags{};
-
-    geometry* m_attribute_source{nullptr};
 
     std::uint32_t m_vertex_count{0};
     std::uint32_t m_vertex_size{0};
@@ -588,6 +601,11 @@ private:
     std::unique_ptr<geometry_sdf> m_sdf;
     std::unique_ptr<geometry_blas> m_blas;
     std::unique_ptr<geometry_morph> m_morph;
+
+    std::unique_ptr<geometry> m_proxy;
+    geometry* m_proxy_source{nullptr};
+
+    geometry* m_source{nullptr};
 
     geometry_id m_geometry_id{INVALID_RENDER_ID};
 

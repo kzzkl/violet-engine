@@ -27,17 +27,27 @@ geometry::~geometry()
     geometry_manager->remove_geometry(m_geometry_id);
 }
 
-void geometry::initialize(const geometry_builder& builder)
+void geometry::initialize(const geometry_builder& builder, const geometry_builder& proxy_builder)
 {
     assert(m_sections.empty() && !builder.m_sections.empty());
 
     m_flags = builder.m_flags;
-    m_attribute_source = builder.m_attribute_source;
 
     auto& device = render_device::instance();
     auto* geometry_manager = device.get_geometry_manager();
 
     m_geometry_id = geometry_manager->add_geometry(this);
+
+    m_source = builder.m_source;
+
+    if (proxy_builder)
+    {
+        assert(builder.m_sections.size() == proxy_builder.m_sections.size());
+
+        m_proxy = std::make_unique<geometry>();
+        m_proxy->initialize(proxy_builder);
+        m_proxy->m_proxy_source = this;
+    }
 
     if (is_clustered())
     {
@@ -388,7 +398,7 @@ void geometry::update_buffer()
                     is_clustered() ? GEOMETRY_BUFFER_CLUSTER_STREAM : GEOMETRY_BUFFER_MESH_VERTEX;
             }
 
-            if (m_attribute_source == nullptr)
+            if (m_source == nullptr)
             {
                 geometry_manager->set_attribute(
                     m_geometry_id,

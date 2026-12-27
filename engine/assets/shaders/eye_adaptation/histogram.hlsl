@@ -5,6 +5,7 @@ struct constant_data
     float2 scale_offset;
     uint render_target;
     uint histogram;
+    float center_weight;
 };
 PushConstant(constant_data, constant);
 
@@ -40,7 +41,14 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID)
         float luminance = get_luminance(color);
         uint bin = (uint)(get_histogram_bin_from_luminance(luminance, constant.scale_offset) * (HISTOGRAM_BIN_COUNT - 1));
 
-        uint weight = 1;
+        float2 uv = get_compute_uv(dtid.xy, width, height);
+        float2 offset = (uv - 0.5) * 2.0;
+
+        const float sigma = 0.6;
+        float gaussian = exp(-dot(offset, offset) / (2.0 * sigma * sigma));
+        float w = lerp(1.0, gaussian, saturate(constant.center_weight));
+
+        uint weight = max(1u, (uint)round(w * 256.0));
         InterlockedAdd(gs_histogram[bin], weight);
     }
 

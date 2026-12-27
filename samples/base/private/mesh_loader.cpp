@@ -19,9 +19,10 @@ enum block_type : std::uint32_t
 {
     BLOCK_NODE = 0,
     BLOCK_GEOMETRY = 1,
-    BLOCK_MATERIAL = 2,
-    BLOCK_TEXTURE = 3,
-    BLOCK_DISTANCE_FIELD = 4,
+    BLOCK_GEOMETRY_PROXY = 2,
+    BLOCK_MATERIAL = 3,
+    BLOCK_TEXTURE = 4,
+    BLOCK_DISTANCE_FIELD = 5,
 };
 
 enum geometry_flag
@@ -138,13 +139,15 @@ bool write_node(std::ofstream& fout, const mesh_loader::scene_data& scene_data)
     return true;
 }
 
-bool read_geometry(std::ifstream& fin, mesh_loader::scene_data& scene_data)
+bool read_geometry(std::ifstream& fin, mesh_loader::scene_data& scene_data, bool proxy)
 {
+    auto& geometries = proxy ? scene_data.geometry_proxies : scene_data.geometries;
+
     std::uint32_t geometry_count;
     read(fin, geometry_count);
-    scene_data.geometries.resize(geometry_count);
+    geometries.resize(geometry_count);
 
-    for (auto& geometry : scene_data.geometries)
+    for (auto& geometry : geometries)
     {
         std::uint32_t flags;
         read(fin, flags);
@@ -253,17 +256,20 @@ bool read_geometry(std::ifstream& fin, mesh_loader::scene_data& scene_data)
         }
 
         read(fin, geometry.distance_field);
+        read(fin, geometry.proxy);
     }
 
     return true;
 }
 
-bool write_geometry(std::ofstream& fout, const mesh_loader::scene_data& scene_data)
+bool write_geometry(std::ofstream& fout, const mesh_loader::scene_data& scene_data, bool proxy)
 {
-    auto geometry_count = static_cast<std::uint32_t>(scene_data.geometries.size());
+    const auto& geometries = proxy ? scene_data.geometry_proxies : scene_data.geometries;
+
+    auto geometry_count = static_cast<std::uint32_t>(geometries.size());
     write(fout, geometry_count);
 
-    for (const auto& geometry : scene_data.geometries)
+    for (const auto& geometry : geometries)
     {
         std::uint32_t flags = 0;
         flags |= geometry.cluster_data.empty() ? 0 : GEOMETRY_HAS_CLUSTER;
@@ -357,6 +363,7 @@ bool write_geometry(std::ofstream& fout, const mesh_loader::scene_data& scene_da
         }
 
         write(fout, geometry.distance_field);
+        write(fout, geometry.proxy);
     }
 
     return true;
@@ -672,15 +679,76 @@ bool mesh_loader_generate_distance_field(mesh_loader::scene_data& scene_data)
 
     return true;
 }
+
+bool mesh_loader_generate_proxy(
+    mesh_loader::scene_data& scene_data,
+    float target_error,
+    float simplify_ratio)
+{
+    scene_data.geometry_proxies.resize(scene_data.geometries.size());
+
+    std::atomic<std::uint32_t> total{0};
+
+    parallel_for(
+        scene_data.geometries,
+        [&](std::size_t index, mesh_loader::geometry_data& geometry_data)
+        {
+            geometry_data.proxy = static_cast<std::int32_t>(index);
+
+            auto target_triangle_count = static_cast<std::uint32_t>(
+                static_cast<float>(geometry_data.indexes.size()) / 3 * simplify_ratio);
+
+            geometry_tool::simplify_input input = {
+                .positions = geometry_data.positions,
+                .normals = geometry_data.normals,
+                .tangents = geometry_data.tangents,
+                .uvs = geometry_data.uvs,
+                .indexes = geometry_data.indexes,
+                .target_triangle_count = target_triangle_count,
+                .target_error = target_error,
+                .relative_error = true,
+            };
+
+            input.sections.reserve(geometry_data.sections.size());
+            for (const auto& section_data : geometry_data.sections)
+            {
+                input.sections.push_back({
+                    .vertex_offset = section_data.vertex_offset,
+                    .index_offset = section_data.index_offset,
+                    .index_count = section_data.index_count,
+                });
+            }
+
+            geometry_tool::simplify_output output = geometry_tool::simplify(input);
+
+            mesh_loader::geometry_data& proxy_data = scene_data.geometry_proxies[index];
+            proxy_data.positions = std::move(output.positions);
+            proxy_data.normals = std::move(output.normals);
+            proxy_data.tangents = std::move(output.tangents);
+            proxy_data.uvs = std::move(output.uvs);
+            proxy_data.indexes = std::move(output.indexes);
+
+            proxy_data.sections.reserve(output.sections.size());
+            for (const auto& section : output.sections)
+            {
+                proxy_data.sections.push_back({
+                    .vertex_offset = section.vertex_offset,
+                    .index_offset = section.index_offset,
+                    .index_count = section.index_count,
+                });
+            }
+
+            log::info(
+                "generate proxy: {} / {}",
+                total.fetch_add(1) + 1,
+                scene_data.geometries.size());
+        });
+
+    return true;
+}
 } // namespace
 
-bool mesh_loader::load(
-    std::string_view path,
-    scene_data& scene_data,
-    bool generate_clusters,
-    bool generate_mipmaps,
-    bool compress_textures,
-    bool generate_distance_field)
+bool mesh_loader::load(std::string_view path, scene_data& scene_data)
 {
     namespace fs = std::filesystem;
 
@@ -689,17 +757,12 @@ bool mesh_loader::load(
     static constexpr std::string_view cache_dir = "assets/meshes";
     fs::create_directories(cache_dir);
 
-    std::uint32_t options = 0;
-    options |= generate_clusters ? (1 << 0) : 0;
-    options |= generate_mipmaps ? (1 << 1) : 0;
-    options |= compress_textures ? (1 << 2) : 0;
-    options |= generate_distance_field ? (1 << 3) : 0;
     std::string cache_path =
-        std::format("{}/{}.{:02x}.mesh", cache_dir, file.filename().string(), options);
+        std::format("{}/{}.{:02x}.mesh", cache_dir, file.filename().string(), m_options);
 
     if (fs::exists(cache_path))
     {
-        return load(cache_path, scene_data);
+        return load_cache(cache_path, scene_data);
     }
 
     bool result = true;
@@ -715,22 +778,28 @@ bool mesh_loader::load(
         result = loader.load(path, scene_data);
     }
 
-    if (result && generate_distance_field)
+    if (result && (m_options & OPTION_GENERATE_DISTANCE_FIELD))
     {
         result = mesh_loader_generate_distance_field(scene_data);
     }
 
-    if (result && generate_clusters)
+    if (result && (m_options & OPTION_GENERATE_PROXY))
+    {
+        result =
+            mesh_loader_generate_proxy(scene_data, m_proxy_target_error, m_proxy_simplify_ratio);
+    }
+
+    if (result && (m_options & OPTION_GENERATE_CLUSTERS))
     {
         result = mesh_loader_generate_clusters(scene_data);
     }
 
-    if (result && generate_mipmaps)
+    if (result && (m_options & OPTION_GENERATE_MIPMAPS))
     {
         result = mesh_loader_generate_mipmaps(scene_data);
     }
 
-    if (result && compress_textures)
+    if (result && (m_options & OPTION_COMPRESS_TEXTURES))
     {
         result = mesh_loader_compress_textures(scene_data);
     }
@@ -739,61 +808,67 @@ bool mesh_loader::load(
     {
         std::vector<vec3f> positions;
 
-        for (auto& geometry : scene_data.geometries)
+        auto compute_bounds = [&](std::vector<geometry_data>& geometries)
         {
-            for (auto& section : geometry.sections)
+            for (auto& geometry : geometries)
             {
-                if (section.bounding_box && section.bounding_sphere)
+                for (auto& section : geometry.sections)
                 {
-                    continue;
-                }
-
-                if (geometry.cluster_data.empty())
-                {
-                    positions.reserve(section.index_count);
-                    positions.clear();
-
-                    for (std::uint32_t i = 0; i < section.index_count; ++i)
+                    if (section.bounding_box && section.bounding_sphere)
                     {
-                        std::uint32_t index = geometry.indexes[section.index_offset + i];
-                        positions.push_back(geometry.positions[index + section.vertex_offset]);
+                        continue;
                     }
 
-                    if (!section.bounding_box)
+                    if (geometry.cluster_data.empty())
                     {
-                        section.bounding_box = box::create(positions);
-                    }
+                        positions.reserve(section.index_count);
+                        positions.clear();
 
-                    if (!section.bounding_sphere)
-                    {
-                        section.bounding_sphere = sphere::create(positions);
-                    }
-                }
-                else
-                {
-                    if (!section.bounding_box)
-                    {
-                        section.bounding_box = section.cluster_nodes[0].bounding_box;
-                    }
+                        for (std::uint32_t i = 0; i < section.index_count; ++i)
+                        {
+                            std::uint32_t index = geometry.indexes[section.index_offset + i];
+                            positions.push_back(geometry.positions[index + section.vertex_offset]);
+                        }
 
-                    if (!section.bounding_sphere)
+                        if (!section.bounding_box)
+                        {
+                            section.bounding_box = box::create(positions);
+                        }
+
+                        if (!section.bounding_sphere)
+                        {
+                            section.bounding_sphere = sphere::create(positions);
+                        }
+                    }
+                    else
                     {
-                        section.bounding_sphere = section.cluster_nodes[0].bounding_sphere;
+                        if (!section.bounding_box)
+                        {
+                            section.bounding_box = section.cluster_nodes[0].bounding_box;
+                        }
+
+                        if (!section.bounding_sphere)
+                        {
+                            section.bounding_sphere = section.cluster_nodes[0].bounding_sphere;
+                        }
                     }
                 }
             }
-        }
+        };
+
+        compute_bounds(scene_data.geometries);
+        compute_bounds(scene_data.geometry_proxies);
     }
 
-    if (result)
+    if (result && m_save_cache)
     {
-        save(cache_path, scene_data);
+        save_cache(cache_path, scene_data);
     }
 
     return result;
 }
 
-bool mesh_loader::load(std::string_view path, scene_data& scene_data)
+bool mesh_loader::load_cache(std::string_view path, scene_data& scene_data)
 {
     std::ifstream fin(std::string(path), std::ios::binary);
     if (!fin.is_open())
@@ -825,7 +900,10 @@ bool mesh_loader::load(std::string_view path, scene_data& scene_data)
             result = read_node(fin, scene_data);
             break;
         case BLOCK_GEOMETRY:
-            result = read_geometry(fin, scene_data);
+            result = read_geometry(fin, scene_data, false);
+            break;
+        case BLOCK_GEOMETRY_PROXY:
+            result = read_geometry(fin, scene_data, true);
             break;
         case BLOCK_MATERIAL:
             result = read_material(fin, scene_data);
@@ -849,7 +927,7 @@ bool mesh_loader::load(std::string_view path, scene_data& scene_data)
     return true;
 }
 
-bool mesh_loader::save(std::string_view path, const scene_data& scene_data)
+bool mesh_loader::save_cache(std::string_view path, const scene_data& scene_data)
 {
     std::ofstream fout(std::string(path), std::ios::binary);
     if (!fout.is_open())
@@ -866,6 +944,11 @@ bool mesh_loader::save(std::string_view path, const scene_data& scene_data)
     }
 
     if (!scene_data.geometries.empty())
+    {
+        ++block_count;
+    }
+
+    if (!scene_data.geometry_proxies.empty())
     {
         ++block_count;
     }
@@ -898,7 +981,13 @@ bool mesh_loader::save(std::string_view path, const scene_data& scene_data)
     if (result && !scene_data.geometries.empty())
     {
         write(fout, BLOCK_GEOMETRY);
-        result = write_geometry(fout, scene_data);
+        result = write_geometry(fout, scene_data, false);
+    }
+
+    if (result && !scene_data.geometry_proxies.empty())
+    {
+        write(fout, BLOCK_GEOMETRY_PROXY);
+        result = write_geometry(fout, scene_data, true);
     }
 
     if (result && !scene_data.materials.empty())

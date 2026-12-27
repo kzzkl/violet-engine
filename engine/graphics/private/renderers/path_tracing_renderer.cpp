@@ -553,6 +553,7 @@ void path_tracing_renderer::add_eye_adaptation_pass(render_graph& graph)
         .render_target = m_render_target,
         .exposure = exposure,
         .exposure_bias = eye_adaptation->exposure_bias,
+        .center_weight = eye_adaptation->center_weight,
         .min_ev = eye_adaptation->min_ev,
         .max_ev = eye_adaptation->max_ev,
         .low_percent = eye_adaptation->low_percent,

@@ -13,6 +13,7 @@ public:
         rdg_texture* exposure;
 
         float exposure_bias;
+        float center_weight;
 
         float min_ev;
         float max_ev;
