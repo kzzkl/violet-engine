@@ -500,9 +500,21 @@ std::vector<entity> sample_system::load_models(const dictionary& config)
 
 void sample_system::imgui_profiling(rdg_profiling* profiling)
 {
+    if (profiling == nullptr)
+    {
+        return;
+    }
+
     if (ImGui::Begin("GPU Profiler"))
     {
-        if (ImGui::BeginTable(
+        const auto& nodes = profiling->get_nodes();
+
+        if (nodes.empty())
+        {
+            ImGui::TextDisabled("No profiling data yet.");
+        }
+        else if (
+            ImGui::BeginTable(
                 "ProfilerTable",
                 3,
                 ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable |
@@ -514,7 +526,6 @@ void sample_system::imgui_profiling(rdg_profiling* profiling)
 
             ImGui::TableHeadersRow();
 
-            const auto& nodes = profiling->get_nodes();
             imgui_profiling_event(nodes, 0, nodes[0].time_ms, "");
 
             ImGui::EndTable();

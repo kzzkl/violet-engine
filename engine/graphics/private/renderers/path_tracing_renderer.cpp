@@ -395,6 +395,8 @@ void path_tracing_renderer::add_sky_lut_pass(render_graph& graph)
 
 void path_tracing_renderer::add_ray_tracing_pass(render_graph& graph)
 {
+    rdg_scope scope(graph, "Ray Tracing");
+
     struct pass_data
     {
         rdg_texture_uav render_target;

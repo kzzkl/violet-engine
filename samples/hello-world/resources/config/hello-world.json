@@ -34,6 +34,6 @@
     },
     "graphics": {
         "enable_debug_utils": true,
-        "enable_ray_tracing": false
+        "enable_ray_tracing": true
     }
 }

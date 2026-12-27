@@ -65,7 +65,7 @@ void rdg_profiling::reset(std::uint32_t leaf_count)
 
 void rdg_profiling::resolve()
 {
-    if (m_resolved)
+    if (m_resolved || m_nodes.empty() || get_query_pool() == nullptr)
     {
         return;
     }

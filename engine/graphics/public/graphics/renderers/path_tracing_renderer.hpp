@@ -9,6 +9,16 @@ class path_tracing_renderer : public renderer
 public:
     path_tracing_renderer();
 
+    std::uint32_t get_sample_count() const noexcept
+    {
+        return m_sample_count;
+    }
+
+    void reset_accumulation() noexcept
+    {
+        m_sample_count = 0;
+    }
+
 protected:
     void on_render(render_graph& graph) override;
 

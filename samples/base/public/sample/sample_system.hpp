@@ -48,6 +48,16 @@ protected:
         return m_geometries[index].get();
     }
 
+    const std::vector<std::unique_ptr<geometry>>& get_geometries() const noexcept
+    {
+        return m_geometries;
+    }
+
+    const std::vector<std::unique_ptr<material>>& get_materials() const noexcept
+    {
+        return m_materials;
+    }
+
     void imgui_profiling(rdg_profiling* profiling);
 
 private:
