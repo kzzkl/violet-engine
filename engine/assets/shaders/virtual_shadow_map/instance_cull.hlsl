@@ -24,6 +24,8 @@ struct constant_data
 
     uint cluster_queue;
     uint cluster_queue_state;
+
+    uint visible_mesh_capacity;
 };
 PushConstant(constant_data, constant);
 
@@ -73,11 +75,11 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
     bool static_mesh = (mesh.flags & MESH_STATIC) != 0;
 
     uint draw_count = 0;
-    uint draw_queue[16];
+    uint draw_queue[MAX_DRAW_PER_INSTANCE];
 
     if (visible)
     {
-        for (uint i = 0; i < vsm_count && draw_count < 16; ++i)
+        for (uint i = 0; i < vsm_count && draw_count < MAX_DRAW_PER_INSTANCE; ++i)
         {
             uint vsm_id = visible_vsm_list[i];
             vsm_data vsm = vsms[vsm_id];
@@ -191,9 +193,12 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 
             for (uint i = 0; i < draw_count; ++i)
             {
-                visible.instance_offset = instance_offset + i;
-                visible.vsm_id = draw_queue[i];
-                visible_meshes[visible_offset + i] = visible;
+                if (visible_offset + i < constant.visible_mesh_capacity)
+                {
+                    visible.instance_offset = instance_offset + i;
+                    visible.vsm_id = draw_queue[i];
+                    visible_meshes[visible_offset + i] = visible;
+                }
             }
         }
     }

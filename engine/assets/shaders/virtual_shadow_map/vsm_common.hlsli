@@ -32,6 +32,8 @@ static const uint MAX_SHADOW_DRAWS_PER_BATCH = 1024 * 100;
 static const uint FINAL_SHADOW_MAP_LAYER = 0;
 static const uint STATIC_SHADOW_MAP_LAYER = 1;
 
+static const uint MAX_DRAW_PER_INSTANCE = 16;
+
 struct vsm_data
 {
     float4x4 matrix_v;

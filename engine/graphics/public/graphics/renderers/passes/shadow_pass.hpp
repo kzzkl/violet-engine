@@ -118,5 +118,7 @@ private:
 
     bool m_has_meshes{false};
     bool m_has_clusters{false};
+
+    std::uint32_t m_visible_mesh_capacity{0};
 };
 } // namespace violet

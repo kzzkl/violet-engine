@@ -291,6 +291,8 @@ struct vsm_instance_cull_cs : public shader_cs
 
         std::uint32_t cluster_queue;
         std::uint32_t cluster_queue_state;
+
+        std::uint32_t visible_mesh_capacity;
     };
 
     static constexpr parameter_layout parameters = {
@@ -693,19 +695,24 @@ void shadow_pass::add(render_graph& graph, const parameter& parameter)
 
     if (m_has_meshes)
     {
-        std::uint32_t mesh_count = shadow_batcher.get_instance_count(GEOMETRY_BATCH_DOMAIN_MESH);
-        mesh_count = math::next_power_of_two(mesh_count);
-        mesh_count = std::max(mesh_count * 2, 256u);
-
         struct vsm_visible_mesh
         {
             std::uint32_t instance_id;
             std::uint32_t instance_offset;
             std::uint32_t vsm_id;
         };
+
+        m_visible_mesh_capacity = shadow_batcher.get_instance_count(GEOMETRY_BATCH_DOMAIN_MESH);
+        m_visible_mesh_capacity =
+            math::next_power_of_two(m_visible_mesh_capacity * VSM_MAX_DRAW_PER_INSTANCE);
+        m_visible_mesh_capacity = std::clamp(
+            m_visible_mesh_capacity,
+            256u,
+            128u * 1024u * 1024u / static_cast<std::uint32_t>(sizeof(vsm_visible_mesh)));
+
         m_visible_meshes = graph.add_buffer(
             "VSM Visible Meshes",
-            std::min(mesh_count, max_draw_commands) * sizeof(vsm_visible_mesh),
+            m_visible_mesh_capacity * sizeof(vsm_visible_mesh),
             RHI_BUFFER_STORAGE);
         m_visible_mesh_indirect_args = graph.add_buffer(
             "VSM Visible Mesh Indirect Args",
@@ -716,11 +723,6 @@ void shadow_pass::add(render_graph& graph, const parameter& parameter)
             "VSM Section Batch Ranges",
             shadow_batcher.get_section_batch_capacity() * sizeof(vec2u),
             RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST);
-
-        std::uint32_t mesh_instance_count =
-            shadow_batcher.get_instance_count(GEOMETRY_BATCH_DOMAIN_MESH);
-        mesh_instance_count = math::next_power_of_two(mesh_instance_count);
-        mesh_instance_count = std::max(mesh_instance_count * 2, 256u);
 
         m_mesh_draw_commands = graph.add_buffer(
             "VSM Mesh Draw Commands",
@@ -738,7 +740,7 @@ void shadow_pass::add(render_graph& graph, const parameter& parameter)
         };
         m_mesh_draw_infos = graph.add_buffer(
             "VSM Mesh Draw Infos",
-            std::min(mesh_instance_count, max_draw_instances) * sizeof(vsm_mesh_draw_info),
+            std::min(m_visible_mesh_capacity, max_draw_instances) * sizeof(vsm_mesh_draw_info),
             RHI_BUFFER_STORAGE);
     }
 
@@ -1673,6 +1675,8 @@ void shadow_pass::instance_cull(render_graph& graph, const parameter& parameter)
         rdg_buffer_uav cluster_queue_state;
 
         std::uint32_t instance_count;
+
+        std::uint32_t visible_mesh_capacity;
     };
 
     graph.add_pass<pass_data>(
@@ -1729,6 +1733,8 @@ void shadow_pass::instance_cull(render_graph& graph, const parameter& parameter)
 
             data.instance_count =
                 graph.get_context().get_module<render_scene_mesh>().get_instance_count();
+
+            data.visible_mesh_capacity = m_visible_mesh_capacity;
         },
         [hzb_sampler = m_hzb_sampler](const pass_data& data, rdg_command& command)
         {
@@ -1752,6 +1758,7 @@ void shadow_pass::instance_cull(render_graph& graph, const parameter& parameter)
                 .vsm_bounds_buffer = data.vsm_bounds_buffer.get_bindless(),
                 .virtual_page_table = data.virtual_page_table.get_bindless(),
                 .visible_vsm_list = data.visible_vsm_list.get_bindless(),
+                .visible_mesh_capacity = data.visible_mesh_capacity,
             };
 
             if (use_occlusion)

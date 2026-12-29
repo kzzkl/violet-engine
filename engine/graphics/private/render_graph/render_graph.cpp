@@ -942,7 +942,11 @@ void render_graph::build_texture_barriers(const resource_entry& entry)
     for (const auto* reference : get_references(entry))
     {
         texture_slice curr_slice = {
-            .a = {reference->texture.layer, reference->texture.level},
+            .a =
+                {
+                    reference->texture.layer,
+                    reference->texture.level,
+                },
             .b =
                 {
                     reference->texture.layer + reference->texture.layer_count,

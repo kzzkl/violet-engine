@@ -10,7 +10,7 @@
         "max_candidate_clusters": 16777216,
         "enable_ray_tracing": false,
         "shadow": {
-            "coarse_page": true
+            "coarse_page": false
         },
         "release": {
             "enable_debug_utils": false

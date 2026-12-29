@@ -28,7 +28,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
     StructuredBuffer<vsm_data> vsms = ResourceDescriptorHeap[constant.vsm_buffer];
     vsm_data vsm = vsms[vsm_id];
 
-    if (vsm.cascade_index >= DIRECTIONAL_VSM_CASCADE_COUNT - DIRECTIONAL_VSM_CASCADE_COARSE_OFFSET)
+    if (vsm.cascade_index < DIRECTIONAL_VSM_CASCADE_COARSE_OFFSET)
     {
         return;
     }

@@ -35,4 +35,6 @@ static constexpr std::uint32_t VSM_MAX_SHADOW_DRAWS_PER_FRAME = 1024 * 1024;
 
 static constexpr std::uint32_t VSM_FINAL_SHADOW_MAP_LAYER = 0;
 static constexpr std::uint32_t VSM_STATIC_SHADOW_MAP_LAYER = 1;
+
+static constexpr std::uint32_t VSM_MAX_DRAW_PER_INSTANCE = 16;
 } // namespace violet
