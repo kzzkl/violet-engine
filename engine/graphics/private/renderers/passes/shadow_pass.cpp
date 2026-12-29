@@ -50,31 +50,13 @@ struct vsm_light_cull_cs : public shader_cs
         std::uint32_t virtual_page_indirect_args;
         std::uint32_t camera_id;
         std::uint32_t vsm_clipmap_buffer;
+        std::uint32_t vsm_bounds_buffer;
     };
 
     static constexpr parameter_layout parameters = {
         {.space = 0, .desc = bindless},
         {.space = 1, .desc = scene},
         {.space = 2, .desc = camera},
-    };
-};
-
-struct vsm_clear_page_table_cs : public shader_cs
-{
-    static constexpr std::string_view path =
-        "assets/shaders/virtual_shadow_map/clear_page_table.hlsl";
-
-    struct constant_data
-    {
-        std::uint32_t visible_vsm_list;
-        std::uint32_t virtual_page_table;
-        std::uint32_t vsm_buffer;
-        std::uint32_t vsm_bounds_buffer;
-        std::uint32_t render_coarse_page;
-    };
-
-    static constexpr parameter_layout parameters = {
-        {.space = 0, .desc = bindless},
     };
 };
 
@@ -102,42 +84,6 @@ struct vsm_mark_visible_pages_cs : public shader_cs
     };
 };
 
-struct vsm_mark_resident_pages_cs : public shader_cs
-{
-    static constexpr std::string_view path =
-        "assets/shaders/virtual_shadow_map/mark_resident_pages.hlsl";
-
-    struct constant_data
-    {
-        std::uint32_t virtual_page_table;
-        std::uint32_t physical_page_table;
-        std::uint32_t vsm_buffer;
-        std::uint32_t frame;
-    };
-
-    static constexpr parameter_layout parameters = {
-        {.space = 0, .desc = bindless},
-    };
-};
-
-struct vsm_mark_cache_dirty_pages_cs : public shader_cs
-{
-    static constexpr std::string_view path =
-        "assets/shaders/virtual_shadow_map/mark_cache_dirty_pages.hlsl";
-
-    struct constant_data
-    {
-        std::uint32_t vsm_buffer;
-        std::uint32_t physical_page_table;
-        std::uint32_t invalidation_regions_buffer;
-        std::uint32_t invalidation_region_count;
-    };
-
-    static constexpr parameter_layout parameters = {
-        {.space = 0, .desc = bindless},
-    };
-};
-
 struct vsm_build_dispatch_args_cs : public shader_cs
 {
     static constexpr std::string_view path =
@@ -151,6 +97,7 @@ struct vsm_build_dispatch_args_cs : public shader_cs
         std::uint32_t visible_virtual_page_indirect_args;
         std::uint32_t visible_virtual_page_texels_indirect_args;
         std::uint32_t virtual_page_table;
+        std::uint32_t physical_page_table;
     };
 
     static constexpr parameter_layout parameters = {
@@ -848,7 +795,7 @@ void shadow_pass::add(render_graph& graph, const parameter& parameter)
             RHI_BUFFER_STORAGE);
     }
 
-    std::uint32_t geometry_batch_count =
+    auto geometry_batch_count =
         static_cast<std::uint32_t>(shadow_batcher.get_geometry_batches().size());
 
     m_draw_counts = graph.add_buffer(
@@ -856,34 +803,8 @@ void shadow_pass::add(render_graph& graph, const parameter& parameter)
         math::next_power_of_two(geometry_batch_count) * sizeof(std::uint32_t),
         RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT | RHI_BUFFER_TRANSFER_DST);
 
-    // // Draw buffer for static and dynamic instances.
-    // std::uint32_t draw_command_count =
-    //     math::next_power_of_two(shadow_batches.get_max_batch_draw_call_count()) * 2;
-    // m_batch_count = math::next_power_of_two(shadow_batches.get_batch_count());
-
-    // m_draw_commands = graph.add_buffer(
-    //     "VSM Draw Buffer",
-    //     sizeof(shader::draw_command) * draw_command_count,
-    //     RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT);
-
-    // m_draw_infos = graph.add_buffer(
-    //     "VSM Draw Info Buffer",
-    //     sizeof(vec4u) *
-    //         VSM_MAX_SHADOW_DRAWS_PER_FRAME, // x: vsm id, y: instance id, z: cluster id, w:
-    //         unused.
-    //     RHI_BUFFER_STORAGE);
-
-    // m_cluster_queue = graph.add_buffer(
-    //     "VSM Cluster Queue",
-    //     graphics_config::get_max_candidate_cluster_count() * sizeof(vec3u),
-    //     RHI_BUFFER_STORAGE);
-    // m_cluster_queue_state =
-    //     graph.add_buffer("VSM Cluster Queue State", 6 * sizeof(std::uint32_t),
-    //     RHI_BUFFER_STORAGE);
-
     prepare(graph, parameter);
     light_cull(graph, parameter);
-    clear_page_table(graph, parameter);
     mark_visible_pages(graph, parameter);
 
     if (parameter.render_coarse_page)
@@ -891,8 +812,6 @@ void shadow_pass::add(render_graph& graph, const parameter& parameter)
         mark_coarse_pages(graph, parameter);
     }
 
-    mark_cache_dirty_pages(graph, parameter);
-    mark_resident_pages(graph, parameter);
     build_dispatch_args(graph, parameter);
     update_lru(graph, parameter);
     allocate_pages(graph, parameter);
@@ -1109,6 +1028,7 @@ void shadow_pass::light_cull(render_graph& graph, const parameter& parameter)
         rdg_buffer_uav virtual_page_indirect_args;
         std::uint32_t camera_id;
         rdg_buffer_srv vsm_clipmap_buffer;
+        rdg_buffer_uav vsm_bounds_buffer;
     };
 
     graph.add_pass<pass_data>(
@@ -1131,6 +1051,8 @@ void shadow_pass::light_cull(render_graph& graph, const parameter& parameter)
             data.camera_id = graph.get_context().get_camera().id;
             data.vsm_clipmap_buffer =
                 pass.add_buffer_srv(parameter.vsm_clipmap_buffer, RHI_PIPELINE_STAGE_COMPUTE);
+            data.vsm_bounds_buffer =
+                pass.add_buffer_uav(m_vsm_bounds_buffer, RHI_PIPELINE_STAGE_COMPUTE);
         },
         [](const pass_data& data, rdg_command& command)
         {
@@ -1150,6 +1072,7 @@ void shadow_pass::light_cull(render_graph& graph, const parameter& parameter)
                     .virtual_page_indirect_args = data.virtual_page_indirect_args.get_bindless(),
                     .camera_id = data.camera_id,
                     .vsm_clipmap_buffer = data.vsm_clipmap_buffer.get_bindless(),
+                    .vsm_bounds_buffer = data.vsm_bounds_buffer.get_bindless(),
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
@@ -1157,59 +1080,6 @@ void shadow_pass::light_cull(render_graph& graph, const parameter& parameter)
             command.set_parameter(2, RDG_PARAMETER_CAMERA);
 
             command.dispatch_1d(data.shadow_light_count);
-        });
-}
-
-void shadow_pass::clear_page_table(render_graph& graph, const parameter& parameter)
-{
-    struct pass_data
-    {
-        rdg_buffer_srv visible_vsm_list;
-        rdg_buffer_uav virtual_page_table;
-        rdg_buffer_srv vsm_buffer;
-        rdg_buffer_uav vsm_bounds_buffer;
-        rdg_buffer_ref virtual_page_indirect_args;
-        bool render_coarse_page;
-    };
-
-    graph.add_pass<pass_data>(
-        "VSM Clear Page Table",
-        RDG_PASS_COMPUTE,
-        [&](pass_data& data, rdg_pass& pass)
-        {
-            data.visible_vsm_list =
-                pass.add_buffer_srv(m_visible_vsm_list, RHI_PIPELINE_STAGE_COMPUTE);
-            data.virtual_page_table =
-                pass.add_buffer_uav(parameter.virtual_page_table, RHI_PIPELINE_STAGE_COMPUTE);
-            data.vsm_buffer = pass.add_buffer_srv(parameter.vsm_buffer, RHI_PIPELINE_STAGE_COMPUTE);
-            data.vsm_bounds_buffer =
-                pass.add_buffer_uav(m_vsm_bounds_buffer, RHI_PIPELINE_STAGE_COMPUTE);
-            data.virtual_page_indirect_args = pass.add_buffer(
-                m_virtual_page_indirect_args,
-                RHI_PIPELINE_STAGE_DRAW_INDIRECT,
-                RHI_ACCESS_INDIRECT_COMMAND_READ);
-            data.render_coarse_page = parameter.render_coarse_page;
-        },
-        [](const pass_data& data, rdg_command& command)
-        {
-            auto& device = render_device::instance();
-
-            command.set_pipeline({
-                .compute_shader = device.get_shader<vsm_clear_page_table_cs>(),
-            });
-
-            command.set_constant(
-                vsm_clear_page_table_cs::constant_data{
-                    .visible_vsm_list = data.visible_vsm_list.get_bindless(),
-                    .virtual_page_table = data.virtual_page_table.get_bindless(),
-                    .vsm_buffer = data.vsm_buffer.get_bindless(),
-                    .vsm_bounds_buffer = data.vsm_bounds_buffer.get_bindless(),
-                    .render_coarse_page = data.render_coarse_page,
-                });
-
-            command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-
-            command.dispatch_indirect(data.virtual_page_indirect_args.get_rhi());
         });
 }
 
@@ -1299,7 +1169,7 @@ void shadow_pass::mark_coarse_pages(render_graph& graph, const parameter& parame
             data.virtual_page_table =
                 pass.add_buffer_uav(parameter.virtual_page_table, RHI_PIPELINE_STAGE_COMPUTE);
 
-            data.vsm_count = graph.get_context().get_module<render_scene_shadow>().get_vsm_count();
+            data.vsm_count = parameter.vsm_count;
         },
         [](const pass_data& data, rdg_command& command)
         {
@@ -1324,99 +1194,6 @@ void shadow_pass::mark_coarse_pages(render_graph& graph, const parameter& parame
         });
 }
 
-void shadow_pass::mark_resident_pages(render_graph& graph, const parameter& parameter)
-{
-    struct pass_data
-    {
-        rdg_buffer_uav virtual_page_table;
-        rdg_buffer_uav physical_page_table;
-        rdg_buffer_srv vsm_buffer;
-    };
-
-    graph.add_pass<pass_data>(
-        "VSM Mark Resident Pages",
-        RDG_PASS_COMPUTE,
-        [&](pass_data& data, rdg_pass& pass)
-        {
-            data.virtual_page_table =
-                pass.add_buffer_uav(parameter.virtual_page_table, RHI_PIPELINE_STAGE_COMPUTE);
-            data.physical_page_table =
-                pass.add_buffer_uav(parameter.physical_page_table, RHI_PIPELINE_STAGE_COMPUTE);
-            data.vsm_buffer = pass.add_buffer_srv(parameter.vsm_buffer, RHI_PIPELINE_STAGE_COMPUTE);
-        },
-        [](const pass_data& data, rdg_command& command)
-        {
-            auto& device = render_device::instance();
-
-            command.set_pipeline({
-                .compute_shader = device.get_shader<vsm_mark_resident_pages_cs>(),
-            });
-
-            command.set_constant(
-                vsm_mark_resident_pages_cs::constant_data{
-                    .virtual_page_table = data.virtual_page_table.get_bindless(),
-                    .physical_page_table = data.physical_page_table.get_bindless(),
-                    .vsm_buffer = data.vsm_buffer.get_bindless(),
-                    .frame = device.get_frame_count(),
-                });
-
-            command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-
-            command.dispatch_1d(VSM_PHYSICAL_PAGE_TABLE_PAGE_COUNT);
-        });
-}
-
-void shadow_pass::mark_cache_dirty_pages(render_graph& graph, const parameter& parameter)
-{
-    const auto& shadow_module = graph.get_context().get_module<render_scene_shadow>();
-
-    if (shadow_module.get_invalidation_region_count() == 0)
-    {
-        return;
-    }
-
-    struct pass_data
-    {
-        rdg_buffer_srv vsm_buffer;
-        rdg_buffer_uav physical_page_table;
-        rhi_buffer_srv* invalidation_regions_buffer;
-        std::uint32_t invalidation_region_count;
-    };
-
-    graph.add_pass<pass_data>(
-        "VSM Mark Cache Dirty Pages",
-        RDG_PASS_COMPUTE,
-        [&](pass_data& data, rdg_pass& pass)
-        {
-            data.vsm_buffer = pass.add_buffer_srv(parameter.vsm_buffer, RHI_PIPELINE_STAGE_COMPUTE);
-            data.physical_page_table =
-                pass.add_buffer_uav(parameter.physical_page_table, RHI_PIPELINE_STAGE_COMPUTE);
-            data.invalidation_regions_buffer =
-                shadow_module.get_invalidation_regions_buffer()->get_srv();
-            data.invalidation_region_count = shadow_module.get_invalidation_region_count();
-        },
-        [](const pass_data& data, rdg_command& command)
-        {
-            auto& device = render_device::instance();
-
-            command.set_pipeline({
-                .compute_shader = device.get_shader<vsm_mark_cache_dirty_pages_cs>(),
-            });
-
-            command.set_constant(
-                vsm_mark_cache_dirty_pages_cs::constant_data{
-                    .vsm_buffer = data.vsm_buffer.get_bindless(),
-                    .physical_page_table = data.physical_page_table.get_bindless(),
-                    .invalidation_regions_buffer = data.invalidation_regions_buffer->get_bindless(),
-                    .invalidation_region_count = data.invalidation_region_count,
-                });
-
-            command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-
-            command.dispatch_1d(VSM_PHYSICAL_PAGE_TABLE_PAGE_COUNT);
-        });
-}
-
 void shadow_pass::build_dispatch_args(render_graph& graph, const parameter& parameter)
 {
     struct pass_data
@@ -1426,7 +1203,10 @@ void shadow_pass::build_dispatch_args(render_graph& graph, const parameter& para
         rdg_buffer_uav visible_virtual_page_list;
         rdg_buffer_uav visible_virtual_page_indirect_args;
         rdg_buffer_uav visible_virtual_page_texels_indirect_args;
+
         rdg_buffer_srv virtual_page_table;
+        rdg_buffer_uav physical_page_table;
+
         rdg_buffer_ref virtual_page_indirect_args;
     };
 
@@ -1446,8 +1226,11 @@ void shadow_pass::build_dispatch_args(render_graph& graph, const parameter& para
             data.visible_virtual_page_texels_indirect_args = pass.add_buffer_uav(
                 m_visible_virtual_page_texels_indirect_args,
                 RHI_PIPELINE_STAGE_COMPUTE);
+
             data.virtual_page_table =
                 pass.add_buffer_srv(parameter.virtual_page_table, RHI_PIPELINE_STAGE_COMPUTE);
+            data.physical_page_table =
+                pass.add_buffer_uav(parameter.physical_page_table, RHI_PIPELINE_STAGE_COMPUTE);
 
             data.virtual_page_indirect_args = pass.add_buffer(
                 m_virtual_page_indirect_args,
@@ -1471,6 +1254,7 @@ void shadow_pass::build_dispatch_args(render_graph& graph, const parameter& para
                     .visible_virtual_page_texels_indirect_args =
                         data.visible_virtual_page_texels_indirect_args.get_bindless(),
                     .virtual_page_table = data.virtual_page_table.get_bindless(),
+                    .physical_page_table = data.physical_page_table.get_bindless(),
                 });
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
             command.dispatch_indirect(data.virtual_page_indirect_args.get_rhi());

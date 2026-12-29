@@ -155,7 +155,13 @@ bool graphics_system::initialize(const dictionary& config)
     m_frame_fence = device.create_fence();
     m_update_fence = device.create_fence();
 
-    m_vsm_manager = std::make_unique<vsm_manager>();
+    bool enable_coarse_page = true;
+    if (config.contains("shadow") && config["shadow"].contains("coarse_page"))
+    {
+        enable_coarse_page = config["shadow"]["coarse_page"];
+    }
+
+    m_vsm_manager = std::make_unique<vsm_manager>(enable_coarse_page);
     m_scene_manager = std::make_unique<render_scene_manager>(m_vsm_manager.get());
 
     m_global_uploader = std::make_unique<gpu_buffer_uploader>(4ull * 1024 * 1024);
@@ -365,6 +371,8 @@ void graphics_system::update_scene_data(std::vector<execute_batch>& batches)
             scene.update(graph);
         });
 
+    m_vsm_manager->update(graph);
+
     if (graph.is_empty())
     {
         return;
@@ -378,7 +386,7 @@ void graphics_system::update_scene_data(std::vector<execute_batch>& batches)
     batch.commands.push_back(command);
     batch.wait_fences.push_back({
         .fence = m_update_fence.get(),
-        .stages = RHI_PIPELINE_STAGE_TRANSFER,
+        .stages = RHI_PIPELINE_STAGE_TRANSFER | RHI_PIPELINE_STAGE_COMPUTE,
         .value = m_update_fence_value,
     });
     batch.signal_fences.push_back({

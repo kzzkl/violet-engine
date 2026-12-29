@@ -24,7 +24,7 @@ ConstantBuffer<scene_data> scene : register(b0, space1);
 ConstantBuffer<camera_data> camera : register(b0, space2);
 
 // http://filmicworlds.com/blog/visibility-buffer-rendering-with-material-graphs/
-barycentric_deriv calculate_full_bary(float4 pt0, float4 pt1, float4 pt2, float2 ndc, float2 extent)
+barycentric_deriv calculate_full_bary(float4 pt0, float4 pt1, float4 pt2, float2 ndc, float2 extent, out bool is_front_face)
 {
     barycentric_deriv ret = (barycentric_deriv)0;
 
@@ -34,7 +34,11 @@ barycentric_deriv calculate_full_bary(float4 pt0, float4 pt1, float4 pt2, float2
     float2 ndc1 = pt1.xy * inv_w.y;
     float2 ndc2 = pt2.xy * inv_w.z;
 
-    float inv_det = rcp(determinant(float2x2(ndc2 - ndc1, ndc0 - ndc1)));
+    float det = determinant(float2x2(ndc2 - ndc1, ndc0 - ndc1));
+    float w_sign = (pt0.w < 0.0 ? -1.0 : 1.0) * (pt1.w < 0.0 ? -1.0 : 1.0) * (pt2.w < 0.0 ? -1.0 : 1.0);
+    is_front_face = (det * w_sign) > 0.0;
+
+    float inv_det = rcp(det);
     ret.ddx = float3(ndc1.y - ndc2.y, ndc2.y - ndc0.y, ndc0.y - ndc1.y) * inv_det * inv_w;
     ret.ddy = float3(ndc2.x - ndc1.x, ndc0.x - ndc2.x, ndc1.x - ndc0.x) * inv_det * inv_w;
     float ddx_sum = dot(ret.ddx, float3(1, 1, 1));
@@ -72,7 +76,8 @@ void initialize_interpolation(
     float2 extent,
     float4x4 matrix_vp,
     out float2 ddx,
-    out float2 ddy)
+    out float2 ddy,
+    out bool is_front_face)
 {
     mesh.triangle_indexes = primitive_indexes;
 
@@ -91,7 +96,7 @@ void initialize_interpolation(
     float4 p2_cs = mul(matrix_vp, mul(matrix_m, float4(p2, 1.0)));
 
     float2 pixel_ndc = (coord + 0.5) / extent * float2(2.0, -2.0) + float2(-1.0, 1.0);
-    mesh.deriv = calculate_full_bary(p0_cs, p1_cs, p2_cs, pixel_ndc, extent);
+    mesh.deriv = calculate_full_bary(p0_cs, p1_cs, p2_cs, pixel_ndc, extent, is_front_face);
 
     mesh.position = mesh.interpolate<float3>(p0, p1, p2);
 
@@ -207,7 +212,8 @@ void cs_main(uint3 gtid : SV_GroupThreadID, uint3 gid : SV_GroupID)
             index_buffer[index_offset + 2]);
     }
 
-    initialize_interpolation(mesh, triangle_indexes, float2(coord), float2(width, height), camera.matrix_vp, context.ddx, context.ddy);
+    bool is_front_face;
+    initialize_interpolation(mesh, triangle_indexes, float2(coord), float2(width, height), camera.matrix_vp, context.ddx, context.ddy, is_front_face);
 
     material_data material = load_material<material_data>(scene.material_buffer, mesh.get_material_address());
     if (material.common.get_resolve_id() != resolve_id)
@@ -217,6 +223,11 @@ void cs_main(uint3 gtid : SV_GroupThreadID, uint3 gid : SV_GroupID)
 
     material::varying varying = material.data.evaluate_varying(context, mesh);
     surface surface = material.data.evaluate_surface(context, varying);
+
+    if (!is_front_face)
+    {
+        surface.normal_ws = -surface.normal_ws;
+    }
 
     gbuffer gbuffer;
     gbuffer.albedo = surface.albedo;

@@ -11,6 +11,7 @@ struct constant_data
     uint virtual_pages_indirect_args;
     uint camera_id;
     uint vsm_clipmap_buffer;
+    uint vsm_bounds_buffer;
 };
 PushConstant(constant_data, constant);
 
@@ -51,9 +52,14 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
         uint vsm_index = 0;
         InterlockedAdd(vsm_info[0].visible_vsm_count, 16, vsm_index);
 
+        RWStructuredBuffer<vsm_bounds> vsm_bounds = ResourceDescriptorHeap[constant.vsm_bounds_buffer];
+
         for (uint i = 0; i < 16; ++i)
         {
             visible_vsm_list[vsm_index + i] = vsm_id + i;
+
+            vsm_bounds[vsm_id + i].required_bounds = uint4(VIRTUAL_PAGE_TABLE_SIZE, VIRTUAL_PAGE_TABLE_SIZE, 0, 0);
+            vsm_bounds[vsm_id + i].invalidated_bounds = uint4(VIRTUAL_PAGE_TABLE_SIZE, VIRTUAL_PAGE_TABLE_SIZE, 0, 0);
         }
 
         InterlockedAdd(virtual_pages_indirect_args[0].z, 16);

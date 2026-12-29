@@ -23,6 +23,7 @@ public:
         rdg_buffer* shadow_light_buffer;
 
         rdg_buffer* vsm_buffer{nullptr};
+        std::uint32_t vsm_count;
 
         rdg_buffer* virtual_page_table{nullptr};
         rdg_buffer* physical_page_table{nullptr};
@@ -53,11 +54,8 @@ public:
 private:
     void prepare(render_graph& graph, const parameter& parameter);
     void light_cull(render_graph& graph, const parameter& parameter);
-    void clear_page_table(render_graph& graph, const parameter& parameter);
     void mark_visible_pages(render_graph& graph, const parameter& parameter);
     void mark_coarse_pages(render_graph& graph, const parameter& parameter);
-    void mark_resident_pages(render_graph& graph, const parameter& parameter);
-    void mark_cache_dirty_pages(render_graph& graph, const parameter& parameter);
     void build_dispatch_args(render_graph& graph, const parameter& parameter);
     void update_lru(render_graph& graph, const parameter& parameter);
     void allocate_pages(render_graph& graph, const parameter& parameter);

@@ -26,24 +26,24 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
         return;
     }
 
+    physical_page.flags &= ~PHYSICAL_PAGE_FLAG_REQUEST;
+
     StructuredBuffer<vsm_data> vsms = ResourceDescriptorHeap[constant.vsm_buffer];
     vsm_data vsm = vsms[physical_page.vsm_id];
 
     if (vsm.cache_epoch == constant.frame)
     {
-        physical_page.flags &= ~(PHYSICAL_PAGE_FLAG_REQUEST | PHYSICAL_PAGE_FLAG_RESIDENT);
+        physical_page.flags &= ~PHYSICAL_PAGE_FLAG_RESIDENT;
         physical_page_table[physical_page_index] = physical_page.pack();
         return;
     }
 
     int2 virtual_page_coord = physical_page.virtual_page_coord - vsm.page_coord;
 
-    if (virtual_page_coord.x >= VIRTUAL_PAGE_TABLE_SIZE || virtual_page_coord.y >= VIRTUAL_PAGE_TABLE_SIZE ||
-        virtual_page_coord.x < 0 || virtual_page_coord.y < 0)
-    {
-        physical_page.flags &= ~PHYSICAL_PAGE_FLAG_REQUEST;
-    }
-    else
+    if (virtual_page_coord.x < VIRTUAL_PAGE_TABLE_SIZE &&
+        virtual_page_coord.y < VIRTUAL_PAGE_TABLE_SIZE &&
+        virtual_page_coord.x >= 0 &&
+        virtual_page_coord.y >= 0)
     {
         RWStructuredBuffer<uint> virtual_page_table = ResourceDescriptorHeap[constant.virtual_page_table];
         uint page_index = get_virtual_page_index(physical_page.vsm_id, virtual_page_coord);
@@ -51,15 +51,6 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
         vsm_virtual_page virtual_page = vsm_virtual_page::unpack(virtual_page_table[page_index]);
         virtual_page.physical_page_coord = get_physical_page_coord(physical_page_index);
         virtual_page.flags |= VIRTUAL_PAGE_FLAG_RESIDENT;
-
-        if ((virtual_page.flags & VIRTUAL_PAGE_FLAG_VISIBLE) == 0)
-        {
-            physical_page.flags &= ~PHYSICAL_PAGE_FLAG_REQUEST;
-        }
-        else
-        {
-            physical_page.flags |= PHYSICAL_PAGE_FLAG_REQUEST;
-        }
 
         virtual_page_table[page_index] = virtual_page.pack();
     }

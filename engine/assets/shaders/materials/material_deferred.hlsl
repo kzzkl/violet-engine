@@ -72,7 +72,7 @@ struct fs_output
     float3 emissive : SV_TARGET3;
 };
 
-fs_output fs_main(vs_output input)
+fs_output fs_main(vs_output input, bool is_front_face : SV_IsFrontFace)
 {
 #ifdef SHADER_VARIANT_OPACITY_CUTOFF
     Texture2D<float4> opacity_mask = ResourceDescriptorHeap[input.opacity_mask];
@@ -89,6 +89,11 @@ fs_output fs_main(vs_output input)
     material material_data = load_material_data<material>(scene.material_buffer, input.material_address);
 
     surface surface = material_data.evaluate_surface(context, input.varying);
+
+    if (!is_front_face)
+    {
+        surface.normal_ws = -surface.normal_ws;
+    }
 
     gbuffer gbuffer;
     gbuffer.albedo = surface.albedo;

@@ -361,39 +361,6 @@ void deferred_renderer::prepare_rdg_resources(render_graph& graph)
         RHI_FORMAT_D32_FLOAT,
         RHI_TEXTURE_DEPTH_STENCIL | RHI_TEXTURE_SHADER_RESOURCE);
 
-    const auto& shadow_module = context.get_module<render_scene_shadow>();
-
-    m_shadow_light_buffer =
-        graph.add_buffer("Shadow Light Buffer", shadow_module.get_shadow_light_buffer());
-
-    m_vsm_buffer = graph.add_buffer("VSM Buffer", shadow_module.get_vsm_buffer());
-
-    m_vsm_virtual_page_table =
-        graph.add_buffer("VSM Page Table", shadow_module.get_virtual_page_table());
-    m_vsm_physical_page_table =
-        graph.add_buffer("VSM Physical Page Table", shadow_module.get_physical_page_table());
-
-    m_vsm_physical_shadow_map = graph.add_texture(
-        "VSM Physical Shadow Map",
-        shadow_module.get_physical_shadow_map(),
-        RHI_TEXTURE_LAYOUT_GENERAL,
-        RHI_TEXTURE_LAYOUT_GENERAL);
-    m_vsm_clipmap_buffer =
-        graph.add_buffer("VSM Clipmap Buffer", shadow_module.get_clipmap_buffer());
-
-    if (shadow_module.get_hzb() != nullptr)
-    {
-        m_vsm_hzb = graph.add_texture(
-            "VSM HZB",
-            shadow_module.get_hzb(),
-            RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
-            RHI_TEXTURE_LAYOUT_SHADER_RESOURCE);
-    }
-    else
-    {
-        m_vsm_hzb = nullptr;
-    }
-
     if (m_debug_mode != DEBUG_MODE_NONE)
     {
         m_debug_output = graph.add_texture(
@@ -514,6 +481,40 @@ void deferred_renderer::add_shadow_pass(render_graph& graph)
     auto* vsm = get_feature<vsm_feature>();
     auto* shadow = get_feature<shadow_feature>();
 
+    const auto& shadow_module = graph.get_context().get_module<render_scene_shadow>();
+
+    auto vsm_resource = shadow_module.acquire_vsm_resource();
+
+    m_shadow_light_buffer =
+        graph.add_buffer("Shadow Light Buffer", shadow_module.get_shadow_light_buffer());
+
+    m_vsm_buffer = graph.add_buffer("VSM Buffer", vsm_resource.vsm_buffer);
+
+    m_vsm_virtual_page_table = graph.add_buffer("VSM Page Table", vsm_resource.virtual_page_table);
+    m_vsm_physical_page_table =
+        graph.add_buffer("VSM Physical Page Table", vsm_resource.physical_page_table);
+
+    m_vsm_physical_shadow_map = graph.add_texture(
+        "VSM Physical Shadow Map",
+        vsm_resource.physical_shadow_map,
+        RHI_TEXTURE_LAYOUT_GENERAL,
+        RHI_TEXTURE_LAYOUT_GENERAL);
+    m_vsm_clipmap_buffer =
+        graph.add_buffer("VSM Clipmap Buffer", shadow_module.get_clipmap_buffer());
+
+    if (vsm_resource.vsm_hzb != nullptr)
+    {
+        m_vsm_hzb = graph.add_texture(
+            "VSM HZB",
+            vsm_resource.vsm_hzb,
+            RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
+            RHI_TEXTURE_LAYOUT_SHADER_RESOURCE);
+    }
+    else
+    {
+        m_vsm_hzb = nullptr;
+    }
+
     shadow_pass::debug_mode debug_mode = shadow_pass::DEBUG_MODE_NONE;
     switch (m_debug_mode)
     {
@@ -540,17 +541,18 @@ void deferred_renderer::add_shadow_pass(render_graph& graph)
         .depth_buffer = m_depth_buffer,
         .shadow_light_buffer = m_shadow_light_buffer,
         .vsm_buffer = m_vsm_buffer,
+        .vsm_count = vsm_resource.vsm_count,
         .virtual_page_table = m_vsm_virtual_page_table,
         .physical_page_table = m_vsm_physical_page_table,
         .physical_shadow_map = m_vsm_physical_shadow_map,
         .hzb = m_vsm_hzb,
         .vsm_clipmap_buffer = m_vsm_clipmap_buffer,
-        .lru_state = graph.add_buffer("VSM LRU State", vsm->get_lru_state()),
-        .lru_buffer = graph.add_buffer("VSM LRU Buffer", vsm->get_lru_buffer()),
-        .lru_curr_index = vsm->get_curr_lru_index(),
-        .lru_prev_index = vsm->get_prev_lru_index(),
+        .lru_state = graph.add_buffer("VSM LRU State", vsm_resource.lru_state),
+        .lru_buffer = graph.add_buffer("VSM LRU Buffer", vsm_resource.lru_buffer),
+        .lru_curr_index = vsm_resource.curr_lru_index,
+        .lru_prev_index = vsm_resource.prev_lru_index,
         .render_page_budget = shadow->render_page_budget,
-        .render_coarse_page = shadow->render_coarse_page,
+        .render_coarse_page = vsm_resource.render_coarse_page,
         .slope_depth_bias_scale = shadow->slope_depth_bias_scale,
         .max_slope_depth_bias = shadow->max_slope_depth_bias,
         .debug_mode = debug_mode,

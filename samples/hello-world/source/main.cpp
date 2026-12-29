@@ -168,9 +168,6 @@ public:
                     "hello_world.default_settings.generate_proxy in hello-world.json.";
         }
 
-        m_renderer_type =
-            m_path_tracing_available ? renderer_type::PATH_TRACING : renderer_type::RASTERIZER;
-
         auto& main_camera = world.get_component<camera_component>(get_camera());
         main_camera.renderer = create_renderer(m_renderer_type);
 
@@ -276,7 +273,7 @@ private:
         ImGui::Begin("Hello World");
 
         static float smoothed_fps = 0.0f;
-        smoothed_fps = std::lerp(smoothed_fps, 1.0f / ImGui::GetIO().DeltaTime, 0.05f);
+        smoothed_fps = std::lerp(smoothed_fps, 1.0f / ImGui::GetIO().DeltaTime, 0.1f);
 
         ImGui::Text("FPS: %.1f", smoothed_fps);
 
@@ -692,8 +689,6 @@ private:
                     int render_page_budget = static_cast<int>(shadow->render_page_budget);
                     ImGui::SliderInt("Render Page Budget", &render_page_budget, 0, 64);
                     shadow->render_page_budget = static_cast<std::uint32_t>(render_page_budget);
-
-                    ImGui::Checkbox("Render Coarse Page", &shadow->render_coarse_page);
                 }
             }
 

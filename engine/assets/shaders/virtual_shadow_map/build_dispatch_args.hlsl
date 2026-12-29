@@ -9,6 +9,7 @@ struct constant_data
     uint visible_virtual_page_indirect_args;
     uint visible_virtual_page_texels_indirect_args;
     uint virtual_page_table;
+    uint physical_page_table;
 };
 PushConstant(constant_data, constant);
 
@@ -66,5 +67,12 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
     {
         RWStructuredBuffer<uint> visible_virtual_page_list = ResourceDescriptorHeap[constant.visible_virtual_page_list];
         visible_virtual_page_list[gs_visible_virtual_page_offset + group_index] = gs_visible_virtual_page[group_index];
+    }
+
+    if ((virtual_page.flags & VIRTUAL_PAGE_FLAG_VISIBLE) && (virtual_page.flags & VIRTUAL_PAGE_FLAG_RESIDENT))
+    {
+        RWStructuredBuffer<uint4> physical_page_table = ResourceDescriptorHeap[constant.physical_page_table];
+        uint physical_page_index = get_physical_page_index(virtual_page.physical_page_coord);
+        physical_page_table[physical_page_index].w |= PHYSICAL_PAGE_FLAG_REQUEST;
     }
 }
