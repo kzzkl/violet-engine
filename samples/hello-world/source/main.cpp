@@ -263,6 +263,7 @@ private:
 
         camera.renderer = std::move(new_renderer);
         m_renderer_type = type;
+        reset_frame_stats();
     }
 
     void tick() override
@@ -272,10 +273,22 @@ private:
 
         ImGui::Begin("Hello World");
 
-        static float smoothed_fps = 0.0f;
-        smoothed_fps = std::lerp(smoothed_fps, 1.0f / ImGui::GetIO().DeltaTime, 0.1f);
+        const auto& stats = get_frame_stats().get_snapshot();
+        if (stats.sample_count > 0)
+        {
+            ImGui::Text("FPS: %.1f (%.2f ms)", stats.fps, stats.frame_time_ms);
+            ImGui::TextDisabled(
+                "Avg: %.1f | 1%% Low: %.1f | 0.1%% Low: %.1f",
+                stats.avg_fps,
+                stats.low_1_percent_fps,
+                stats.low_0_1_percent_fps);
+        }
+        else
+        {
+            ImGui::TextDisabled("FPS: --");
+        }
 
-        ImGui::Text("FPS: %.1f", smoothed_fps);
+        ImGui::Checkbox("Frame Rate Panel", &m_show_frame_stats);
 
         ImGui::SeparatorText("Renderer");
 
@@ -1019,6 +1032,8 @@ private:
         }
 
         ImGui::End();
+
+        imgui_frame_stats(&m_show_frame_stats);
     }
 
     renderer_type m_renderer_type{renderer_type::RASTERIZER};
@@ -1028,6 +1043,7 @@ private:
     bool m_proxy_available{false};
     bool m_distance_field_available{false};
     bool m_show_proxy{false};
+    bool m_show_frame_stats{false};
 
     std::vector<entity> m_roots;
 

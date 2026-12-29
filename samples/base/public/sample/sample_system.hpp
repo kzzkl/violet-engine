@@ -4,6 +4,7 @@
 #include "graphics/geometry.hpp"
 #include "graphics/material.hpp"
 #include "graphics/resources/texture.hpp"
+#include "sample/frame_stats.hpp"
 
 namespace violet
 {
@@ -58,11 +59,32 @@ protected:
         return m_materials;
     }
 
+    frame_stats& get_frame_stats() noexcept
+    {
+        return m_frame_stats;
+    }
+
+    const frame_stats& get_frame_stats() const noexcept
+    {
+        return m_frame_stats;
+    }
+
+    void reset_frame_stats();
+
     void imgui_profiling(rdg_profiling* profiling);
+    void imgui_frame_stats(bool* open = nullptr);
 
 private:
+    enum class frame_stats_graph_mode
+    {
+        FPS,
+        FRAME_TIME,
+        BOTH,
+    };
+
     virtual void tick() {}
 
+    void update_frame_stats();
     void initialize_render();
     void initialize_scene(std::string_view skybox_path);
 
@@ -76,5 +98,9 @@ private:
     rhi_ptr<rhi_swapchain> m_swapchain;
 
     application* m_app{nullptr};
+
+    frame_stats m_frame_stats;
+    std::uint32_t m_skip_frame_stats_samples{1};
+    frame_stats_graph_mode m_frame_stats_graph_mode{frame_stats_graph_mode::BOTH};
 };
 } // namespace violet
