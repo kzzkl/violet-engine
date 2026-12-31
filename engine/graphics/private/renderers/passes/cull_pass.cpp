@@ -150,7 +150,7 @@ struct build_draw_infos_cs : public shader_cs
 };
 } // namespace
 
-void cull_pass::add(render_graph& graph, const parameter& parameter)
+void cull_pass::add(render_graph& graph, const render_context& context, const parameter& parameter)
 {
     rdg_scope scope(graph, "Cull");
 
@@ -169,8 +169,7 @@ void cull_pass::add(render_graph& graph, const parameter& parameter)
     std::uint32_t max_draw_commands = graphics_config::get_max_draw_commands();
     std::uint32_t max_draw_instances = graphics_config::get_max_draw_instances();
 
-    const auto& primary_batcher =
-        graph.get_context().get_module<render_scene_mesh>().get_primary_batcher();
+    const auto& primary_batcher = context.get_module<render_scene_mesh>().get_primary_batcher();
 
     if (parameter.mesh_draw_commands)
     {
@@ -240,21 +239,21 @@ void cull_pass::add(render_graph& graph, const parameter& parameter)
 
     prepare(graph);
 
-    instance_cull(graph);
+    instance_cull(graph, context);
 
     if (parameter.mesh_draw_commands != nullptr)
     {
         rdg_scope mesh_scope(graph, "Mesh");
-        build_draw_commands(graph, false);
-        build_draw_infos(graph, false);
+        build_draw_commands(graph, context, false);
+        build_draw_infos(graph, context, false);
     }
 
     if (parameter.cluster_draw_commands != nullptr)
     {
         rdg_scope cluster_scope(graph, "Cluster");
-        cluster_cull(graph, parameter);
-        build_draw_commands(graph, true);
-        build_draw_infos(graph, true);
+        cluster_cull(graph, context, parameter);
+        build_draw_commands(graph, context, true);
+        build_draw_infos(graph, context, true);
     }
 }
 
@@ -418,7 +417,7 @@ void cull_pass::prepare(render_graph& graph)
         });
 }
 
-void cull_pass::instance_cull(render_graph& graph)
+void cull_pass::instance_cull(render_graph& graph, const render_context& context)
 {
     struct pass_data
     {
@@ -450,7 +449,7 @@ void cull_pass::instance_cull(render_graph& graph)
         RDG_PASS_COMPUTE,
         [&](pass_data& data, rdg_pass& pass)
         {
-            const auto& mesh_module = graph.get_context().get_module<render_scene_mesh>();
+            const auto& mesh_module = context.get_module<render_scene_mesh>();
 
             data.hzb = pass.add_texture_srv(m_hzb, RHI_PIPELINE_STAGE_COMPUTE);
             data.hzb_sampler = m_hzb_sampler;
@@ -499,7 +498,7 @@ void cull_pass::instance_cull(render_graph& graph)
 
             data.instance_count = mesh_module.get_instance_count();
         },
-        [stage = m_stage](const pass_data& data, rdg_command& command)
+        [stage = m_stage, &context](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -539,8 +538,8 @@ void cull_pass::instance_cull(render_graph& graph)
 
             command.set_constant(constant);
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_SCENE);
-            command.set_parameter(2, RDG_PARAMETER_CAMERA);
+            command.set_parameter(1, context.get_scene_parameter());
+            command.set_parameter(2, context.get_camera_parameter());
 
             if (stage == CULL_STAGE_MAIN_PASS)
             {
@@ -605,7 +604,10 @@ void cull_pass::prepare_cluster_cull(
         });
 }
 
-void cull_pass::cluster_cull(render_graph& graph, const parameter& parameter)
+void cull_pass::cluster_cull(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     rdg_buffer* dispatch_buffer = graph.add_buffer(
         "Dispatch Buffer",
@@ -635,7 +637,7 @@ void cull_pass::cluster_cull(render_graph& graph, const parameter& parameter)
     std::uint32_t cluster_node_depth =
         render_device::instance().get_geometry_manager()->get_cluster_node_depth();
 
-    const auto& mesh_module = graph.get_context().get_module<render_scene_mesh>();
+    const auto& mesh_module = context.get_module<render_scene_mesh>();
     rhi_buffer_srv* mesh_prev_matrices = mesh_module.get_mesh_prev_matrix_buffer()->get_srv();
 
     for (std::uint32_t i = 0; i < cluster_node_depth; ++i)
@@ -676,7 +678,7 @@ void cull_pass::cluster_cull(render_graph& graph, const parameter& parameter)
 
                 data.threshold = parameter.cluster_threshold;
             },
-            [=, stage = m_stage](const pass_data& data, rdg_command& command)
+            [=, &context, stage = m_stage](const pass_data& data, rdg_command& command)
             {
                 auto& device = render_device::instance();
 
@@ -729,15 +731,18 @@ void cull_pass::cluster_cull(render_graph& graph, const parameter& parameter)
 
                 command.set_constant(constant);
                 command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-                command.set_parameter(1, RDG_PARAMETER_SCENE);
-                command.set_parameter(2, RDG_PARAMETER_CAMERA);
+                command.set_parameter(1, context.get_scene_parameter());
+                command.set_parameter(2, context.get_camera_parameter());
 
                 command.dispatch_indirect(data.dispatch_buffer.get_rhi(), 0);
             });
     }
 }
 
-void cull_pass::build_draw_commands(render_graph& graph, bool is_cluster)
+void cull_pass::build_draw_commands(
+    render_graph& graph,
+    const render_context& context,
+    bool is_cluster)
 {
     struct pass_data
     {
@@ -758,7 +763,7 @@ void cull_pass::build_draw_commands(render_graph& graph, bool is_cluster)
         RDG_PASS_COMPUTE,
         [&](pass_data& data, rdg_pass& pass)
         {
-            const auto& mesh_module = graph.get_context().get_module<render_scene_mesh>();
+            const auto& mesh_module = context.get_module<render_scene_mesh>();
             const auto& primary_batcher = mesh_module.get_primary_batcher();
 
             data.cull_state = pass.add_buffer_uav(m_cull_state, RHI_PIPELINE_STAGE_COMPUTE);
@@ -786,7 +791,7 @@ void cull_pass::build_draw_commands(render_graph& graph, bool is_cluster)
                     pass.add_buffer_uav(m_mesh_draw_commands, RHI_PIPELINE_STAGE_COMPUTE);
             }
         },
-        [is_cluster](const pass_data& data, rdg_command& command)
+        [&context, is_cluster](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -812,13 +817,16 @@ void cull_pass::build_draw_commands(render_graph& graph, bool is_cluster)
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_SCENE);
+            command.set_parameter(1, context.get_scene_parameter());
 
             command.dispatch_1d(data.batch_count);
         });
 }
 
-void cull_pass::build_draw_infos(render_graph& graph, bool is_cluster)
+void cull_pass::build_draw_infos(
+    render_graph& graph,
+    const render_context& context,
+    bool is_cluster)
 {
     struct pass_data
     {
@@ -864,7 +872,7 @@ void cull_pass::build_draw_infos(render_graph& graph, bool is_cluster)
                     RHI_ACCESS_INDIRECT_COMMAND_READ);
             }
         },
-        [is_cluster](const pass_data& data, rdg_command& command)
+        [&context, is_cluster](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -887,7 +895,7 @@ void cull_pass::build_draw_infos(render_graph& graph, bool is_cluster)
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_SCENE);
+            command.set_parameter(1, context.get_scene_parameter());
 
             command.dispatch_indirect(data.visible_item_indirect_args.get_rhi());
         });

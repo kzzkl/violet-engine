@@ -2,7 +2,6 @@
 #include "vk_bindless.hpp"
 #include "vk_command.hpp"
 #include "vk_context.hpp"
-#include "vk_framebuffer.hpp"
 #include "vk_staging_uploader.hpp"
 #include "vk_utils.hpp"
 #include "vk_vma.hpp"
@@ -35,14 +34,8 @@ VkImageAspectFlags get_vk_aspect_mask(rhi_texture_flags flags, VkFormat format)
 }
 } // namespace
 
-vk_texture_descriptor::vk_texture_descriptor(vk_texture* texture, VkImageView image_view)
-    : m_image_view(image_view),
-      m_texture(texture)
-{
-}
-
 vk_texture_srv::vk_texture_srv(vk_texture* texture, VkImageView image_view, vk_context* context)
-    : vk_texture_descriptor(texture, image_view),
+    : vk_texture_view(texture, image_view),
       m_context(context)
 {
     m_bindless = context->get_bindless_manager()->allocate_resource(this);
@@ -77,7 +70,7 @@ void vk_texture_srv::write(
 }
 
 vk_texture_uav::vk_texture_uav(vk_texture* texture, VkImageView image_view, vk_context* context)
-    : vk_texture_descriptor(texture, image_view),
+    : vk_texture_view(texture, image_view),
       m_context(context)
 {
     m_bindless = m_context->get_bindless_manager()->allocate_resource(this);
@@ -111,27 +104,19 @@ void vk_texture_uav::write(
     vkUpdateDescriptorSets(m_context->get_device(), 1, &write, 0, nullptr);
 }
 
-vk_texture_rtv::vk_texture_rtv(vk_texture* texture, VkImageView image_view, vk_context* context)
-    : vk_texture_descriptor(texture, image_view),
-      m_context(context)
+vk_texture_rtv::vk_texture_rtv(vk_texture* texture, VkImageView image_view)
+    : vk_texture_view(texture, image_view)
 {
 }
 
-vk_texture_rtv::~vk_texture_rtv()
-{
-    m_context->get_framebuffer_manager()->notify_texture_deleted(get_image_view());
-}
+vk_texture_rtv::~vk_texture_rtv() {}
 
-vk_texture_dsv::vk_texture_dsv(vk_texture* texture, VkImageView image_view, vk_context* context)
-    : vk_texture_descriptor(texture, image_view),
-      m_context(context)
+vk_texture_dsv::vk_texture_dsv(vk_texture* texture, VkImageView image_view)
+    : vk_texture_view(texture, image_view)
 {
 }
 
-vk_texture_dsv::~vk_texture_dsv()
-{
-    m_context->get_framebuffer_manager()->notify_texture_deleted(get_image_view());
-}
+vk_texture_dsv::~vk_texture_dsv() {}
 
 vk_texture::vk_texture(const rhi_texture_desc& desc, vk_context* context)
     : m_format(desc.format),
@@ -154,7 +139,12 @@ vk_texture::vk_texture(const rhi_texture_desc& desc, vk_context* context)
         .flags = desc.flags & RHI_TEXTURE_CUBE ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0u,
         .imageType = desc.extent.depth == 1 ? VK_IMAGE_TYPE_2D : VK_IMAGE_TYPE_3D,
         .format = vk_format,
-        .extent = {desc.extent.width, desc.extent.height, desc.extent.depth},
+        .extent =
+            {
+                .width = desc.extent.width,
+                .height = desc.extent.height,
+                .depth = desc.extent.depth,
+            },
         .mipLevels = m_level_count,
         .arrayLayers = m_layer_count,
         .samples = vk_utils::map_sample_count(desc.samples),
@@ -210,10 +200,10 @@ vk_texture::~vk_texture()
 {
     for (auto& [key, view] : m_views)
     {
-        view.srv = nullptr;
-        view.uav = nullptr;
-        view.rtv = nullptr;
-        view.dsv = nullptr;
+        view.srv = std::nullopt;
+        view.uav = std::nullopt;
+        view.rtv = std::nullopt;
+        view.dsv = std::nullopt;
 
         vkDestroyImageView(m_context->get_device(), view.image_view, nullptr);
     }
@@ -233,12 +223,12 @@ rhi_texture_srv* vk_texture::get_srv(
 {
     auto& view = get_or_create_view(dimension, level, level_count, layer, layer_count);
 
-    if (view.srv == nullptr)
+    if (view.srv == std::nullopt)
     {
-        view.srv = std::make_unique<vk_texture_srv>(this, view.image_view, m_context);
+        view.srv.emplace(this, view.image_view, m_context);
     }
 
-    return view.srv.get();
+    return &view.srv.value();
 }
 
 rhi_texture_uav* vk_texture::get_uav(
@@ -250,12 +240,12 @@ rhi_texture_uav* vk_texture::get_uav(
 {
     auto& view = get_or_create_view(dimension, level, level_count, layer, layer_count);
 
-    if (view.uav == nullptr)
+    if (view.uav == std::nullopt)
     {
-        view.uav = std::make_unique<vk_texture_uav>(this, view.image_view, m_context);
+        view.uav.emplace(this, view.image_view, m_context);
     }
 
-    return view.uav.get();
+    return &view.uav.value();
 }
 
 rhi_texture_rtv* vk_texture::get_rtv(
@@ -267,12 +257,12 @@ rhi_texture_rtv* vk_texture::get_rtv(
 {
     auto& view = get_or_create_view(dimension, level, level_count, layer, layer_count);
 
-    if (view.rtv == nullptr)
+    if (view.rtv == std::nullopt)
     {
-        view.rtv = std::make_unique<vk_texture_rtv>(this, view.image_view, m_context);
+        view.rtv.emplace(this, view.image_view);
     }
 
-    return view.rtv.get();
+    return &view.rtv.value();
 }
 
 rhi_texture_dsv* vk_texture::get_dsv(
@@ -284,12 +274,12 @@ rhi_texture_dsv* vk_texture::get_dsv(
 {
     auto& view = get_or_create_view(dimension, level, level_count, layer, layer_count);
 
-    if (view.dsv == nullptr)
+    if (view.dsv == std::nullopt)
     {
-        view.dsv = std::make_unique<vk_texture_dsv>(this, view.image_view, m_context);
+        view.dsv.emplace(this, view.image_view);
     }
 
-    return view.dsv.get();
+    return &view.dsv.value();
 }
 
 void vk_texture::set_name(const char* name)
@@ -372,25 +362,13 @@ vk_texture::view& vk_texture::get_or_create_view(
     return iter->second;
 }
 
-vk_buffer_descriptor::vk_buffer_descriptor(
-    vk_buffer* buffer,
-    std::size_t offset,
-    std::size_t size,
-    VkBufferView buffer_view)
-    : m_buffer(buffer),
-      m_offset(offset),
-      m_size(size == 0 ? m_buffer->get_size() : size),
-      m_buffer_view(buffer_view)
-{
-}
-
 vk_buffer_srv::vk_buffer_srv(
     vk_buffer* buffer,
     std::size_t offset,
     std::size_t size,
     VkBufferView buffer_view,
     vk_context* context)
-    : vk_buffer_descriptor(buffer, offset, size, buffer_view),
+    : vk_buffer_view(buffer, offset, size, buffer_view),
       m_context(context)
 {
     m_bindless = m_context->get_bindless_manager()->allocate_resource(this);
@@ -463,7 +441,7 @@ vk_buffer_uav::vk_buffer_uav(
     std::size_t size,
     VkBufferView buffer_view,
     vk_context* context)
-    : vk_buffer_descriptor(buffer, offset, size, buffer_view),
+    : vk_buffer_view(buffer, offset, size, buffer_view),
       m_context(context)
 {
     m_bindless = m_context->get_bindless_manager()->allocate_resource(this);
@@ -483,8 +461,8 @@ void vk_buffer_uav::write(
 
     VkDescriptorBufferInfo info = {
         .buffer = buffer->get_buffer(),
-        .offset = 0,
-        .range = buffer->get_size(),
+        .offset = get_offset(),
+        .range = get_size(),
     };
 
     rhi_buffer_flags flags = buffer->get_flags();
@@ -600,28 +578,32 @@ vk_buffer::~vk_buffer()
 
 rhi_buffer_srv* vk_buffer::get_srv(std::size_t offset, std::size_t size, rhi_format format)
 {
+    size = size == 0 ? m_buffer_size : size;
+
     auto& view = get_or_create_view(offset, size, format);
 
-    if (view.srv == nullptr)
+    if (view.srv == std::nullopt)
     {
-        view.srv = std::make_unique<vk_buffer_srv>(this, offset, size, view.buffer_view, m_context);
+        view.srv.emplace(this, offset, size, view.buffer_view, m_context);
     }
 
-    return view.srv.get();
+    return &view.srv.value();
 }
 
 rhi_buffer_uav* vk_buffer::get_uav(std::size_t offset, std::size_t size, rhi_format format)
 {
     assert(m_flags & RHI_BUFFER_STORAGE || m_flags & RHI_BUFFER_STORAGE_TEXEL);
 
+    size = size == 0 ? m_buffer_size : size;
+
     auto& view = get_or_create_view(offset, size, format);
 
-    if (view.uav == nullptr)
+    if (view.uav == std::nullopt)
     {
-        view.uav = std::make_unique<vk_buffer_uav>(this, offset, size, view.buffer_view, m_context);
+        view.uav.emplace(this, offset, size, view.buffer_view, m_context);
     }
 
-    return view.uav.get();
+    return &view.uav.value();
 }
 
 void vk_buffer::set_name(const char* name)
@@ -640,8 +622,6 @@ vk_buffer::view& vk_buffer::get_or_create_view(
     std::size_t size,
     rhi_format format)
 {
-    size = size == 0 ? m_buffer_size : size;
-
     auto [iter, inserted] = m_views.try_emplace({
         .offset = offset,
         .size = size,

@@ -118,7 +118,10 @@ struct shading_model_cs : public shader_cs
 };
 } // namespace
 
-void shading_pass::add(render_graph& graph, const parameter& parameter)
+void shading_pass::add(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     rdg_scope scope(graph, "Shading Pass");
 
@@ -131,8 +134,6 @@ void shading_pass::add(render_graph& graph, const parameter& parameter)
     add_clear_pass(graph, parameter);
     add_tile_classify_pass(graph, parameter);
 
-    const auto& context = graph.get_context();
-
     if (context.get_camera().background == BACKGROUND_TYPE_ATMOSPHERE)
     {
         m_sun_index = context.get_module<render_scene_environment>().get_sun_id();
@@ -144,18 +145,23 @@ void shading_pass::add(render_graph& graph, const parameter& parameter)
     // Shadow casting lights.
     for (std::uint32_t i = 0; i < shadow_module.get_shadow_light_count(); ++i)
     {
-        add_shadow_mask_pass(graph, parameter, i);
-        add_tile_shading_pass(graph, parameter, LIGHTING_STAGE_DIRECT_LIGHTING_SHADOWED, i);
+        add_shadow_mask_pass(graph, context, parameter, i);
+        add_tile_shading_pass(
+            graph,
+            context,
+            parameter,
+            LIGHTING_STAGE_DIRECT_LIGHTING_SHADOWED,
+            i);
     }
 
     // Non-shadow casting lights.
     if (light_module.get_light_count() - shadow_module.get_shadow_light_count() > 0)
     {
-        add_tile_shading_pass(graph, parameter, LIGHTING_STAGE_DIRECT_LIGHTING_UNSHADOWED);
+        add_tile_shading_pass(graph, context, parameter, LIGHTING_STAGE_DIRECT_LIGHTING_UNSHADOWED);
     }
 
     // Indirect lighting.
-    add_tile_shading_pass(graph, parameter, LIGHTING_STAGE_INDIRECT_LIGHTING);
+    add_tile_shading_pass(graph, context, parameter, LIGHTING_STAGE_INDIRECT_LIGHTING);
 }
 
 void shading_pass::add_clear_pass(render_graph& graph, const parameter& parameter)
@@ -287,6 +293,7 @@ void shading_pass::add_tile_classify_pass(render_graph& graph, const parameter& 
 
 void shading_pass::add_tile_shading_pass(
     render_graph& graph,
+    const render_context& context,
     const parameter& parameter,
     lighting_stage stage,
     std::uint32_t shadow_light_index) const
@@ -322,8 +329,6 @@ void shading_pass::add_tile_shading_pass(
 
         const render_scene_mesh* mesh_module;
     };
-
-    const auto& context = graph.get_context();
 
     graph.add_pass<pass_data>(
         std::format("Tile Shading: {}", stage_names[stage]),
@@ -403,7 +408,8 @@ void shading_pass::add_tile_shading_pass(
 
             data.mesh_module = &context.get_module<render_scene_mesh>();
         },
-        [tile_count = m_tile_count,
+        [&context,
+         tile_count = m_tile_count,
          shading_model_count = m_shading_model_count](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
@@ -468,8 +474,8 @@ void shading_pass::add_tile_shading_pass(
                 }
 
                 command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-                command.set_parameter(1, RDG_PARAMETER_SCENE);
-                command.set_parameter(2, RDG_PARAMETER_CAMERA);
+                command.set_parameter(1, context.get_scene_parameter());
+                command.set_parameter(2, context.get_camera_parameter());
 
                 command.dispatch_indirect(
                     data.shading_dispatch_buffer.get_rhi(),
@@ -480,6 +486,7 @@ void shading_pass::add_tile_shading_pass(
 
 void shading_pass::add_shadow_mask_pass(
     render_graph& graph,
+    const render_context& context,
     const parameter& parameter,
     std::uint32_t shadow_light_index)
 {
@@ -504,10 +511,9 @@ void shading_pass::add_shadow_mask_pass(
         RDG_PASS_RASTER,
         [&](pass_data& data, rdg_pass& pass)
         {
-            const auto& shadow_module = graph.get_context().get_module<render_scene_shadow>();
-            data.vsm_id = shadow_module.get_shadow_light_vsm_id(
-                shadow_light_index,
-                graph.get_context().get_camera().id);
+            const auto& shadow_module = context.get_module<render_scene_shadow>();
+            data.vsm_id =
+                shadow_module.get_shadow_light_vsm_id(shadow_light_index, context.get_camera().id);
 
             data.depth_buffer =
                 pass.add_texture_srv(parameter.depth_buffer, RHI_PIPELINE_STAGE_FRAGMENT);
@@ -535,7 +541,7 @@ void shading_pass::add_shadow_mask_pass(
             data.sample_count = parameter.shadow_sample_count;
             data.sample_radius = parameter.shadow_sample_radius;
         },
-        [](const pass_data& data, rdg_command& command)
+        [&context](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -550,8 +556,8 @@ void shading_pass::add_shadow_mask_pass(
                 .fragment_shader = device.get_shader<shadow_mask_fs>(defines),
             });
 
-            command.set_viewport();
-            command.set_scissor();
+            command.set_viewport(context.get_viewport());
+            command.set_scissor(context.get_scissor_rects());
 
             command.set_constant(
                 shadow_mask_fs::constant_data{
@@ -568,8 +574,8 @@ void shading_pass::add_shadow_mask_pass(
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_SCENE);
-            command.set_parameter(2, RDG_PARAMETER_CAMERA);
+            command.set_parameter(1, context.get_scene_parameter());
+            command.set_parameter(2, context.get_camera_parameter());
 
             command.draw_fullscreen();
         });

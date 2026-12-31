@@ -30,7 +30,6 @@ public:
         rdg_texture* physical_shadow_map{nullptr};
 
         rdg_texture* hzb{nullptr};
-        rdg_buffer* vsm_clipmap_buffer{nullptr};
 
         rdg_buffer* lru_state;
         rdg_buffer* lru_buffer;
@@ -49,33 +48,51 @@ public:
         rdg_buffer* debug_info{nullptr};
     };
 
-    void add(render_graph& graph, const parameter& parameter);
+    void add(render_graph& graph, const render_context& context, const parameter& parameter);
 
 private:
     void prepare(render_graph& graph, const parameter& parameter);
-    void light_cull(render_graph& graph, const parameter& parameter);
-    void mark_visible_pages(render_graph& graph, const parameter& parameter);
-    void mark_coarse_pages(render_graph& graph, const parameter& parameter);
+    void light_cull(render_graph& graph, const render_context& context, const parameter& parameter);
+    void mark_visible_pages(
+        render_graph& graph,
+        const render_context& context,
+        const parameter& parameter);
+    void mark_coarse_pages(
+        render_graph& graph,
+        const render_context& context,
+        const parameter& parameter);
     void build_dispatch_args(render_graph& graph, const parameter& parameter);
     void update_lru(render_graph& graph, const parameter& parameter);
     void allocate_pages(render_graph& graph, const parameter& parameter);
     void mark_fallback_pages(render_graph& graph, const parameter& parameter);
     void clear_physical_pages(render_graph& graph, const parameter& parameter);
 
-    void instance_cull(render_graph& graph, const parameter& parameter);
+    void instance_cull(
+        render_graph& graph,
+        const render_context& context,
+        const parameter& parameter);
     void prepare_cluster_cull(render_graph& graph, rdg_buffer* dispatch_buffer, bool cull_cluster);
-    void cluster_cull(render_graph& graph, const parameter& parameter);
+    void cluster_cull(
+        render_graph& graph,
+        const render_context& context,
+        const parameter& parameter);
 
-    void build_draw_commands(render_graph& graph, bool is_cluster);
-    void build_draw_infos(render_graph& graph, bool is_cluster);
+    void build_draw_commands(render_graph& graph, const render_context& context, bool is_cluster);
+    void build_draw_infos(render_graph& graph, const render_context& context, bool is_cluster);
 
-    void render_shadow(render_graph& graph, const parameter& parameter);
+    void render_shadow(
+        render_graph& graph,
+        const render_context& context,
+        const parameter& parameter);
 
     void merge_physical_pages(render_graph& graph, const parameter& parameter);
 
     void build_hzb(render_graph& graph, const parameter& parameter);
 
-    void add_debug_pass(render_graph& graph, const parameter& parameter);
+    void add_debug_pass(
+        render_graph& graph,
+        const render_context& context,
+        const parameter& parameter);
 
     rdg_buffer* m_virtual_page_indirect_args{nullptr};
 
@@ -85,6 +102,8 @@ private:
 
     rdg_buffer* m_render_physical_page_list{nullptr};
     rdg_buffer* m_render_physical_page_texels_indirect_args{nullptr};
+
+    rhi_buffer_srv* m_clipmap_buffer{nullptr};
 
     rdg_buffer* m_vsm_info{nullptr};
     rdg_buffer* m_visible_light_list{nullptr};

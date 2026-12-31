@@ -13,7 +13,7 @@ public:
     mmd_viewer();
     virtual ~mmd_viewer();
 
-    void install(application& app) override;
+    void install_required(application& app) override;
     bool initialize(const dictionary& config) override;
 
 private:

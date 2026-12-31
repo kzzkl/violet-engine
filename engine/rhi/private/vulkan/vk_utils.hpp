@@ -14,6 +14,9 @@ public:
 
     static VkImageLayout map_layout(rhi_texture_layout layout);
 
+    static VkAttachmentLoadOp map_load_op(rhi_attachment_load_op load_op);
+    static VkAttachmentStoreOp map_store_op(rhi_attachment_store_op store_op);
+
     static VkFilter map_filter(rhi_filter filter);
     static VkSamplerAddressMode map_sampler_address_mode(rhi_sampler_address_mode address_mode);
 

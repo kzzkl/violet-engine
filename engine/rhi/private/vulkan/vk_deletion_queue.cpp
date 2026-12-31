@@ -10,8 +10,6 @@ vk_deletion_queue::vk_deletion_queue(vk_context* context) noexcept
 
 void vk_deletion_queue::tick(std::size_t frame_index)
 {
-    m_render_pass_queue.tick(frame_index);
-
     m_raster_pipeline_queue.tick(frame_index);
     m_compute_pipeline_queue.tick(frame_index);
     m_ray_tracing_pipeline_queue.tick(frame_index);
@@ -30,8 +28,6 @@ void vk_deletion_queue::tick(std::size_t frame_index)
 
 void vk_deletion_queue::flush()
 {
-    m_render_pass_queue.flush();
-
     m_raster_pipeline_queue.flush();
     m_compute_pipeline_queue.flush();
     m_ray_tracing_pipeline_queue.flush();
@@ -46,11 +42,6 @@ void vk_deletion_queue::flush()
     m_acceleration_structure_queue.flush();
 
     m_buffer_wrapper_queue.flush();
-}
-
-void vk_deletion_queue::push(rhi_render_pass* render_pass)
-{
-    m_render_pass_queue.push(render_pass, get_delete_frame());
 }
 
 void vk_deletion_queue::push(rhi_raster_pipeline* raster_pipeline)

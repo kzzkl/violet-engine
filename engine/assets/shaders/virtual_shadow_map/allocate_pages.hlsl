@@ -136,7 +136,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 
     RWStructuredBuffer<vsm_bounds> vsm_bounds = ResourceDescriptorHeap[constant.vsm_bounds_buffer];
 
-    if (valid)
+    if (valid && virtual_page.valid())
     {
         InterlockedMin(vsm_bounds[vsm_id].required_bounds.x, virtual_page_coord.x);
         InterlockedMin(vsm_bounds[vsm_id].required_bounds.y, virtual_page_coord.y);

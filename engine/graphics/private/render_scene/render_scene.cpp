@@ -111,10 +111,8 @@ render_context::render_context(
     if (camera->scissor_rects.empty())
     {
         m_scissor_rects.push_back({
-            .min_x = 0,
-            .min_y = 0,
-            .max_x = extent.width,
-            .max_y = extent.height,
+            .width = extent.width,
+            .height = extent.height,
         });
     }
     else
@@ -134,8 +132,7 @@ render_context::render_context(
     m_camera_info.matrix_vp = camera_meta->matrix_vp;
     m_camera_info.matrix_vp_no_jitter = camera_meta->matrix_vp_no_jitter;
     m_camera_info.background = camera->background;
-    m_camera_info.parameter = camera_meta->parameter.get();
 
-    m_scene_info.parameter = m_scene->m_scene_parameter.get();
+    m_camera_parameter = camera_meta->parameter.get();
 }
 } // namespace violet

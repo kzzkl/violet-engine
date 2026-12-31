@@ -109,21 +109,23 @@ void eye_adaptation_pass::prepare(render_graph& graph, const parameter& paramete
         RHI_FORMAT_R11G11B10_FLOAT,
         RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE | RHI_TEXTURE_TRANSFER_DST);
 
-    graph.add_pass<blit_pass>({
-        .src = parameter.render_target,
-        .src_region =
-            rhi_texture_region{
-                .extent = parameter.render_target->get_extent(),
-                .layer_count = 1,
-            },
-        .dst = m_render_target,
-        .dst_region =
-            rhi_texture_region{
-                .extent = extent,
-                .layer_count = 1,
-            },
-        .filter = RHI_FILTER_LINEAR,
-    });
+    add_pass<blit_pass>(
+        graph,
+        {
+            .src = parameter.render_target,
+            .src_region =
+                rhi_texture_region{
+                    .extent = parameter.render_target->get_extent(),
+                    .layer_count = 1,
+                },
+            .dst = m_render_target,
+            .dst_region =
+                rhi_texture_region{
+                    .extent = extent,
+                    .layer_count = 1,
+                },
+            .filter = RHI_FILTER_LINEAR,
+        });
 
     m_histogram = graph.add_buffer(
         "Eye Adaptation Histogram",

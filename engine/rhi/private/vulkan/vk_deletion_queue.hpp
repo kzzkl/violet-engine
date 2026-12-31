@@ -16,7 +16,6 @@ public:
 
     void flush();
 
-    void push(rhi_render_pass* render_pass);
     void push(rhi_raster_pipeline* raster_pipeline);
     void push(rhi_compute_pipeline* compute_pipeline);
     void push(rhi_ray_tracing_pipeline* ray_tracing_pipeline);
@@ -92,7 +91,6 @@ private:
 
     std::size_t get_delete_frame() const noexcept;
 
-    sub_queue<rhi_render_pass*> m_render_pass_queue;
     sub_queue<rhi_raster_pipeline*> m_raster_pipeline_queue;
     sub_queue<rhi_compute_pipeline*> m_compute_pipeline_queue;
     sub_queue<rhi_ray_tracing_pipeline*> m_ray_tracing_pipeline_queue;

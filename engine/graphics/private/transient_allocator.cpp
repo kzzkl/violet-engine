@@ -54,16 +54,6 @@ void transient_allocator::free_buffer(rhi_buffer* buffer)
     m_buffer_allocator.free(desc, buffer);
 }
 
-rhi_render_pass* transient_allocator::get_render_pass(const rhi_render_pass_desc& desc)
-{
-    return m_render_pass_allocator.allocate(
-        desc,
-        [](const rhi_render_pass_desc& desc)
-        {
-            return render_device::instance().create_render_pass(desc);
-        });
-}
-
 rhi_raster_pipeline* transient_allocator::get_pipeline(const rhi_raster_pipeline_desc& desc)
 {
     return m_raster_pipeline_allocator.allocate(
@@ -79,17 +69,6 @@ rhi_compute_pipeline* transient_allocator::get_pipeline(const rhi_compute_pipeli
     return m_compute_pipeline_allocator.allocate(
         desc,
         [](const rhi_compute_pipeline_desc& desc)
-        {
-            return render_device::instance().create_pipeline(desc);
-        });
-}
-
-rhi_ray_tracing_pipeline* transient_allocator::get_pipeline(
-    const rhi_ray_tracing_pipeline_desc& desc)
-{
-    return m_ray_tracing_pipeline_allocator.allocate(
-        desc,
-        [](const rhi_ray_tracing_pipeline_desc& desc)
         {
             return render_device::instance().create_pipeline(desc);
         });
@@ -115,10 +94,8 @@ void transient_allocator::tick()
         m_parameter_allocator.gc(gc_frame);
         m_texture_allocator.gc(gc_frame);
         m_buffer_allocator.gc(gc_frame);
-        m_render_pass_allocator.gc(gc_frame);
         m_raster_pipeline_allocator.gc(gc_frame);
         m_compute_pipeline_allocator.gc(gc_frame);
-        m_ray_tracing_pipeline_allocator.gc(gc_frame);
         m_sampler_allocator.gc(gc_frame);
     }
 

@@ -32,7 +32,7 @@ public:
         rdg_texture* debug_output{nullptr};
     };
 
-    void add(render_graph& graph, const parameter& parameter);
+    void add(render_graph& graph, const render_context& context, const parameter& parameter);
 
 private:
     static constexpr std::uint32_t tile_size = 8;
@@ -41,17 +41,25 @@ private:
 
     void add_visibility_pass(
         render_graph& graph,
+        const render_context& context,
         const parameter& parameter,
         rhi_attachment_load_op load_op);
-    void add_material_classify_pass(render_graph& graph);
-    void add_material_resolve_pass(render_graph& graph, const parameter& parameter);
+    void add_material_classify_pass(render_graph& graph, const render_context& context);
+    void add_material_resolve_pass(
+        render_graph& graph,
+        const render_context& context,
+        const parameter& parameter);
 
     void add_deferred_pass(
         render_graph& graph,
+        const render_context& context,
         const parameter& parameter,
         rhi_attachment_load_op load_op);
 
-    void add_debug_pass(render_graph& graph, const parameter& parameter);
+    void add_debug_pass(
+        render_graph& graph,
+        const render_context& context,
+        const parameter& parameter);
 
     rdg_texture* m_visibility_buffer{nullptr};
     rdg_buffer* m_worklist_buffer{nullptr};

@@ -193,13 +193,6 @@ struct transient_resource_traits<rhi_buffer>
 };
 
 template <>
-struct transient_resource_traits<rhi_render_pass>
-{
-    using desc_type = rhi_render_pass_desc;
-    using hash_type = rhi_render_pass_hash;
-};
-
-template <>
 struct transient_resource_traits<rhi_raster_pipeline>
 {
     using desc_type = rhi_raster_pipeline_desc;
@@ -211,13 +204,6 @@ struct transient_resource_traits<rhi_compute_pipeline>
 {
     using desc_type = rhi_compute_pipeline_desc;
     using hash_type = rhi_compute_pipeline_hash;
-};
-
-template <>
-struct transient_resource_traits<rhi_ray_tracing_pipeline>
-{
-    using desc_type = rhi_ray_tracing_pipeline_desc;
-    using hash_type = rhi_ray_tracing_pipeline_hash;
 };
 
 template <>
@@ -238,11 +224,8 @@ public:
     rhi_buffer* allocate_buffer(const rhi_buffer_desc& desc);
     void free_buffer(rhi_buffer* buffer);
 
-    rhi_render_pass* get_render_pass(const rhi_render_pass_desc& desc);
-
     rhi_raster_pipeline* get_pipeline(const rhi_raster_pipeline_desc& desc);
     rhi_compute_pipeline* get_pipeline(const rhi_compute_pipeline_desc& desc);
-    rhi_ray_tracing_pipeline* get_pipeline(const rhi_ray_tracing_pipeline_desc& desc);
 
     rhi_sampler* get_sampler(const rhi_sampler_desc& desc);
 
@@ -253,11 +236,8 @@ private:
     unique_allocator<rhi_texture> m_texture_allocator;
     unique_allocator<rhi_buffer> m_buffer_allocator;
 
-    shared_allocator<rhi_render_pass> m_render_pass_allocator;
-
     shared_allocator<rhi_raster_pipeline> m_raster_pipeline_allocator;
     shared_allocator<rhi_compute_pipeline> m_compute_pipeline_allocator;
-    shared_allocator<rhi_ray_tracing_pipeline> m_ray_tracing_pipeline_allocator;
 
     shared_allocator<rhi_sampler> m_sampler_allocator;
 };

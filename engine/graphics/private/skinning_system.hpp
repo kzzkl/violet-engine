@@ -25,7 +25,9 @@ private:
     {
         morph_target_buffer* morph_target_buffer;
         const float* weights;
+
         std::uint32_t weight_count;
+        std::uint32_t weight_offset;
 
         rhi_buffer* morph_vertex_buffer;
     };
@@ -52,6 +54,8 @@ private:
 
     std::vector<morphing_data> m_morphing_queue;
     std::vector<skinning_data> m_skinning_queue;
+
+    std::vector<rhi_ptr<rhi_buffer>> m_morph_weights;
 
     std::uint32_t m_system_version{0};
 };

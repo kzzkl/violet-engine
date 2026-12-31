@@ -78,6 +78,18 @@ private:
     rdg_reference* m_last_reference;
 };
 
+struct rdg_texture_state
+{
+    rhi_texture_layout layout{RHI_TEXTURE_LAYOUT_UNDEFINED};
+    rhi_pipeline_stage_flags stages{RHI_PIPELINE_STAGE_NONE};
+    rhi_access_flags access{RHI_ACCESS_NONE};
+
+    operator bool() const noexcept
+    {
+        return layout != RHI_TEXTURE_LAYOUT_UNDEFINED || stages != RHI_PIPELINE_STAGE_NONE;
+    }
+};
+
 class rdg_texture : public rdg_resource
 {
 public:
@@ -146,24 +158,24 @@ public:
         return m_layer_count;
     }
 
-    void set_initial_layout(rhi_texture_layout layout) noexcept
+    void set_initial_state(const rdg_texture_state& state) noexcept
     {
-        m_initial_layout = layout;
+        m_initial_state = state;
     }
 
-    rhi_texture_layout get_initial_layout() const noexcept
+    const rdg_texture_state& get_initial_state() const noexcept
     {
-        return m_initial_layout;
+        return m_initial_state;
     }
 
-    void set_final_layout(rhi_texture_layout layout) noexcept
+    void set_final_state(const rdg_texture_state& state) noexcept
     {
-        m_final_layout = layout;
+        m_final_state = state;
     }
 
-    rhi_texture_layout get_final_layout() const noexcept
+    const rdg_texture_state& get_final_state() const noexcept
     {
-        return m_final_layout;
+        return m_final_state;
     }
 
     void set_rhi(rhi_texture* texture) noexcept
@@ -190,8 +202,19 @@ private:
 
     rhi_sample_count m_samples;
 
-    rhi_texture_layout m_initial_layout{RHI_TEXTURE_LAYOUT_UNDEFINED};
-    rhi_texture_layout m_final_layout{RHI_TEXTURE_LAYOUT_UNDEFINED};
+    rdg_texture_state m_initial_state;
+    rdg_texture_state m_final_state;
+};
+
+struct rdg_buffer_state
+{
+    rhi_pipeline_stage_flags stages{RHI_PIPELINE_STAGE_NONE};
+    rhi_access_flags access{RHI_ACCESS_NONE};
+
+    operator bool() const noexcept
+    {
+        return stages != RHI_PIPELINE_STAGE_NONE;
+    }
 };
 
 class rdg_buffer : public rdg_resource
@@ -222,6 +245,26 @@ public:
         return m_flags;
     }
 
+    void set_initial_state(const rdg_buffer_state& state) noexcept
+    {
+        m_initial_state = state;
+    }
+
+    const rdg_buffer_state& get_initial_state() const noexcept
+    {
+        return m_initial_state;
+    }
+
+    void set_final_state(const rdg_buffer_state& state) noexcept
+    {
+        m_final_state = state;
+    }
+
+    const rdg_buffer_state& get_final_state() const noexcept
+    {
+        return m_final_state;
+    }
+
     void set_rhi(rhi_buffer* buffer) noexcept
     {
         m_buffer = buffer;
@@ -237,5 +280,8 @@ protected:
 
     std::size_t m_size{0};
     rhi_buffer_flags m_flags{0};
+
+    rdg_buffer_state m_initial_state;
+    rdg_buffer_state m_final_state;
 };
 } // namespace violet

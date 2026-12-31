@@ -309,11 +309,9 @@ void surface_cache_renderer::render_surface(
                 .max_depth = 1.0f,
             });
 
-            rhi_scissor_rect scissor_rect = {
-                .min_x = 0,
-                .min_y = 0,
-                .max_x = width,
-                .max_y = height,
+            rhi_rect scissor_rect = {
+                .width = width,
+                .height = height,
             };
             command.set_scissor(std::span(&scissor_rect, 1));
 

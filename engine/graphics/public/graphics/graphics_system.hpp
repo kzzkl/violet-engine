@@ -5,10 +5,6 @@
 #include "graphics/render_device.hpp"
 #include "render_graph/rdg_allocator.hpp"
 
-#ifndef NDEBUG
-#include "graphics/debug_drawer.hpp"
-#endif
-
 namespace violet
 {
 class camera_component;
@@ -21,15 +17,10 @@ public:
     graphics_system();
     virtual ~graphics_system();
 
-    void install(application& app) override;
-    bool initialize(const dictionary& config) override;
+    void install_required(application& app) override;
+    void install_owned(application& app) override;
 
-#ifndef NDEBUG
-    debug_drawer& get_debug_drawer()
-    {
-        return *m_debug_drawer;
-    }
-#endif
+    bool initialize(const dictionary& config) override;
 
 private:
     void begin_frame();
@@ -69,9 +60,5 @@ private:
     std::unique_ptr<gpu_buffer_uploader> m_scene_uploader;
 
     std::uint32_t m_system_version{0};
-
-#ifndef NDEBUG
-    std::unique_ptr<debug_drawer> m_debug_drawer;
-#endif
 };
 } // namespace violet

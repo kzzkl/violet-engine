@@ -133,11 +133,14 @@ struct atmosphere_fs : public shader_fs
 };
 } // namespace
 
-void atmosphere_lut_pass::add(render_graph& graph, const parameter& parameter)
+void atmosphere_lut_pass::add(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     rdg_scope scope(graph, "Atmosphere LUT");
 
-    const auto& environment_module = graph.get_context().get_module<render_scene_environment>();
+    const auto& environment_module = context.get_module<render_scene_environment>();
     m_atmosphere = environment_module.get_atmosphere();
 
     m_sun_id = environment_module.get_sun_id();
@@ -147,8 +150,8 @@ void atmosphere_lut_pass::add(render_graph& graph, const parameter& parameter)
     m_transmittance_lut = environment_module.get_transmittance_lut()->get_srv();
     m_multi_scattering_lut = environment_module.get_multi_scattering_lut()->get_srv();
 
-    add_sky_view_lut_pass(graph, parameter);
-    add_aerial_perspective_lut_pass(graph, parameter);
+    add_sky_view_lut_pass(graph, context, parameter);
+    add_aerial_perspective_lut_pass(graph, context, parameter);
 
     if (parameter.prefilter_map != nullptr && parameter.irradiance_sh != nullptr)
     {
@@ -162,19 +165,26 @@ void atmosphere_lut_pass::add(render_graph& graph, const parameter& parameter)
 
         add_environment_map_pass(graph, parameter);
 
-        graph.add_pass<prefilter_pass>({
-            .environment_map = m_environment_map,
-            .prefilter_map = parameter.prefilter_map,
-        });
+        add_pass<prefilter_pass>(
+            graph,
+            {
+                .environment_map = m_environment_map,
+                .prefilter_map = parameter.prefilter_map,
+            });
 
-        graph.add_pass<irradiance_pass>({
-            .environment_map = m_environment_map,
-            .irradiance_sh = parameter.irradiance_sh,
-        });
+        add_pass<irradiance_pass>(
+            graph,
+            {
+                .environment_map = m_environment_map,
+                .irradiance_sh = parameter.irradiance_sh,
+            });
     }
 }
 
-void atmosphere_lut_pass::add_sky_view_lut_pass(render_graph& graph, const parameter& parameter)
+void atmosphere_lut_pass::add_sky_view_lut_pass(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     struct pass_data
     {
@@ -201,7 +211,7 @@ void atmosphere_lut_pass::add_sky_view_lut_pass(render_graph& graph, const param
             data.multi_scattering_lut =
                 parameter.enable_multi_scattering ? m_multi_scattering_lut : nullptr;
         },
-        [](const pass_data& data, rdg_command& command)
+        [&context](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -227,7 +237,7 @@ void atmosphere_lut_pass::add_sky_view_lut_pass(render_graph& graph, const param
             });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_CAMERA);
+            command.set_parameter(1, context.get_camera_parameter());
 
             command.set_constant(constant);
 
@@ -238,6 +248,7 @@ void atmosphere_lut_pass::add_sky_view_lut_pass(render_graph& graph, const param
 
 void atmosphere_lut_pass::add_aerial_perspective_lut_pass(
     render_graph& graph,
+    const render_context& context,
     const parameter& parameter)
 {
     struct pass_data
@@ -274,13 +285,12 @@ void atmosphere_lut_pass::add_aerial_perspective_lut_pass(
 
             if (parameter.enable_shadow)
             {
-                const auto& shadow_module = graph.get_context().get_module<render_scene_shadow>();
-                const auto& environment_module =
-                    graph.get_context().get_module<render_scene_environment>();
+                const auto& shadow_module = context.get_module<render_scene_shadow>();
+                const auto& environment_module = context.get_module<render_scene_environment>();
 
                 data.vsm_id = shadow_module.get_vsm_id(
                     environment_module.get_sun_id(),
-                    graph.get_context().get_camera().id);
+                    context.get_camera().id);
                 data.vsm_buffer =
                     pass.add_buffer_srv(parameter.vsm_buffer, RHI_PIPELINE_STAGE_COMPUTE);
                 data.vsm_virtual_page_table = pass.add_buffer_srv(
@@ -300,7 +310,7 @@ void atmosphere_lut_pass::add_aerial_perspective_lut_pass(
                 data.vsm_id = 0xFFFFFFFF;
             }
         },
-        [=](const pass_data& data, rdg_command& command)
+        [&context](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -335,8 +345,8 @@ void atmosphere_lut_pass::add_aerial_perspective_lut_pass(
             });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_SCENE);
-            command.set_parameter(2, RDG_PARAMETER_CAMERA);
+            command.set_parameter(1, context.get_scene_parameter());
+            command.set_parameter(2, context.get_camera_parameter());
 
             command.set_constant(constant);
 
@@ -390,21 +400,27 @@ void atmosphere_lut_pass::add_environment_map_pass(render_graph& graph, const pa
         });
 }
 
-void atmosphere_pass::add(render_graph& graph, const parameter& parameter)
+void atmosphere_pass::add(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     rdg_scope scope(graph, "Atmosphere");
 
-    const auto& environment_module = graph.get_context().get_module<render_scene_environment>();
+    const auto& environment_module = context.get_module<render_scene_environment>();
     m_atmosphere = environment_module.get_atmosphere();
     m_sun_direction = environment_module.get_sun_direction();
     m_sun_irradiance = environment_module.get_sun_irradiance();
     m_transmittance_lut = environment_module.get_transmittance_lut()->get_srv();
 
-    add_sky_pass(graph, parameter);
-    add_aerial_perspective_pass(graph, parameter);
+    add_sky_pass(graph, context, parameter);
+    add_aerial_perspective_pass(graph, context, parameter);
 }
 
-void atmosphere_pass::add_sky_pass(render_graph& graph, const parameter& parameter)
+void atmosphere_pass::add_sky_pass(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     struct pass_data
     {
@@ -432,23 +448,21 @@ void atmosphere_pass::add_sky_pass(render_graph& graph, const parameter& paramet
             data.sky_view_lut =
                 pass.add_texture_srv(parameter.sky_view_lut, RHI_PIPELINE_STAGE_FRAGMENT);
 
-            const auto& camera = graph.get_context().get_camera();
-
             data.atmosphere = m_atmosphere;
             data.sun_direction = m_sun_direction;
             data.sun_irradiance = m_sun_irradiance;
 
             data.transmittance_lut = m_transmittance_lut;
             data.transmittance_lut_uv = get_transmittance_lut_uv(
-                camera.position,
+                context.get_camera().position,
                 data.sun_direction,
                 data.atmosphere.planet_radius,
                 data.atmosphere.atmosphere_radius);
         },
-        [](const pass_data& data, rdg_command& command)
+        [&context](const pass_data& data, rdg_command& command)
         {
-            command.set_viewport();
-            command.set_scissor();
+            command.set_viewport(context.get_viewport());
+            command.set_scissor(context.get_scissor_rects());
 
             auto& device = render_device::instance();
 
@@ -487,14 +501,17 @@ void atmosphere_pass::add_sky_pass(render_graph& graph, const parameter& paramet
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_SCENE);
-            command.set_parameter(2, RDG_PARAMETER_CAMERA);
+            command.set_parameter(1, context.get_scene_parameter());
+            command.set_parameter(2, context.get_camera_parameter());
 
             command.draw(0, 36);
         });
 }
 
-void atmosphere_pass::add_aerial_perspective_pass(render_graph& graph, const parameter& parameter)
+void atmosphere_pass::add_aerial_perspective_pass(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     struct pass_data
     {
@@ -518,7 +535,7 @@ void atmosphere_pass::add_aerial_perspective_pass(render_graph& graph, const par
                 RHI_PIPELINE_STAGE_COMPUTE,
                 RHI_TEXTURE_DIMENSION_3D);
         },
-        [](const pass_data& data, rdg_command& command)
+        [&context](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -535,7 +552,7 @@ void atmosphere_pass::add_aerial_perspective_pass(render_graph& graph, const par
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_CAMERA);
+            command.set_parameter(1, context.get_camera_parameter());
 
             auto extent = data.render_target.get_extent();
             command.dispatch_2d(extent.width, extent.height);

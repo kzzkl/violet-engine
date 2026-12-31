@@ -21,6 +21,11 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
     StructuredBuffer<uint> virtual_page_table = ResourceDescriptorHeap[constant.virtual_page_table];
     vsm_virtual_page virtual_page = vsm_virtual_page::unpack(virtual_page_table[virtual_page_index]);
 
+    if (!virtual_page.valid())
+    {
+        return;
+    }
+
     uint physical_page_index = get_physical_page_index(virtual_page.physical_page_coord);
 #else
     StructuredBuffer<uint> render_physical_page_list = ResourceDescriptorHeap[constant.render_physical_page_list];

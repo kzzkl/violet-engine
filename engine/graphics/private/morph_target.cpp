@@ -25,21 +25,10 @@ void morph_target_buffer::add_morph_target(const std::vector<morph_element>& ele
 void morph_target_buffer::update_morph(
     rhi_command* command,
     rhi_buffer* morph_vertex_buffer,
-    std::span<const float> weights)
+    rhi_buffer* weight_buffer,
+    std::uint32_t weight_offset)
 {
     update_morph_data();
-
-    auto& device = render_device::instance();
-
-    rhi_buffer* weight_buffer = device.allocate_buffer({
-        .size = weights.size() * sizeof(float),
-        .flags = RHI_BUFFER_STORAGE | RHI_BUFFER_HOST_VISIBLE,
-    });
-
-    std::memcpy(
-        weight_buffer->get_buffer_pointer(),
-        weights.data(),
-        weights.size() * sizeof(float));
 
     rhi_buffer_barrier barrier = {
         .buffer = morph_vertex_buffer,
@@ -69,6 +58,7 @@ void morph_target_buffer::update_morph(
         .morph_vertex_buffer =
             morph_vertex_buffer->get_uav(0, 0, RHI_FORMAT_R32_SINT)->get_bindless(),
         .weight_buffer = weight_buffer->get_srv()->get_bindless(),
+        .weight_offset = weight_offset,
     };
     command->set_constant(&constant, sizeof(morphing_cs::constant_data));
 

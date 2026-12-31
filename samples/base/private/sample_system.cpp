@@ -327,7 +327,7 @@ void draw_frame_history_graph(
     auto value_to_y = [&](float value) -> float
     {
         const float normalized = std::clamp(value / max_scale, 0.0f, 1.0f);
-        return inner_bottom - normalized * inner_height;
+        return inner_bottom - (normalized * inner_height);
     };
 
     ImDrawList* draw_list = ImGui::GetWindowDrawList();
@@ -350,8 +350,10 @@ void draw_frame_history_graph(
 
         const std::string label =
             is_fps_mode ? std::format("{:.0f}", tick_value) : std::format("{:.0f}ms", tick_value);
-        const float label_y =
-            std::clamp(y - font_size * 0.5f, canvas_min.y + 2.0f, canvas_max.y - font_size - 2.0f);
+        const float label_y = std::clamp(
+            y - (font_size * 0.5f),
+            canvas_min.y + 2.0f,
+            canvas_max.y - font_size - 2.0f);
         draw_list->AddText(ImVec2(canvas_min.x + 5.0f, label_y), axis_label_color, label.c_str());
     }
 
@@ -389,7 +391,7 @@ void draw_frame_history_graph(
         const float ms = history_ms[i];
         const float fps = ms > 0.0f ? 1000.0f / ms : 0.0f;
         const float value = is_fps_mode ? fps : ms;
-        const float x = canvas_min.x + static_cast<float>(first_slot + i) * slot_step;
+        const float x = canvas_min.x + (static_cast<float>(first_slot + i) * slot_step);
 
         points[i] = ImVec2(x, value_to_y(value));
         sample_fps[i] = fps;
@@ -460,8 +462,8 @@ void draw_frame_history_graph(
         const float min_label_y = canvas_min.y + 2.0f;
         const float max_label_y = canvas_max.y - font_size - 2.0f;
 
-        float avg_label_y = std::clamp(avg_y - font_size * 0.5f, min_label_y, max_label_y);
-        float low_label_y = std::clamp(low_y - font_size * 0.5f, min_label_y, max_label_y);
+        float avg_label_y = std::clamp(avg_y - (font_size * 0.5f), min_label_y, max_label_y);
+        float low_label_y = std::clamp(low_y - (font_size * 0.5f), min_label_y, max_label_y);
 
         if (std::abs(low_label_y - avg_label_y) < font_size + 1.0f)
         {
@@ -544,7 +546,7 @@ sample_system::sample_system(std::string_view name)
 {
 }
 
-void sample_system::install(application& app)
+void sample_system::install_required(application& app)
 {
     app.install<window_system>();
     app.install<graphics_system>();

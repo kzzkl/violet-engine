@@ -20,7 +20,7 @@ public:
     }
 
 protected:
-    void on_render(render_graph& graph) override;
+    void on_render(render_graph& graph, const render_context& context) override;
 
     rdg_texture* get_render_target() const noexcept
     {
@@ -28,19 +28,19 @@ protected:
     }
 
 private:
-    void prepare(render_graph& graph);
+    void prepare(render_graph& graph, const render_context& context);
 
-    void build_tlas(render_graph& graph);
+    void build_tlas(render_graph& graph, const render_context& context);
 
-    void add_sky_lut_pass(render_graph& graph);
+    void add_sky_lut_pass(render_graph& graph, const render_context& context);
 
-    void add_ray_tracing_pass(render_graph& graph);
+    void add_ray_tracing_pass(render_graph& graph, const render_context& context);
 
     void add_eye_adaptation_pass(render_graph& graph);
     void add_bloom_pass(render_graph& graph);
     void add_tone_mapping_pass(render_graph& graph);
 
-    void add_present_pass(render_graph& graph);
+    void add_present_pass(render_graph& graph, const render_context& context);
 
     rdg_texture* m_render_target{nullptr};
     rhi_extent m_render_extent;

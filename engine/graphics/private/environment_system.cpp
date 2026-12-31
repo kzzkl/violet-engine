@@ -94,15 +94,19 @@ public:
             add_hdri_convert_pass(graph, parameter.hdri);
         }
 
-        graph.add_pass<prefilter_pass>({
-            .environment_map = m_environment_map,
-            .prefilter_map = m_prefilter_map,
-        });
+        add_pass<prefilter_pass>(
+            graph,
+            {
+                .environment_map = m_environment_map,
+                .prefilter_map = m_prefilter_map,
+            });
 
-        graph.add_pass<irradiance_pass>({
-            .environment_map = m_environment_map,
-            .irradiance_sh = m_irradiance_sh,
-        });
+        add_pass<irradiance_pass>(
+            graph,
+            {
+                .environment_map = m_environment_map,
+                .irradiance_sh = m_irradiance_sh,
+            });
     }
 
     struct atmosphere_parameter

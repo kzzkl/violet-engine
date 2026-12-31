@@ -26,7 +26,7 @@ public:
 
     sample_system(std::string_view name);
 
-    void install(application& app) override;
+    void install_required(application& app) override;
     bool initialize(const dictionary& config) override;
 
 protected:

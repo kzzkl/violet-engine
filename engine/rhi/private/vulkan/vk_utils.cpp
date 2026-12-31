@@ -262,6 +262,34 @@ VkImageLayout vk_utils::map_layout(rhi_texture_layout layout)
     }
 }
 
+VkAttachmentLoadOp vk_utils::map_load_op(rhi_attachment_load_op load_op)
+{
+    switch (load_op)
+    {
+    case RHI_ATTACHMENT_LOAD_OP_LOAD:
+        return VK_ATTACHMENT_LOAD_OP_LOAD;
+    case RHI_ATTACHMENT_LOAD_OP_CLEAR:
+        return VK_ATTACHMENT_LOAD_OP_CLEAR;
+    case RHI_ATTACHMENT_LOAD_OP_DONT_CARE:
+        return VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    default:
+        throw std::runtime_error("Invalid load op.");
+    }
+}
+
+VkAttachmentStoreOp vk_utils::map_store_op(rhi_attachment_store_op store_op)
+{
+    switch (store_op)
+    {
+    case RHI_ATTACHMENT_STORE_OP_STORE:
+        return VK_ATTACHMENT_STORE_OP_STORE;
+    case RHI_ATTACHMENT_STORE_OP_DONT_CARE:
+        return VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    default:
+        throw std::runtime_error("Invalid store op.");
+    }
+}
+
 VkFilter vk_utils::map_filter(rhi_filter filter)
 {
     switch (filter)

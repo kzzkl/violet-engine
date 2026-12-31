@@ -1,7 +1,6 @@
 #include "vk_pipeline.hpp"
 #include "vk_context.hpp"
 #include "vk_layout.hpp"
-#include "vk_render_pass.hpp"
 #include "vk_utils.hpp"
 #include <algorithm>
 #include <cassert>
@@ -66,6 +65,31 @@ vk_raster_pipeline::vk_raster_pipeline(const rhi_raster_pipeline_desc& desc, vk_
       m_context(context)
 {
     assert(desc.vertex_shader != nullptr);
+
+    std::array<VkFormat, rhi_constants::max_color_attachments> color_attachment_formats;
+    std::uint32_t color_attachment_count = 0;
+
+    for (std::uint32_t i = 0; i < rhi_constants::max_color_attachments; ++i)
+    {
+        if (desc.attachment_formats[i] == RHI_FORMAT_UNDEFINED)
+        {
+            break;
+        }
+
+        color_attachment_formats[i] = vk_utils::map_format(desc.attachment_formats[i]);
+        ++color_attachment_count;
+    }
+
+    VkPipelineRenderingCreateInfo rendering_info = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
+        .colorAttachmentCount = color_attachment_count,
+        .pColorAttachmentFormats =
+            color_attachment_count == 0 ? nullptr : color_attachment_formats.data(),
+        .depthAttachmentFormat =
+            vk_utils::map_format(desc.attachment_formats[rhi_constants::depth_attachment_index]),
+        .stencilAttachmentFormat =
+            vk_utils::map_format(desc.attachment_formats[rhi_constants::stencil_attachment_index]),
+    };
 
     std::vector<vk_shader*> shaders = {
         static_cast<vk_shader*>(desc.vertex_shader),
@@ -245,11 +269,9 @@ vk_raster_pipeline::vk_raster_pipeline(const rhi_raster_pipeline_desc& desc, vk_
         .reference = desc.depth_stencil_state->stencil_back.reference,
     };
 
-    auto* render_pass = static_cast<vk_render_pass*>(desc.render_pass);
-
-    std::size_t blend_count = render_pass->get_render_target_count();
-    std::vector<VkPipelineColorBlendAttachmentState> color_blend_attachments(blend_count);
-    for (std::size_t i = 0; i < blend_count; ++i)
+    std::array<VkPipelineColorBlendAttachmentState, rhi_constants::max_color_attachments>
+        color_blend_attachments;
+    for (std::size_t i = 0; i < color_attachment_count; ++i)
     {
         color_blend_attachments[i].colorWriteMask =
             VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
@@ -275,8 +297,8 @@ vk_raster_pipeline::vk_raster_pipeline(const rhi_raster_pipeline_desc& desc, vk_
         .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
         .logicOpEnable = VK_FALSE,
         .logicOp = VK_LOGIC_OP_COPY,
-        .attachmentCount = static_cast<std::uint32_t>(color_blend_attachments.size()),
-        .pAttachments = color_blend_attachments.data(),
+        .attachmentCount = color_attachment_count,
+        .pAttachments = color_attachment_count == 0 ? nullptr : color_blend_attachments.data(),
         .blendConstants = {0.0f, 0.0f, 0.0f, 0.0f},
     };
 
@@ -296,6 +318,7 @@ vk_raster_pipeline::vk_raster_pipeline(const rhi_raster_pipeline_desc& desc, vk_
 
     VkGraphicsPipelineCreateInfo pipeline_info = {
         .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
+        .pNext = &rendering_info,
         .stageCount = static_cast<std::uint32_t>(shader_stages.size()),
         .pStages = shader_stages.data(),
         .pVertexInputState = &vertex_input_state_info,
@@ -307,7 +330,7 @@ vk_raster_pipeline::vk_raster_pipeline(const rhi_raster_pipeline_desc& desc, vk_
         .pColorBlendState = &color_blend_info,
         .pDynamicState = &dynamic_state_info,
         .layout = m_pipeline_layout->get_layout(),
-        .renderPass = render_pass->get_render_pass(),
+        .renderPass = VK_NULL_HANDLE,
         .subpass = 0,
         .basePipelineHandle = VK_NULL_HANDLE,
     };

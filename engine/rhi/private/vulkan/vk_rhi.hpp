@@ -49,9 +49,6 @@ public:
         return RHI_BACKEND_VULKAN;
     }
 
-    rhi_render_pass* create_render_pass(const rhi_render_pass_desc& desc) override;
-    void destroy_render_pass(rhi_render_pass* render_pass) override;
-
     rhi_shader* create_shader(const rhi_shader_desc& desc) override;
     void destroy_shader(rhi_shader* shader) override;
 
@@ -94,9 +91,6 @@ public:
 
     void set_name(const char* name, rhi_texture* texture) override;
     void set_name(const char* name, rhi_buffer* buffer) override;
-
-    void begin_label(const char* label, rhi_command* command) const override;
-    void end_label(rhi_command* command) const override;
 
 private:
     std::unique_ptr<vk_context> m_context;

@@ -12,6 +12,6 @@ public:
         rdg_texture* render_target;
     };
 
-    void add(render_graph& graph, const parameter& parameter);
+    void add(render_graph& graph, const render_context& context, const parameter& parameter);
 };
 } // namespace violet

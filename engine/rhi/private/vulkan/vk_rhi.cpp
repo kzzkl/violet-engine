@@ -1,10 +1,8 @@
 #include "vk_rhi.hpp"
 #include "vk_acceleration_structure.hpp"
 #include "vk_command.hpp"
-#include "vk_framebuffer.hpp"
 #include "vk_pipeline.hpp"
 #include "vk_query.hpp"
-#include "vk_render_pass.hpp"
 #include "vk_swapchain.hpp"
 #include "vk_sync.hpp"
 
@@ -49,16 +47,6 @@ void vk_rhi::begin_frame()
 void vk_rhi::end_frame()
 {
     m_context->end_frame();
-}
-
-rhi_render_pass* vk_rhi::create_render_pass(const rhi_render_pass_desc& desc)
-{
-    return new vk_render_pass(desc, m_context.get());
-}
-
-void vk_rhi::destroy_render_pass(rhi_render_pass* render_pass)
-{
-    m_context->get_deletion_queue()->push(render_pass);
 }
 
 rhi_shader* vk_rhi::create_shader(const rhi_shader_desc& desc)
@@ -198,15 +186,5 @@ void vk_rhi::set_name(const char* name, rhi_texture* texture)
 void vk_rhi::set_name(const char* name, rhi_buffer* buffer)
 {
     static_cast<vk_buffer*>(buffer)->set_name(name);
-}
-
-void vk_rhi::begin_label(const char* label, rhi_command* command) const
-{
-    static_cast<vk_command*>(command)->begin_label(label);
-}
-
-void vk_rhi::end_label(rhi_command* command) const
-{
-    static_cast<vk_command*>(command)->end_label();
 }
 } // namespace violet::vk

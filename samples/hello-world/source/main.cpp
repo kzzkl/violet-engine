@@ -5,6 +5,7 @@
 #include "components/mesh_component.hpp"
 #include "components/scene_component.hpp"
 #include "components/transform_component.hpp"
+#include "graphics/debug_drawer.hpp"
 #include "graphics/extensions/ray_tracing_extension.hpp"
 #include "graphics/geometries/box_geometry.hpp"
 #include "graphics/materials/pbr_material.hpp"

@@ -9,7 +9,7 @@ class scene_system : public system
 public:
     scene_system();
 
-    void install(application& app) override;
+    void install_required(application& app) override;
     bool initialize(const dictionary& config) override;
 };
 } // namespace violet

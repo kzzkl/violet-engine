@@ -44,7 +44,10 @@ struct skybox_fs : public shader_fs
 };
 } // namespace
 
-void skybox_pass::add(render_graph& graph, const parameter& parameter)
+void skybox_pass::add(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     struct pass_data
     {
@@ -62,15 +65,14 @@ void skybox_pass::add(render_graph& graph, const parameter& parameter)
             pass.add_render_target(parameter.render_target, load_op);
             pass.set_depth_stencil(parameter.depth_buffer, load_op);
 
-            const auto& environment_module =
-                graph.get_context().get_module<render_scene_environment>();
+            const auto& environment_module = context.get_module<render_scene_environment>();
             data.environment_map =
                 environment_module.get_environment_map()->get_srv(RHI_TEXTURE_DIMENSION_CUBE);
         },
-        [](const pass_data& data, rdg_command& command)
+        [&context](const pass_data& data, rdg_command& command)
         {
-            command.set_viewport();
-            command.set_scissor();
+            command.set_viewport(context.get_viewport());
+            command.set_scissor(context.get_scissor_rects());
 
             auto& device = render_device::instance();
 
@@ -89,8 +91,8 @@ void skybox_pass::add(render_graph& graph, const parameter& parameter)
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_SCENE);
-            command.set_parameter(2, RDG_PARAMETER_CAMERA);
+            command.set_parameter(1, context.get_scene_parameter());
+            command.set_parameter(2, context.get_camera_parameter());
 
             command.draw(0, 36);
         });

@@ -18,7 +18,6 @@ public:
     rhi_deleter();
     rhi_deleter(rhi* rhi);
 
-    void operator()(rhi_render_pass* render_pass);
     void operator()(rhi_shader* shader);
     void operator()(rhi_raster_pipeline* raster_pipeline);
     void operator()(rhi_compute_pipeline* compute_pipeline);
@@ -218,8 +217,6 @@ public:
         return m_surface_cache_manager.get();
     }
 
-    rhi_ptr<rhi_render_pass> create_render_pass(const rhi_render_pass_desc& desc);
-
     rhi_ptr<rhi_raster_pipeline> create_pipeline(const rhi_raster_pipeline_desc& desc);
     rhi_ptr<rhi_compute_pipeline> create_pipeline(const rhi_compute_pipeline_desc& desc);
     rhi_ptr<rhi_ray_tracing_pipeline> create_pipeline(const rhi_ray_tracing_pipeline_desc& desc);
@@ -240,9 +237,6 @@ public:
         const rhi_acceleration_structure_desc& desc,
         rhi_command* command = nullptr);
 
-    void begin_label(const std::string& label, rhi_command* command);
-    void end_label(rhi_command* command);
-
     // Transient resources.
     rhi_parameter* allocate_parameter(const rhi_parameter_desc& desc);
 
@@ -251,8 +245,6 @@ public:
 
     rhi_buffer* allocate_buffer(const rhi_buffer_desc& desc);
     void free_buffer(rhi_buffer* buffer);
-
-    rhi_render_pass* get_render_pass(const rhi_render_pass_desc& desc);
 
     rhi_rasterizer_state* get_rasterizer_state(
         rhi_cull_mode cull_mode = RHI_CULL_MODE_NONE,
@@ -317,7 +309,6 @@ public:
 
     rhi_raster_pipeline* get_pipeline(const rhi_raster_pipeline_desc& desc);
     rhi_compute_pipeline* get_pipeline(const rhi_compute_pipeline_desc& desc);
-    rhi_ray_tracing_pipeline* get_pipeline(const rhi_ray_tracing_pipeline_desc& desc);
 
     rhi_sampler* get_sampler(const rhi_sampler_desc& desc);
 

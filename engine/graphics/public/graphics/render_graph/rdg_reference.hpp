@@ -129,26 +129,6 @@ public:
         return m_data != nullptr;
     }
 
-    rdg_pass* get_pass() const noexcept
-    {
-        return m_data->pass;
-    }
-
-    rdg_resource* get_resource() const noexcept
-    {
-        return m_data->resource;
-    }
-
-    rhi_pipeline_stage_flags get_stages() const noexcept
-    {
-        return m_data->stages;
-    }
-
-    rhi_access_flags get_access() const noexcept
-    {
-        return m_data->access;
-    }
-
     void reset() noexcept
     {
         m_data = nullptr;
@@ -221,7 +201,7 @@ public:
 
     rhi_texture* get_rhi() const noexcept
     {
-        return static_cast<rdg_texture*>(get_resource())->get_rhi();
+        return static_cast<rdg_texture*>(get_data().resource)->get_rhi();
     }
 };
 
@@ -330,7 +310,7 @@ public:
 
     rhi_buffer* get_rhi() const noexcept
     {
-        return static_cast<rdg_buffer*>(get_resource())->get_rhi();
+        return static_cast<rdg_buffer*>(get_data().resource)->get_rhi();
     }
 };
 

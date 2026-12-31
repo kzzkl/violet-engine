@@ -15,7 +15,6 @@ struct vs_output
     material::varying varying;
 
     uint material_address : MATERIAL_ADDRESS;
-    uint shading_model : SHADING_MODEL;
 
 #ifdef SHADER_VARIANT_OPACITY_CUTOFF
     uint opacity_mask : OPACITY_MASK;
@@ -49,7 +48,6 @@ vs_output vs_main(uint vertex_id : SV_VertexID, uint draw_id : SV_InstanceID)
     output.material_address = mesh.get_material_address();
 
     material_data material = load_material<material_data>(scene.material_buffer, output.material_address);
-    output.shading_model = material.common.get_shading_model();
 
 #ifdef SHADER_VARIANT_OPACITY_CUTOFF
     output.opacity_mask = material.common.get_opacity_mask();
@@ -86,9 +84,9 @@ fs_output fs_main(vs_output input, bool is_front_face : SV_IsFrontFace)
     context.scene = scene;
     context.camera = camera;
 
-    material material_data = load_material_data<material>(scene.material_buffer, input.material_address);
+    material_data material = load_material<material_data>(scene.material_buffer, input.material_address);
 
-    surface surface = material_data.evaluate_surface(context, input.varying);
+    surface surface = material.data.evaluate_surface(context, input.varying);
 
     if (!is_front_face)
     {
@@ -101,7 +99,7 @@ fs_output fs_main(vs_output input, bool is_front_face : SV_IsFrontFace)
     gbuffer.metallic = surface.metallic;
     gbuffer.emissive = surface.emissive;
     gbuffer.normal = surface.normal_ws;
-    gbuffer.shading_model = input.shading_model;
+    gbuffer.shading_model = material.common.get_shading_model();
 
     fs_output output;
     gbuffer.pack(output.albedo, output.material, output.normal, output.emissive);

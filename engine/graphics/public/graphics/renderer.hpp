@@ -67,7 +67,7 @@ public:
     renderer();
     virtual ~renderer();
 
-    void render(render_graph& graph, float delta_time);
+    void render(render_graph& graph, const render_context& context, float delta_time);
 
     template <typename T>
     T* get_feature(bool check_enable = false) const noexcept
@@ -96,7 +96,7 @@ public:
     }
 
 protected:
-    virtual void on_render(render_graph& graph) = 0;
+    virtual void on_render(render_graph& graph, const render_context& context) = 0;
 
     template <typename T>
     T* add_feature()

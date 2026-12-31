@@ -141,7 +141,10 @@ public:
     };
     using dirty_flags = std::uint8_t;
 
-    material(std::string_view name, std::size_t constant_size, std::string_view shader_path = "");
+    material(
+        std::string_view name,
+        std::size_t constant_size = 0,
+        std::string_view shader_path = "");
     material(const material& other) = delete;
 
     virtual ~material();

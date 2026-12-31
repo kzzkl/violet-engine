@@ -546,7 +546,7 @@ constexpr std::uint32_t SHADOW_PIPELINE_COUNT = 16;
 
 std::uint32_t get_shadow_pipeline_index(rhi_cull_mode cull_mode, bool cluster, bool opacity_cutoff)
 {
-    std::uint32_t index = static_cast<std::uint32_t>(cull_mode);
+    auto index = static_cast<std::uint32_t>(cull_mode);
     index <<= 1;
     index |= cluster ? 1 : 0;
     index <<= 1;
@@ -611,15 +611,20 @@ const rdg_raster_pipeline& get_shadow_pipeline(
 }
 } // namespace
 
-void shadow_pass::add(render_graph& graph, const parameter& parameter)
+void shadow_pass::add(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     rdg_scope scope(graph, "Shadow Pass");
 
-    const auto& shadow_batcher =
-        graph.get_context().get_module<render_scene_mesh>().get_shadow_batcher();
+    const auto& shadow_batcher = context.get_module<render_scene_mesh>().get_shadow_batcher();
 
     m_has_meshes = shadow_batcher.get_instance_count(GEOMETRY_BATCH_DOMAIN_MESH) != 0;
     m_has_clusters = shadow_batcher.get_instance_count(GEOMETRY_BATCH_DOMAIN_CLUSTER) != 0;
+
+    const auto& shadow_module = context.get_module<render_scene_shadow>();
+    m_clipmap_buffer = shadow_module.get_clipmap_buffer()->get_srv();
 
     if (parameter.hzb != nullptr)
     {
@@ -806,12 +811,12 @@ void shadow_pass::add(render_graph& graph, const parameter& parameter)
         RHI_BUFFER_STORAGE | RHI_BUFFER_INDIRECT | RHI_BUFFER_TRANSFER_DST);
 
     prepare(graph, parameter);
-    light_cull(graph, parameter);
-    mark_visible_pages(graph, parameter);
+    light_cull(graph, context, parameter);
+    mark_visible_pages(graph, context, parameter);
 
     if (parameter.render_coarse_page)
     {
-        mark_coarse_pages(graph, parameter);
+        mark_coarse_pages(graph, context, parameter);
     }
 
     build_dispatch_args(graph, parameter);
@@ -825,30 +830,30 @@ void shadow_pass::add(render_graph& graph, const parameter& parameter)
 
     clear_physical_pages(graph, parameter);
 
-    instance_cull(graph, parameter);
+    instance_cull(graph, context, parameter);
 
     if (m_has_meshes)
     {
         rdg_scope mesh_scope(graph, "Mesh");
-        build_draw_commands(graph, false);
-        build_draw_infos(graph, false);
+        build_draw_commands(graph, context, false);
+        build_draw_infos(graph, context, false);
     }
 
     if (m_has_clusters)
     {
         rdg_scope cluster_scope(graph, "Cluster");
-        cluster_cull(graph, parameter);
-        build_draw_commands(graph, true);
-        build_draw_infos(graph, true);
+        cluster_cull(graph, context, parameter);
+        build_draw_commands(graph, context, true);
+        build_draw_infos(graph, context, true);
     }
 
-    render_shadow(graph, parameter);
+    render_shadow(graph, context, parameter);
 
     merge_physical_pages(graph, parameter);
 
     build_hzb(graph, parameter);
 
-    add_debug_pass(graph, parameter);
+    add_debug_pass(graph, context, parameter);
 }
 
 void shadow_pass::prepare(render_graph& graph, const parameter& parameter)
@@ -1017,7 +1022,10 @@ void shadow_pass::prepare(render_graph& graph, const parameter& parameter)
         });
 }
 
-void shadow_pass::light_cull(render_graph& graph, const parameter& parameter)
+void shadow_pass::light_cull(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     struct pass_data
     {
@@ -1029,8 +1037,9 @@ void shadow_pass::light_cull(render_graph& graph, const parameter& parameter)
         rdg_buffer_uav visible_vsm_list;
         rdg_buffer_uav virtual_page_indirect_args;
         std::uint32_t camera_id;
-        rdg_buffer_srv vsm_clipmap_buffer;
         rdg_buffer_uav vsm_bounds_buffer;
+
+        rhi_buffer_srv* vsm_clipmap_buffer;
     };
 
     graph.add_pass<pass_data>(
@@ -1041,7 +1050,7 @@ void shadow_pass::light_cull(render_graph& graph, const parameter& parameter)
             data.shadow_light_buffer =
                 pass.add_buffer_srv(parameter.shadow_light_buffer, RHI_PIPELINE_STAGE_COMPUTE);
             data.shadow_light_count =
-                graph.get_context().get_module<render_scene_shadow>().get_shadow_light_count();
+                context.get_module<render_scene_shadow>().get_shadow_light_count();
 
             data.vsm_info = pass.add_buffer_uav(m_vsm_info, RHI_PIPELINE_STAGE_COMPUTE);
             data.visible_light_list =
@@ -1050,13 +1059,12 @@ void shadow_pass::light_cull(render_graph& graph, const parameter& parameter)
                 pass.add_buffer_uav(m_visible_vsm_list, RHI_PIPELINE_STAGE_COMPUTE);
             data.virtual_page_indirect_args =
                 pass.add_buffer_uav(m_virtual_page_indirect_args, RHI_PIPELINE_STAGE_COMPUTE);
-            data.camera_id = graph.get_context().get_camera().id;
-            data.vsm_clipmap_buffer =
-                pass.add_buffer_srv(parameter.vsm_clipmap_buffer, RHI_PIPELINE_STAGE_COMPUTE);
+            data.camera_id = context.get_camera().id;
             data.vsm_bounds_buffer =
                 pass.add_buffer_uav(m_vsm_bounds_buffer, RHI_PIPELINE_STAGE_COMPUTE);
+            data.vsm_clipmap_buffer = m_clipmap_buffer;
         },
-        [](const pass_data& data, rdg_command& command)
+        [&context](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -1073,19 +1081,22 @@ void shadow_pass::light_cull(render_graph& graph, const parameter& parameter)
                     .visible_vsm_list = data.visible_vsm_list.get_bindless(),
                     .virtual_page_indirect_args = data.virtual_page_indirect_args.get_bindless(),
                     .camera_id = data.camera_id,
-                    .vsm_clipmap_buffer = data.vsm_clipmap_buffer.get_bindless(),
+                    .vsm_clipmap_buffer = data.vsm_clipmap_buffer->get_bindless(),
                     .vsm_bounds_buffer = data.vsm_bounds_buffer.get_bindless(),
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_SCENE);
-            command.set_parameter(2, RDG_PARAMETER_CAMERA);
+            command.set_parameter(1, context.get_scene_parameter());
+            command.set_parameter(2, context.get_camera_parameter());
 
             command.dispatch_1d(data.shadow_light_count);
         });
 }
 
-void shadow_pass::mark_visible_pages(render_graph& graph, const parameter& parameter)
+void shadow_pass::mark_visible_pages(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     struct pass_data
     {
@@ -1096,7 +1107,7 @@ void shadow_pass::mark_visible_pages(render_graph& graph, const parameter& param
         rdg_buffer_srv visible_vsm_list;
         rdg_buffer_uav virtual_page_table;
         rdg_buffer_srv vsm_buffer;
-        rdg_buffer_srv vsm_clipmap_buffer;
+        rhi_buffer_srv* vsm_clipmap_buffer;
     };
 
     graph.add_pass<pass_data>(
@@ -1116,10 +1127,9 @@ void shadow_pass::mark_visible_pages(render_graph& graph, const parameter& param
             data.virtual_page_table =
                 pass.add_buffer_uav(parameter.virtual_page_table, RHI_PIPELINE_STAGE_COMPUTE);
             data.vsm_buffer = pass.add_buffer_srv(parameter.vsm_buffer, RHI_PIPELINE_STAGE_COMPUTE);
-            data.vsm_clipmap_buffer =
-                pass.add_buffer_srv(parameter.vsm_clipmap_buffer, RHI_PIPELINE_STAGE_COMPUTE);
+            data.vsm_clipmap_buffer = m_clipmap_buffer;
         },
-        [](const pass_data& data, rdg_command& command)
+        [&context](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -1135,19 +1145,22 @@ void shadow_pass::mark_visible_pages(render_graph& graph, const parameter& param
                     .visible_vsm_list = data.visible_vsm_list.get_bindless(),
                     .virtual_page_table = data.virtual_page_table.get_bindless(),
                     .vsm_buffer = data.vsm_buffer.get_bindless(),
-                    .vsm_clipmap_buffer = data.vsm_clipmap_buffer.get_bindless(),
+                    .vsm_clipmap_buffer = data.vsm_clipmap_buffer->get_bindless(),
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_SCENE);
-            command.set_parameter(2, RDG_PARAMETER_CAMERA);
+            command.set_parameter(1, context.get_scene_parameter());
+            command.set_parameter(2, context.get_camera_parameter());
 
             auto extent = data.depth_buffer.get_extent();
             command.dispatch_2d(extent.width, extent.height);
         });
 }
 
-void shadow_pass::mark_coarse_pages(render_graph& graph, const parameter& parameter)
+void shadow_pass::mark_coarse_pages(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     struct pass_data
     {
@@ -1173,7 +1186,7 @@ void shadow_pass::mark_coarse_pages(render_graph& graph, const parameter& parame
 
             data.vsm_count = parameter.vsm_count;
         },
-        [](const pass_data& data, rdg_command& command)
+        [&context](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -1190,7 +1203,7 @@ void shadow_pass::mark_coarse_pages(render_graph& graph, const parameter& parame
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_CAMERA);
+            command.set_parameter(1, context.get_camera_parameter());
 
             command.dispatch_1d(data.vsm_count);
         });
@@ -1317,10 +1330,12 @@ void shadow_pass::update_lru(render_graph& graph, const parameter& parameter)
         });
 
     // Scan invalid pages.
-    graph.add_pass<scan_pass>({
-        .buffer = lru_remap,
-        .size = VSM_PHYSICAL_PAGE_TABLE_PAGE_COUNT,
-    });
+    add_pass<scan_pass>(
+        graph,
+        {
+            .buffer = lru_remap,
+            .size = VSM_PHYSICAL_PAGE_TABLE_PAGE_COUNT,
+        });
 
     // Remove invalid pages.
     struct remove_invalid_pages_pass_data
@@ -1651,7 +1666,10 @@ void shadow_pass::clear_physical_pages(render_graph& graph, const parameter& par
         });
 }
 
-void shadow_pass::instance_cull(render_graph& graph, const parameter& parameter)
+void shadow_pass::instance_cull(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     struct pass_data
     {
@@ -1731,12 +1749,11 @@ void shadow_pass::instance_cull(render_graph& graph, const parameter& parameter)
                 data.cluster_queue_state.reset();
             }
 
-            data.instance_count =
-                graph.get_context().get_module<render_scene_mesh>().get_instance_count();
+            data.instance_count = context.get_module<render_scene_mesh>().get_instance_count();
 
             data.visible_mesh_capacity = m_visible_mesh_capacity;
         },
-        [hzb_sampler = m_hzb_sampler](const pass_data& data, rdg_command& command)
+        [&context, hzb_sampler = m_hzb_sampler](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -1785,7 +1802,7 @@ void shadow_pass::instance_cull(render_graph& graph, const parameter& parameter)
             command.set_constant(constant);
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_SCENE);
+            command.set_parameter(1, context.get_scene_parameter());
 
             command.dispatch_1d(data.instance_count);
         });
@@ -1834,7 +1851,10 @@ void shadow_pass::prepare_cluster_cull(
         });
 }
 
-void shadow_pass::cluster_cull(render_graph& graph, const parameter& parameter)
+void shadow_pass::cluster_cull(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     rdg_scope scope(graph, "VSM Cluster Cull");
 
@@ -1913,7 +1933,9 @@ void shadow_pass::cluster_cull(render_graph& graph, const parameter& parameter)
                     data.hzb = pass.add_texture_srv(parameter.hzb, RHI_PIPELINE_STAGE_COMPUTE);
                 }
             },
-            [cull_cluster, hzb_sampler = m_hzb_sampler](const pass_data& data, rdg_command& command)
+            [&context,
+             cull_cluster,
+             hzb_sampler = m_hzb_sampler](const pass_data& data, rdg_command& command)
             {
                 auto& device = render_device::instance();
 
@@ -1966,14 +1988,17 @@ void shadow_pass::cluster_cull(render_graph& graph, const parameter& parameter)
 
                 command.set_constant(constant);
                 command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-                command.set_parameter(1, RDG_PARAMETER_SCENE);
+                command.set_parameter(1, context.get_scene_parameter());
 
                 command.dispatch_indirect(data.dispatch_buffer.get_rhi(), 0);
             });
     }
 }
 
-void shadow_pass::build_draw_commands(render_graph& graph, bool is_cluster)
+void shadow_pass::build_draw_commands(
+    render_graph& graph,
+    const render_context& context,
+    bool is_cluster)
 {
     struct pass_data
     {
@@ -1994,7 +2019,7 @@ void shadow_pass::build_draw_commands(render_graph& graph, bool is_cluster)
         RDG_PASS_COMPUTE,
         [&](pass_data& data, rdg_pass& pass)
         {
-            const auto& mesh_module = graph.get_context().get_module<render_scene_mesh>();
+            const auto& mesh_module = context.get_module<render_scene_mesh>();
             const auto& shadow_batcher = mesh_module.get_shadow_batcher();
 
             data.vsm_info = pass.add_buffer_uav(m_vsm_info, RHI_PIPELINE_STAGE_COMPUTE);
@@ -2022,7 +2047,7 @@ void shadow_pass::build_draw_commands(render_graph& graph, bool is_cluster)
                     pass.add_buffer_uav(m_mesh_draw_commands, RHI_PIPELINE_STAGE_COMPUTE);
             }
         },
-        [is_cluster](const pass_data& data, rdg_command& command)
+        [&context, is_cluster](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -2048,13 +2073,16 @@ void shadow_pass::build_draw_commands(render_graph& graph, bool is_cluster)
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_SCENE);
+            command.set_parameter(1, context.get_scene_parameter());
 
             command.dispatch_1d(data.batch_count);
         });
 }
 
-void shadow_pass::build_draw_infos(render_graph& graph, bool is_cluster)
+void shadow_pass::build_draw_infos(
+    render_graph& graph,
+    const render_context& context,
+    bool is_cluster)
 {
     struct pass_data
     {
@@ -2100,7 +2128,7 @@ void shadow_pass::build_draw_infos(render_graph& graph, bool is_cluster)
                     RHI_ACCESS_INDIRECT_COMMAND_READ);
             }
         },
-        [is_cluster](const pass_data& data, rdg_command& command)
+        [&context, is_cluster](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -2123,13 +2151,16 @@ void shadow_pass::build_draw_infos(render_graph& graph, bool is_cluster)
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_SCENE);
+            command.set_parameter(1, context.get_scene_parameter());
 
             command.dispatch_indirect(data.visible_item_indirect_args.get_rhi());
         });
 }
 
-void shadow_pass::render_shadow(render_graph& graph, const parameter& parameter)
+void shadow_pass::render_shadow(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     struct pass_data
     {
@@ -2148,9 +2179,6 @@ void shadow_pass::render_shadow(render_graph& graph, const parameter& parameter)
 
         rhi_parameter* shadow_render_parameter;
     };
-
-    const auto& shadow_batcher =
-        graph.get_context().get_module<render_scene_mesh>().get_shadow_batcher();
 
     graph.add_pass<pass_data>(
         "VSM Render Shadow",
@@ -2210,10 +2238,13 @@ void shadow_pass::render_shadow(render_graph& graph, const parameter& parameter)
             data.max_slope_depth_bias = parameter.max_slope_depth_bias;
 
             data.shadow_render_parameter =
-                graph.get_context().get_module<render_scene_shadow>().get_shadow_render_parameter();
+                context.get_module<render_scene_shadow>().get_shadow_render_parameter();
         },
-        [&shadow_batcher](const pass_data& data, rdg_command& command)
+        [&context](const pass_data& data, rdg_command& command)
         {
+            const auto& shadow_batcher =
+                context.get_module<render_scene_mesh>().get_shadow_batcher();
+
             for (const auto& pipeline_batch : shadow_batcher.get_pipeline_batches())
             {
                 if (pipeline_batch.is_empty())
@@ -2227,7 +2258,7 @@ void shadow_pass::render_shadow(render_graph& graph, const parameter& parameter)
                     pipeline_batch.key.opacity_cutoff));
 
                 command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-                command.set_parameter(1, RDG_PARAMETER_SCENE);
+                command.set_parameter(1, context.get_scene_parameter());
                 command.set_parameter(2, data.shadow_render_parameter);
 
                 command.set_viewport({
@@ -2237,9 +2268,9 @@ void shadow_pass::render_shadow(render_graph& graph, const parameter& parameter)
                     .max_depth = 1.0f,
                 });
 
-                rhi_scissor_rect scissor = {
-                    .max_x = VSM_VIRTUAL_RESOLUTION,
-                    .max_y = VSM_VIRTUAL_RESOLUTION,
+                rhi_rect scissor = {
+                    .width = VSM_VIRTUAL_RESOLUTION,
+                    .height = VSM_VIRTUAL_RESOLUTION,
                 };
                 command.set_scissor({&scissor, 1});
 
@@ -2428,7 +2459,10 @@ void shadow_pass::build_hzb(render_graph& graph, const parameter& parameter)
     }
 }
 
-void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter)
+void shadow_pass::add_debug_pass(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     if (parameter.debug_info != nullptr)
     {
@@ -2438,7 +2472,7 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
             rdg_buffer_srv vsm_info;
             rdg_buffer_srv vsm_buffer;
             rdg_buffer_srv virtual_page_table;
-            rdg_buffer_srv vsm_clipmap_buffer;
+            rhi_buffer_srv* vsm_clipmap_buffer;
             rdg_buffer_srv draw_counts;
             std::uint32_t light_id;
         };
@@ -2455,12 +2489,11 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
                     pass.add_buffer_srv(parameter.vsm_buffer, RHI_PIPELINE_STAGE_COMPUTE);
                 data.virtual_page_table =
                     pass.add_buffer_srv(parameter.virtual_page_table, RHI_PIPELINE_STAGE_COMPUTE);
-                data.vsm_clipmap_buffer =
-                    pass.add_buffer_srv(parameter.vsm_clipmap_buffer, RHI_PIPELINE_STAGE_COMPUTE);
+                data.vsm_clipmap_buffer = m_clipmap_buffer;
 
                 data.light_id = parameter.debug_light_id;
             },
-            [](const pass_data& data, rdg_command& command)
+            [&context](const pass_data& data, rdg_command& command)
             {
                 auto& device = render_device::instance();
 
@@ -2475,13 +2508,13 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
                         .vsm_info = data.vsm_info.get_bindless(),
                         .vsm_buffer = data.vsm_buffer.get_bindless(),
                         .virtual_page_table = data.virtual_page_table.get_bindless(),
-                        .vsm_clipmap_buffer = data.vsm_clipmap_buffer.get_bindless(),
+                        .vsm_clipmap_buffer = data.vsm_clipmap_buffer->get_bindless(),
                         .light_id = data.light_id,
                     });
 
                 command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-                command.set_parameter(1, RDG_PARAMETER_SCENE);
-                command.set_parameter(2, RDG_PARAMETER_CAMERA);
+                command.set_parameter(1, context.get_scene_parameter());
+                command.set_parameter(2, context.get_camera_parameter());
 
                 command.dispatch_2d(VSM_VIRTUAL_PAGE_TABLE_SIZE, VSM_VIRTUAL_PAGE_TABLE_SIZE);
             });
@@ -2510,7 +2543,7 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
                     pass.add_buffer_srv(parameter.vsm_buffer, RHI_PIPELINE_STAGE_COMPUTE);
                 data.light_id = parameter.debug_light_id;
             },
-            [](const pass_data& data, rdg_command& command)
+            [&context](const pass_data& data, rdg_command& command)
             {
                 auto& device = render_device::instance();
 
@@ -2527,8 +2560,8 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
                     });
 
                 command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-                command.set_parameter(1, RDG_PARAMETER_SCENE);
-                command.set_parameter(2, RDG_PARAMETER_CAMERA);
+                command.set_parameter(1, context.get_scene_parameter());
+                command.set_parameter(2, context.get_camera_parameter());
 
                 rhi_extent extent = data.debug_output.get_extent();
                 command.dispatch_2d(extent.width, extent.height);
@@ -2560,7 +2593,7 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
                     pass.add_buffer_srv(parameter.virtual_page_table, RHI_PIPELINE_STAGE_COMPUTE);
                 data.light_id = parameter.debug_light_id;
             },
-            [](const pass_data& data, rdg_command& command)
+            [&context](const pass_data& data, rdg_command& command)
             {
                 auto& device = render_device::instance();
 
@@ -2578,8 +2611,8 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
                     });
 
                 command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-                command.set_parameter(1, RDG_PARAMETER_SCENE);
-                command.set_parameter(2, RDG_PARAMETER_CAMERA);
+                command.set_parameter(1, context.get_scene_parameter());
+                command.set_parameter(2, context.get_camera_parameter());
 
                 rhi_extent extent = data.debug_output.get_extent();
                 command.dispatch_2d(extent.width, extent.height);
@@ -2597,9 +2630,6 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
 
             rdg_buffer_ref draw_counts;
         };
-
-        const auto& shadow_batcher =
-            graph.get_context().get_module<render_scene_mesh>().get_shadow_batcher();
 
         rdg_texture* debug_depth_buffer = graph.add_texture(
             "VSM Debug Depth",
@@ -2650,12 +2680,15 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
                     RHI_PIPELINE_STAGE_DRAW_INDIRECT,
                     RHI_ACCESS_INDIRECT_COMMAND_READ);
             },
-            [&shadow_batcher](const pass_data& data, rdg_command& command)
+            [&context](const pass_data& data, rdg_command& command)
             {
                 auto& device = render_device::instance();
 
-                command.set_viewport();
-                command.set_scissor();
+                command.set_viewport(context.get_viewport());
+                command.set_scissor(context.get_scissor_rects());
+
+                const auto& shadow_batcher =
+                    context.get_module<render_scene_mesh>().get_shadow_batcher();
 
                 for (const auto& pipeline_batch : shadow_batcher.get_pipeline_batches())
                 {
@@ -2679,8 +2712,8 @@ void shadow_pass::add_debug_pass(render_graph& graph, const parameter& parameter
                     });
 
                     command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-                    command.set_parameter(1, RDG_PARAMETER_SCENE);
-                    command.set_parameter(2, RDG_PARAMETER_CAMERA);
+                    command.set_parameter(1, context.get_scene_parameter());
+                    command.set_parameter(2, context.get_camera_parameter());
 
                     rdg_buffer_ref draw_commands;
                     rdg_buffer_srv draw_infos;

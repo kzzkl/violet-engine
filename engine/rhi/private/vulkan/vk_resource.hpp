@@ -2,7 +2,8 @@
 
 #include "algorithm/hash.hpp"
 #include "vk_common.hpp"
-#include <memory>
+#include <cassert>
+#include <optional>
 #include <unordered_map>
 
 namespace violet::vk
@@ -10,23 +11,19 @@ namespace violet::vk
 class vk_context;
 class vk_texture;
 
-class vk_descriptor
+template <typename Base>
+class vk_texture_view : public Base
 {
 public:
-    virtual ~vk_descriptor() = default;
-
-    virtual void write(
-        VkDescriptorSet descriptor_set,
-        std::uint32_t binding,
-        std::uint32_t array_element) const
+    vk_texture_view(vk_texture* texture, VkImageView image_view) noexcept
+        : m_image_view(image_view),
+          m_texture(texture)
     {
     }
-};
 
-class vk_texture_descriptor : public vk_descriptor
-{
-public:
-    vk_texture_descriptor(vk_texture* texture, VkImageView image_view);
+    vk_texture_view(const vk_texture_view&) = delete;
+
+    vk_texture_view& operator=(const vk_texture_view&) = delete;
 
     VkImageView get_image_view() const noexcept
     {
@@ -43,7 +40,7 @@ private:
     vk_texture* m_texture{nullptr};
 };
 
-class vk_texture_srv : public rhi_texture_srv, public vk_texture_descriptor
+class vk_texture_srv : public vk_texture_view<rhi_texture_srv>
 {
 public:
     vk_texture_srv(vk_texture* texture, VkImageView image_view, vk_context* context);
@@ -55,14 +52,14 @@ public:
     }
 
     void write(VkDescriptorSet descriptor_set, std::uint32_t binding, std::uint32_t array_element)
-        const override;
+        const;
 
 private:
     vk_context* m_context;
     std::uint32_t m_bindless{RHI_INVALID_BINDLESS_HANDLE};
 };
 
-class vk_texture_uav : public rhi_texture_uav, public vk_texture_descriptor
+class vk_texture_uav : public vk_texture_view<rhi_texture_uav>
 {
 public:
     vk_texture_uav(vk_texture* texture, VkImageView image_view, vk_context* context);
@@ -74,31 +71,25 @@ public:
     }
 
     void write(VkDescriptorSet descriptor_set, std::uint32_t binding, std::uint32_t array_element)
-        const override;
+        const;
 
 private:
     vk_context* m_context;
     std::uint32_t m_bindless{RHI_INVALID_BINDLESS_HANDLE};
 };
 
-class vk_texture_rtv : public rhi_texture_rtv, public vk_texture_descriptor
+class vk_texture_rtv : public vk_texture_view<rhi_texture_rtv>
 {
 public:
-    vk_texture_rtv(vk_texture* texture, VkImageView image_view, vk_context* context);
+    vk_texture_rtv(vk_texture* texture, VkImageView image_view);
     virtual ~vk_texture_rtv();
-
-private:
-    vk_context* m_context;
 };
 
-class vk_texture_dsv : public rhi_texture_dsv, public vk_texture_descriptor
+class vk_texture_dsv : public vk_texture_view<rhi_texture_dsv>
 {
 public:
-    vk_texture_dsv(vk_texture* texture, VkImageView image_view, vk_context* context);
+    vk_texture_dsv(vk_texture* texture, VkImageView image_view);
     virtual ~vk_texture_dsv();
-
-private:
-    vk_context* m_context;
 };
 
 class vk_texture : public rhi_texture
@@ -191,10 +182,10 @@ private:
     {
         VkImageView image_view{VK_NULL_HANDLE};
 
-        std::unique_ptr<vk_texture_srv> srv;
-        std::unique_ptr<vk_texture_uav> uav;
-        std::unique_ptr<vk_texture_rtv> rtv;
-        std::unique_ptr<vk_texture_dsv> dsv;
+        std::optional<vk_texture_srv> srv;
+        std::optional<vk_texture_uav> uav;
+        std::optional<vk_texture_rtv> rtv;
+        std::optional<vk_texture_dsv> dsv;
     };
 
     struct view_key
@@ -252,14 +243,27 @@ private:
 };
 
 class vk_buffer;
-class vk_buffer_descriptor : public vk_descriptor
+
+template <typename Base>
+class vk_buffer_view : public Base
 {
 public:
-    vk_buffer_descriptor(
+    vk_buffer_view(
         vk_buffer* buffer,
         std::size_t offset,
         std::size_t size,
-        VkBufferView buffer_view);
+        VkBufferView buffer_view)
+        : m_buffer(buffer),
+          m_offset(offset),
+          m_size(size),
+          m_buffer_view(buffer_view)
+    {
+        assert(size != 0);
+    }
+
+    vk_buffer_view(const vk_buffer_view&) = delete;
+
+    vk_buffer_view& operator=(const vk_buffer_view&) = delete;
 
     vk_buffer* get_buffer() const noexcept
     {
@@ -290,7 +294,7 @@ private:
     VkBufferView m_buffer_view{VK_NULL_HANDLE};
 };
 
-class vk_buffer_srv : public rhi_buffer_srv, public vk_buffer_descriptor
+class vk_buffer_srv : public vk_buffer_view<rhi_buffer_srv>
 {
 public:
     vk_buffer_srv(
@@ -307,7 +311,7 @@ public:
     }
 
     void write(VkDescriptorSet descriptor_set, std::uint32_t binding, std::uint32_t array_element)
-        const override;
+        const;
 
 private:
     std::uint32_t m_bindless{RHI_INVALID_BINDLESS_HANDLE};
@@ -315,7 +319,7 @@ private:
     vk_context* m_context;
 };
 
-class vk_buffer_uav : public rhi_buffer_uav, public vk_buffer_descriptor
+class vk_buffer_uav : public vk_buffer_view<rhi_buffer_uav>
 {
 public:
     vk_buffer_uav(
@@ -332,7 +336,7 @@ public:
     }
 
     void write(VkDescriptorSet descriptor_set, std::uint32_t binding, std::uint32_t array_element)
-        const override;
+        const;
 
 private:
     std::uint32_t m_bindless{RHI_INVALID_BINDLESS_HANDLE};
@@ -381,8 +385,8 @@ private:
     {
         VkBufferView buffer_view{VK_NULL_HANDLE};
 
-        std::unique_ptr<vk_buffer_srv> srv;
-        std::unique_ptr<vk_buffer_uav> uav;
+        std::optional<vk_buffer_srv> srv;
+        std::optional<vk_buffer_uav> uav;
     };
 
     struct view_key

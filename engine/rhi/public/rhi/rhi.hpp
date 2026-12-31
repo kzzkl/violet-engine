@@ -8,10 +8,14 @@ namespace violet
 {
 struct rhi_constants
 {
-    static constexpr std::size_t max_attachments = 8;
     static constexpr std::size_t max_parameter_bindings = 8;
     static constexpr std::size_t max_parameters = 8;
     static constexpr std::size_t max_vertex_attributes = 8;
+
+    static constexpr std::size_t max_attachments = 8;
+    static constexpr std::size_t max_color_attachments = 6;
+    static constexpr std::size_t depth_attachment_index = 6;
+    static constexpr std::size_t stencil_attachment_index = 7;
 };
 
 enum rhi_format : std::uint8_t
@@ -317,6 +321,16 @@ enum rhi_texture_layout : std::uint8_t
     RHI_TEXTURE_LAYOUT_PRESENT,
     RHI_TEXTURE_LAYOUT_TRANSFER_SRC,
     RHI_TEXTURE_LAYOUT_TRANSFER_DST,
+};
+
+struct rhi_rect
+{
+    std::uint32_t offset_x;
+    std::uint32_t offset_y;
+    std::uint32_t width;
+    std::uint32_t height;
+
+    bool operator==(const rhi_rect&) const noexcept = default;
 };
 
 struct rhi_extent
@@ -708,30 +722,6 @@ enum rhi_access_flag : std::uint32_t
 };
 using rhi_access_flags = std::uint32_t;
 
-struct rhi_render_pass_dependency_desc
-{
-    rhi_pipeline_stage_flags src_stages;
-    rhi_access_flags src_access;
-
-    rhi_pipeline_stage_flags dst_stages;
-    rhi_access_flags dst_access;
-};
-
-struct rhi_render_pass_desc
-{
-    rhi_attachment_desc attachments[rhi_constants::max_attachments];
-    std::uint32_t attachment_count;
-
-    rhi_render_pass_dependency_desc begin_dependency;
-    rhi_render_pass_dependency_desc end_dependency;
-};
-
-class rhi_render_pass
-{
-public:
-    virtual ~rhi_render_pass() = default;
-};
-
 enum rhi_shader_stage_flag : std::uint32_t
 {
     RHI_SHADER_STAGE_VERTEX = 1 << 0,
@@ -976,7 +966,8 @@ struct rhi_raster_pipeline_desc
     rhi_primitive_topology primitive_topology;
     rhi_sample_count samples;
 
-    rhi_render_pass* render_pass;
+    // 0 ~ 5: color attachments, 6: depth attachment, 7: stencil attachment
+    rhi_format attachment_formats[rhi_constants::max_attachments];
 };
 
 class rhi_raster_pipeline
@@ -1058,6 +1049,9 @@ struct rhi_attachment
         rhi_texture_dsv* dsv;
     };
 
+    rhi_attachment_load_op load_op;
+    rhi_attachment_store_op store_op;
+
     rhi_clear_value clear_value;
 };
 
@@ -1069,14 +1063,6 @@ struct rhi_viewport
     float height;
     float min_depth;
     float max_depth;
-};
-
-struct rhi_scissor_rect
-{
-    std::uint32_t min_x;
-    std::uint32_t min_y;
-    std::uint32_t max_x;
-    std::uint32_t max_y;
 };
 
 struct rhi_buffer_barrier
@@ -1184,12 +1170,12 @@ class rhi_command
 public:
     virtual ~rhi_command() = default;
 
-    virtual void begin_render_pass(
-        rhi_render_pass* render_pass,
-        const rhi_attachment* attachments,
-        std::uint32_t attachment_count,
-        const rhi_extent& render_area = {}) = 0;
-    virtual void end_render_pass() = 0;
+    virtual void begin_rendering(
+        const rhi_attachment* color_attachments,
+        std::uint32_t color_attachment_count,
+        const rhi_attachment* depth_attachment,
+        const rhi_rect& render_area) = 0;
+    virtual void end_rendering() = 0;
 
     virtual void set_pipeline(rhi_raster_pipeline* raster_pipeline) = 0;
     virtual void set_pipeline(rhi_compute_pipeline* compute_pipeline) = 0;
@@ -1199,7 +1185,7 @@ public:
     virtual void set_constant(const void* data, std::size_t size, std::size_t offset = 0) = 0;
 
     virtual void set_viewport(const rhi_viewport& viewport) = 0;
-    virtual void set_scissor(const rhi_scissor_rect* rects, std::uint32_t rect_count) = 0;
+    virtual void set_scissor(const rhi_rect* rects, std::uint32_t rect_count) = 0;
 
     virtual void set_vertex_buffers(
         rhi_buffer* const* vertex_buffers,
@@ -1302,6 +1288,9 @@ public:
         rhi_query_pool* query_pool,
         std::uint32_t index,
         rhi_pipeline_stage_flag stage) = 0;
+
+    virtual void begin_label(const char* label) = 0;
+    virtual void end_label() = 0;
 };
 
 struct rhi_command_batch_fence
@@ -1352,6 +1341,7 @@ public:
 enum rhi_backend : std::uint8_t
 {
     RHI_BACKEND_VULKAN,
+    RHI_BACKEND_NULL,
 };
 
 class rhi_extension
@@ -1397,9 +1387,6 @@ public:
     virtual rhi_parameter* get_bindless_parameter() const noexcept = 0;
 
     virtual rhi_backend get_backend() const noexcept = 0;
-
-    virtual rhi_render_pass* create_render_pass(const rhi_render_pass_desc& desc) = 0;
-    virtual void destroy_render_pass(rhi_render_pass* render_pass) = 0;
 
     virtual rhi_shader* create_shader(const rhi_shader_desc& desc) = 0;
     virtual void destroy_shader(rhi_shader* shader) = 0;
@@ -1448,8 +1435,5 @@ public:
     // Debug
     virtual void set_name(const char* name, rhi_texture* texture) = 0;
     virtual void set_name(const char* name, rhi_buffer* buffer) = 0;
-
-    virtual void begin_label(const char* label, rhi_command* command) const = 0;
-    virtual void end_label(rhi_command* command) const = 0;
 };
 } // namespace violet

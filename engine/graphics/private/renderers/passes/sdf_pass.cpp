@@ -271,11 +271,10 @@ struct sdf_debug_global_sdf_cs : public shader_cs
 };
 } // namespace
 
-void sdf_pass::add(render_graph& graph, const parameter& parameter)
+void sdf_pass::add(render_graph& graph, const render_context& context, const parameter& parameter)
 {
     rdg_scope scope(graph, "SDF");
 
-    const auto& context = graph.get_context();
     const auto& sdf_module = context.get_module<render_scene_sdf>();
 
     m_mesh_buffer = graph.add_buffer("SDF Mesh Buffer", sdf_module.get_mesh_buffer());
@@ -369,8 +368,8 @@ void sdf_pass::add(render_graph& graph, const parameter& parameter)
 
     prepare(graph);
 
-    mark_invalidated_page(graph);
-    mesh_classify(graph);
+    mark_invalidated_page(graph, context);
+    mesh_classify(graph, context);
     mesh_grid_cull(graph);
     mesh_page_cull(graph);
 
@@ -379,7 +378,7 @@ void sdf_pass::add(render_graph& graph, const parameter& parameter)
 
     if (parameter.debug_mode != DEBUG_MODE_NONE)
     {
-        add_debug_pass(graph, parameter);
+        add_debug_pass(graph, context, parameter);
     }
 }
 
@@ -490,9 +489,8 @@ void sdf_pass::prepare(render_graph& graph)
         });
 }
 
-void sdf_pass::mark_invalidated_page(render_graph& graph)
+void sdf_pass::mark_invalidated_page(render_graph& graph, const render_context& context)
 {
-    const auto& context = graph.get_context();
     const auto& sdf_module = context.get_module<render_scene_sdf>();
 
     if (sdf_module.get_invalidation_region_count() == 0)
@@ -579,7 +577,7 @@ void sdf_pass::mark_invalidated_page(render_graph& graph)
         });
 }
 
-void sdf_pass::mesh_classify(render_graph& graph)
+void sdf_pass::mesh_classify(render_graph& graph, const render_context& context)
 {
     struct pass_data
     {
@@ -611,7 +609,7 @@ void sdf_pass::mesh_classify(render_graph& graph)
             data.clipmap_level_mesh_counts =
                 pass.add_buffer_uav(m_clipmap_level_mesh_counts, RHI_PIPELINE_STAGE_COMPUTE);
 
-            data.camera_position = graph.get_context().get_camera().position;
+            data.camera_position = context.get_camera().position;
         },
         [](const pass_data& data, rdg_command& command)
         {
@@ -1045,7 +1043,10 @@ void sdf_pass::update_pages(render_graph& graph)
         });
 }
 
-void sdf_pass::add_debug_pass(render_graph& graph, const parameter& parameter)
+void sdf_pass::add_debug_pass(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     if (parameter.debug_mode == DEBUG_MODE_PAGE)
     {
@@ -1065,7 +1066,7 @@ void sdf_pass::add_debug_pass(render_graph& graph, const parameter& parameter)
                 data.depth_buffer =
                     pass.add_texture_srv(parameter.depth_buffer, RHI_PIPELINE_STAGE_COMPUTE);
             },
-            [](const pass_data& data, rdg_command& command)
+            [&context](const pass_data& data, rdg_command& command)
             {
                 auto& device = render_device::instance();
 
@@ -1080,7 +1081,7 @@ void sdf_pass::add_debug_pass(render_graph& graph, const parameter& parameter)
                     });
 
                 command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-                command.set_parameter(1, RDG_PARAMETER_CAMERA);
+                command.set_parameter(1, context.get_camera_parameter());
 
                 auto extent = data.debug_output.get_extent();
                 command.dispatch_2d(extent.width, extent.height);
@@ -1113,7 +1114,7 @@ void sdf_pass::add_debug_pass(render_graph& graph, const parameter& parameter)
                 data.debug_output =
                     pass.add_texture_uav(parameter.debug_output, RHI_PIPELINE_STAGE_COMPUTE);
             },
-            [](const pass_data& data, rdg_command& command)
+            [&context](const pass_data& data, rdg_command& command)
             {
                 auto& device = render_device::instance();
                 auto* surface_cache_manager = device.get_surface_cache_manager();
@@ -1140,7 +1141,7 @@ void sdf_pass::add_debug_pass(render_graph& graph, const parameter& parameter)
                     });
 
                 command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-                command.set_parameter(1, RDG_PARAMETER_CAMERA);
+                command.set_parameter(1, context.get_camera_parameter());
 
                 auto extent = data.debug_output.get_extent();
                 command.dispatch_2d(extent.width, extent.height);
@@ -1179,7 +1180,7 @@ void sdf_pass::add_debug_pass(render_graph& graph, const parameter& parameter)
                 data.debug_output =
                     pass.add_texture_uav(parameter.debug_output, RHI_PIPELINE_STAGE_COMPUTE);
             },
-            [](const pass_data& data, rdg_command& command)
+            [&context](const pass_data& data, rdg_command& command)
             {
                 auto& device = render_device::instance();
 
@@ -1197,7 +1198,7 @@ void sdf_pass::add_debug_pass(render_graph& graph, const parameter& parameter)
                     });
 
                 command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-                command.set_parameter(1, RDG_PARAMETER_CAMERA);
+                command.set_parameter(1, context.get_camera_parameter());
 
                 auto extent = data.debug_output.get_extent();
                 command.dispatch_2d(extent.width, extent.height);

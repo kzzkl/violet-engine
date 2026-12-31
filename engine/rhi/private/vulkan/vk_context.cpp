@@ -3,7 +3,6 @@
 #include "rhi/vulkan/rhi_vulkan.hpp"
 #include "vk_bindless.hpp"
 #include "vk_command.hpp"
-#include "vk_framebuffer.hpp"
 #include "vk_layout.hpp"
 #include "vk_parameter.hpp"
 #include "vk_staging_uploader.hpp"
@@ -53,7 +52,6 @@ vk_context::~vk_context()
     m_layout_manager = nullptr;
     m_parameter_manager = nullptr;
     m_bindless_manager = nullptr;
-    m_framebuffer_manager = nullptr;
     m_staging_uploader = nullptr;
     m_deletion_queue = nullptr;
 
@@ -97,7 +95,6 @@ bool vk_context::initialize(const rhi_desc& desc)
     m_layout_manager = std::make_unique<vk_layout_manager>(this);
     m_parameter_manager = std::make_unique<vk_parameter_manager>(this);
     m_bindless_manager = std::make_unique<vk_bindless_manager>(this);
-    m_framebuffer_manager = std::make_unique<vk_framebuffer_manager>(this);
 
     m_staging_uploader = std::make_unique<vk_staging_uploader>(10 * 1024 * 1024, this);
 

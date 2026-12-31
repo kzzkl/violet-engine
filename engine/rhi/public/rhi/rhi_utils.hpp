@@ -2,6 +2,7 @@
 
 #include "algorithm/hash.hpp"
 #include "rhi/rhi.hpp"
+#include <array>
 #include <cstring>
 
 namespace violet
@@ -63,32 +64,52 @@ struct rhi_buffer_hash
     }
 };
 
-struct rhi_render_pass_hash
-{
-    std::size_t operator()(const rhi_render_pass_desc& desc) const noexcept
-    {
-        return hash::xx_hash(desc);
-    }
-};
-
 struct rhi_raster_pipeline_hash
 {
     std::size_t operator()(const rhi_raster_pipeline_desc& desc) const noexcept
     {
-        rhi_raster_pipeline_desc copy;
-        std::memset(&copy, 0, sizeof(rhi_raster_pipeline_desc));
+        struct key1
+        {
+            rhi_shader* vertex_shader;
+            rhi_shader* geometry_shader;
+            rhi_shader* fragment_shader;
 
-        copy.vertex_shader = desc.vertex_shader;
-        copy.geometry_shader = desc.geometry_shader;
-        copy.fragment_shader = desc.fragment_shader;
-        copy.rasterizer_state = desc.rasterizer_state;
-        copy.depth_stencil_state = desc.depth_stencil_state;
-        copy.blend_state = desc.blend_state;
-        copy.primitive_topology = desc.primitive_topology;
-        copy.samples = desc.samples;
-        copy.render_pass = desc.render_pass;
+            const rhi_rasterizer_state* rasterizer_state;
+            const rhi_depth_stencil_state* depth_stencil_state;
+            const rhi_blend_state* blend_state;
+        };
 
-        return hash::xx_hash(&copy, sizeof(rhi_raster_pipeline_desc));
+        struct key2
+        {
+            rhi_primitive_topology primitive_topology;
+            rhi_sample_count samples;
+        };
+
+        std::size_t hash = 0;
+
+        hash = hash::combine(
+            hash,
+            hash::xx_hash(
+                key1{
+                    .vertex_shader = desc.vertex_shader,
+                    .geometry_shader = desc.geometry_shader,
+                    .fragment_shader = desc.fragment_shader,
+                    .rasterizer_state = desc.rasterizer_state,
+                    .depth_stencil_state = desc.depth_stencil_state,
+                    .blend_state = desc.blend_state,
+                }));
+
+        hash = hash::combine(
+            hash,
+            hash::xx_hash(
+                key2{
+                    .primitive_topology = desc.primitive_topology,
+                    .samples = desc.samples,
+                }));
+
+        hash = hash::combine(hash, hash::xx_hash(desc.attachment_formats));
+
+        return hash;
     }
 };
 
@@ -169,40 +190,21 @@ inline bool operator==(const rhi_attachment_desc& a, const rhi_attachment_desc& 
 }
 
 inline bool operator==(
-    const rhi_render_pass_dependency_desc& a,
-    const rhi_render_pass_dependency_desc& b) noexcept
+    const rhi_raster_pipeline_desc& a,
+    const rhi_raster_pipeline_desc& b) noexcept
 {
-    return a.src_stages == b.src_stages && a.src_access == b.src_access &&
-           a.dst_stages == b.dst_stages && a.dst_access == b.dst_access;
-}
-
-inline bool operator==(const rhi_render_pass_desc& a, const rhi_render_pass_desc& b) noexcept
-{
-    if (a.attachment_count != b.attachment_count)
+    for (std::size_t i = 0; i < rhi_constants::max_attachments; ++i)
     {
-        return false;
-    }
-
-    for (std::size_t i = 0; i < a.attachment_count; ++i)
-    {
-        if (a.attachments[i] != b.attachments[i])
+        if (a.attachment_formats[i] != b.attachment_formats[i])
         {
             return false;
         }
     }
 
-    return a.begin_dependency == b.begin_dependency && a.end_dependency == b.end_dependency;
-}
-
-inline bool operator==(
-    const rhi_raster_pipeline_desc& a,
-    const rhi_raster_pipeline_desc& b) noexcept
-{
-    return a.vertex_shader == b.vertex_shader && a.fragment_shader == b.fragment_shader &&
-           a.rasterizer_state == b.rasterizer_state && a.blend_state == b.blend_state &&
-           a.depth_stencil_state == b.depth_stencil_state &&
-           a.primitive_topology == b.primitive_topology && a.samples == b.samples &&
-           a.render_pass == b.render_pass;
+    return a.vertex_shader == b.vertex_shader && a.geometry_shader == b.geometry_shader &&
+           a.fragment_shader == b.fragment_shader && a.rasterizer_state == b.rasterizer_state &&
+           a.blend_state == b.blend_state && a.depth_stencil_state == b.depth_stencil_state &&
+           a.primitive_topology == b.primitive_topology && a.samples == b.samples;
 }
 
 inline bool operator==(

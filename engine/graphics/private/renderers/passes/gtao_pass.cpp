@@ -30,7 +30,7 @@ struct gtao_cs : public shader_cs
 };
 } // namespace
 
-void gtao_pass::add(render_graph& graph, const parameter& parameter)
+void gtao_pass::add(render_graph& graph, const render_context& context, const parameter& parameter)
 {
     struct pass_data
     {
@@ -60,7 +60,7 @@ void gtao_pass::add(render_graph& graph, const parameter& parameter)
             data.radius = parameter.radius;
             data.falloff = parameter.falloff;
         },
-        [](const pass_data& data, rdg_command& command)
+        [&context](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -81,7 +81,7 @@ void gtao_pass::add(render_graph& graph, const parameter& parameter)
                     .frame = device.get_frame_count(),
                 });
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_CAMERA);
+            command.set_parameter(1, context.get_camera_parameter());
 
             rhi_extent extent = data.ao_buffer.get_extent();
             command.dispatch_2d(extent.width, extent.height);

@@ -1,28 +1,28 @@
 #include "graphics/render_graph/rdg_command.hpp"
-#include "graphics/render_scene/render_scene.hpp"
+#include "graphics/render_device.hpp"
 #include <cassert>
 
 namespace violet
 {
-rdg_command::rdg_command(rhi_command* command, const render_context* context)
-    : m_command(command),
-      m_context(context)
+rdg_command::rdg_command(rhi_command* command)
+    : m_command(command)
 {
-    m_built_in_parameters[RDG_PARAMETER_BINDLESS] =
-        render_device::instance().get_bindless_parameter();
-
-    if (m_context != nullptr)
-    {
-        m_built_in_parameters[RDG_PARAMETER_SCENE] = m_context->get_scene().parameter;
-        m_built_in_parameters[RDG_PARAMETER_CAMERA] = m_context->get_camera().parameter;
-    }
+    m_built_in_parameters[0] = render_device::instance().get_bindless_parameter();
 }
 
 void rdg_command::set_pipeline(const rdg_raster_pipeline& pipeline)
 {
-    assert(m_render_pass);
+    rhi_raster_pipeline_desc desc = {
+        .vertex_shader = pipeline.vertex_shader,
+        .geometry_shader = pipeline.geometry_shader,
+        .fragment_shader = pipeline.fragment_shader,
+        .rasterizer_state = pipeline.rasterizer_state,
+        .depth_stencil_state = pipeline.depth_stencil_state,
+        .blend_state = pipeline.blend_state,
+        .primitive_topology = pipeline.primitive_topology,
+        .samples = pipeline.samples,
+    };
 
-    rhi_raster_pipeline_desc desc = pipeline.get_desc(m_render_pass);
     if (desc.rasterizer_state == nullptr)
     {
         desc.rasterizer_state = render_device::instance().get_rasterizer_state<>();
@@ -36,6 +36,11 @@ void rdg_command::set_pipeline(const rdg_raster_pipeline& pipeline)
         desc.blend_state = render_device::instance().get_blend_state<>();
     }
 
+    std::memcpy(
+        desc.attachment_formats,
+        m_attachment_formats.data(),
+        rhi_constants::max_attachments * sizeof(rhi_format));
+
     set_pipeline(render_device::instance().get_pipeline(desc));
 }
 
@@ -46,7 +51,10 @@ void rdg_command::set_pipeline(rhi_raster_pipeline* pipeline)
 
 void rdg_command::set_pipeline(const rdg_compute_pipeline& pipeline)
 {
-    set_pipeline(render_device::instance().get_pipeline(pipeline.get_desc()));
+    set_pipeline(
+        render_device::instance().get_pipeline({
+            .compute_shader = pipeline.compute_shader,
+        }));
 }
 
 void rdg_command::set_pipeline(rhi_compute_pipeline* pipeline)
@@ -54,23 +62,8 @@ void rdg_command::set_pipeline(rhi_compute_pipeline* pipeline)
     m_command->set_pipeline(pipeline);
 }
 
-void rdg_command::set_pipeline(const rdg_ray_tracing_pipeline& pipeline)
-{
-    set_pipeline(render_device::instance().get_pipeline(pipeline.get_desc()));
-}
-
 void rdg_command::set_pipeline(rhi_ray_tracing_pipeline* pipeline)
 {
     m_command->set_pipeline(pipeline);
-}
-
-void rdg_command::set_viewport()
-{
-    set_viewport(m_context->get_viewport());
-}
-
-void rdg_command::set_scissor()
-{
-    set_scissor(m_context->get_scissor_rects());
 }
 } // namespace violet

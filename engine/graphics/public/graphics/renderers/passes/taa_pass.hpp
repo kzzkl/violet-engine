@@ -16,9 +16,9 @@ public:
         bool history_valid;
     };
 
-    void add(render_graph& graph, const parameter& parameter);
+    void add(render_graph& graph, const render_context& context, const parameter& parameter);
 
 private:
-    void resolve(render_graph& graph, const parameter& parameter);
+    void resolve(render_graph& graph, const render_context& context, const parameter& parameter);
 };
 } // namespace violet

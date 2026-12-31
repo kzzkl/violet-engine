@@ -12,8 +12,6 @@ transform_system::transform_system()
 {
 }
 
-void transform_system::install(application& app) {}
-
 bool transform_system::initialize(const dictionary& config)
 {
     auto& world = get_world();

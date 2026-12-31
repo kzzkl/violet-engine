@@ -82,12 +82,12 @@ public:
         std::uint32_t layer = 0,
         rhi_clear_value clear_value = {});
 
-    void set_render_area(const rhi_extent& render_area) noexcept
+    void set_render_area(const rhi_rect& render_area) noexcept
     {
         m_render_area = render_area;
     }
 
-    const rhi_extent& get_render_area() const noexcept
+    const rhi_rect& get_render_area() const noexcept
     {
         return m_render_area;
     }
@@ -120,12 +120,12 @@ public:
         return m_type;
     }
 
-    void set_batch_index(std::size_t index) noexcept
+    void set_batch_index(std::uint32_t index) noexcept
     {
         m_batch_index = index;
     }
 
-    std::size_t get_batch_index() const noexcept
+    std::uint32_t get_batch_index() const noexcept
     {
         return m_batch_index;
     }
@@ -133,6 +133,7 @@ public:
     void reset() noexcept override
     {
         m_references.clear();
+        m_render_area = {};
         m_batch_index = 0;
         rdg_node::reset();
     }
@@ -143,9 +144,9 @@ private:
     rdg_pass_type m_type;
 
     std::vector<rdg_reference*> m_references;
-    rhi_extent m_render_area;
+    rhi_rect m_render_area;
 
-    std::size_t m_batch_index;
+    std::uint32_t m_batch_index;
 
     rdg_allocator* m_allocator;
 };

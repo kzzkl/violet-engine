@@ -22,11 +22,6 @@ rhi_deleter::rhi_deleter(rhi* rhi)
 {
 }
 
-void rhi_deleter::operator()(rhi_render_pass* render_pass)
-{
-    m_rhi->destroy_render_pass(render_pass);
-}
-
 void rhi_deleter::operator()(rhi_shader* shader)
 {
     m_rhi->destroy_shader(shader);
@@ -159,14 +154,19 @@ void render_device::reset()
     m_distance_field_manager = nullptr;
     m_surface_cache_manager = nullptr;
 
+    m_shader_compiler = nullptr;
+
     m_global_textures.clear();
     m_global_samplers.clear();
+
+    m_extensions.clear();
 
     m_rhi_deleter = {};
 
     if (m_rhi != nullptr)
     {
         rhi::destroy(m_rhi);
+        m_rhi = nullptr;
     }
 }
 
@@ -229,11 +229,6 @@ std::uint32_t render_device::get_frame_resource_index() const noexcept
 rhi_parameter* render_device::get_bindless_parameter() const noexcept
 {
     return m_rhi->get_bindless_parameter();
-}
-
-rhi_ptr<rhi_render_pass> render_device::create_render_pass(const rhi_render_pass_desc& desc)
-{
-    return {m_rhi->create_render_pass(desc), m_rhi_deleter};
 }
 
 rhi_ptr<rhi_raster_pipeline> render_device::create_pipeline(const rhi_raster_pipeline_desc& desc)
@@ -312,22 +307,6 @@ rhi_ptr<rhi_acceleration_structure> render_device::create_acceleration_structure
     return {m_rhi->create_acceleration_structure(desc, command), m_rhi_deleter};
 }
 
-void render_device::begin_label(const std::string& label, rhi_command* command)
-{
-    if (has_extension<debug_extension>())
-    {
-        m_rhi->begin_label(label.c_str(), command);
-    }
-}
-
-void render_device::end_label(rhi_command* command)
-{
-    if (has_extension<debug_extension>())
-    {
-        m_rhi->end_label(command);
-    }
-}
-
 rhi_parameter* render_device::allocate_parameter(const rhi_parameter_desc& desc)
 {
     return m_transient_allocator->allocate_parameter(desc);
@@ -353,22 +332,12 @@ void render_device::free_buffer(rhi_buffer* buffer)
     m_transient_allocator->free_buffer(buffer);
 }
 
-rhi_render_pass* render_device::get_render_pass(const rhi_render_pass_desc& desc)
-{
-    return m_transient_allocator->get_render_pass(desc);
-}
-
 rhi_raster_pipeline* render_device::get_pipeline(const rhi_raster_pipeline_desc& desc)
 {
     return m_transient_allocator->get_pipeline(desc);
 }
 
 rhi_compute_pipeline* render_device::get_pipeline(const rhi_compute_pipeline_desc& desc)
-{
-    return m_transient_allocator->get_pipeline(desc);
-}
-
-rhi_ray_tracing_pipeline* render_device::get_pipeline(const rhi_ray_tracing_pipeline_desc& desc)
 {
     return m_transient_allocator->get_pipeline(desc);
 }

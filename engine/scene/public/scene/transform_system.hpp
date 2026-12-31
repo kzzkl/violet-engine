@@ -11,7 +11,6 @@ class transform_system : public system
 public:
     transform_system();
 
-    void install(application& app) override;
     bool initialize(const dictionary& config) override;
 
     void update_transform();

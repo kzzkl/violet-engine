@@ -167,35 +167,35 @@ path_tracing_renderer::path_tracing_renderer()
     add_feature<tone_mapping_feature>();
 }
 
-void path_tracing_renderer::on_render(render_graph& graph)
+void path_tracing_renderer::on_render(render_graph& graph, const render_context& context)
 {
-    m_render_extent = graph.get_context().get_render_target()->get_extent();
+    m_render_extent = context.get_render_target()->get_extent();
 
-    prepare(graph);
+    prepare(graph, context);
 
-    build_tlas(graph);
+    build_tlas(graph, context);
 
-    add_sky_lut_pass(graph);
+    add_sky_lut_pass(graph, context);
 
-    add_ray_tracing_pass(graph);
+    add_ray_tracing_pass(graph, context);
 
     add_eye_adaptation_pass(graph);
     add_bloom_pass(graph);
     add_tone_mapping_pass(graph);
-    add_present_pass(graph);
+    add_present_pass(graph, context);
 
     ++m_sample_count;
 }
 
-void path_tracing_renderer::prepare(render_graph& graph)
+void path_tracing_renderer::prepare(render_graph& graph, const render_context& context)
 {
-    if (m_prev_matrix_vp != graph.get_context().get_camera().matrix_vp)
+    if (m_prev_matrix_vp != context.get_camera().matrix_vp)
     {
-        m_prev_matrix_vp = graph.get_context().get_camera().matrix_vp;
+        m_prev_matrix_vp = context.get_camera().matrix_vp;
         m_sample_count = 0;
     }
 
-    if (graph.get_context().get_module<render_scene_light>().is_light_changed())
+    if (context.get_module<render_scene_light>().is_light_changed())
     {
         m_sample_count = 0;
     }
@@ -225,9 +225,9 @@ void path_tracing_renderer::prepare(render_graph& graph)
         RHI_TEXTURE_LAYOUT_GENERAL);
 }
 
-void path_tracing_renderer::build_tlas(render_graph& graph)
+void path_tracing_renderer::build_tlas(render_graph& graph, const render_context& context)
 {
-    const auto& ray_tracing_module = graph.get_context().get_module<render_scene_ray_tracing>();
+    const auto& ray_tracing_module = context.get_module<render_scene_ray_tracing>();
 
     struct tlas_instance
     {
@@ -264,7 +264,7 @@ void path_tracing_renderer::build_tlas(render_graph& graph)
             data.tlas_instances = pass.add_buffer_uav(tlas_instances, RHI_PIPELINE_STAGE_COMPUTE);
             data.tlas_high_water_mark = ray_tracing_module.get_tlas_high_water_mark();
         },
-        [](const cull_pass_data& data, rdg_command& command)
+        [&context](const cull_pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -281,7 +281,7 @@ void path_tracing_renderer::build_tlas(render_graph& graph)
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_SCENE);
+            command.set_parameter(1, context.get_scene_parameter());
 
             command.dispatch_1d(data.tlas_high_water_mark);
         });
@@ -297,7 +297,7 @@ void path_tracing_renderer::build_tlas(render_graph& graph)
         RDG_PASS_NONE,
         [&](build_pass_data& data, rdg_pass& pass)
         {
-            data.tlas = ray_tracing_module.get_tlas(graph.get_context().get_camera().id);
+            data.tlas = ray_tracing_module.get_tlas(context.get_camera().id);
             data.tlas_instances = pass.add_buffer(
                 tlas_instances,
                 RHI_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD,
@@ -309,9 +309,8 @@ void path_tracing_renderer::build_tlas(render_graph& graph)
         });
 }
 
-void path_tracing_renderer::add_sky_lut_pass(render_graph& graph)
+void path_tracing_renderer::add_sky_lut_pass(render_graph& graph, const render_context& context)
 {
-    const auto& context = graph.get_context();
     const auto& environment_module = context.get_module<render_scene_environment>();
     const auto& camera = context.get_camera();
 
@@ -389,11 +388,11 @@ void path_tracing_renderer::add_sky_lut_pass(render_graph& graph)
             m_irradiance_sh = graph.add_buffer("Irradiance SH", camera_data.irradiance_sh.get());
         }
 
-        graph.add_pass<atmosphere_lut_pass>(parameter);
+        add_pass<atmosphere_lut_pass>(graph, context, parameter);
     }
 }
 
-void path_tracing_renderer::add_ray_tracing_pass(render_graph& graph)
+void path_tracing_renderer::add_ray_tracing_pass(render_graph& graph, const render_context& context)
 {
     rdg_scope scope(graph, "Ray Tracing");
 
@@ -403,19 +402,9 @@ void path_tracing_renderer::add_ray_tracing_pass(render_graph& graph)
         std::uint32_t sample_count;
         std::uint32_t frame_index;
 
-        rhi_parameter* tlas_parameter;
-
-        // Environment
         rhi_parameter* environment_parameter;
 
         rdg_texture_srv sky_view_lut;
-
-        atmosphere_data atmosphere;
-        vec3f sun_direction;
-        vec3f sun_irradiance;
-
-        rhi_texture_srv* transmittance_lut;
-        vec2f transmittance_lut_uv;
     };
 
     auto& device = render_device::instance();
@@ -423,9 +412,6 @@ void path_tracing_renderer::add_ray_tracing_pass(render_graph& graph)
 
     rhi_ray_tracing_pipeline* pipeline =
         material_manager->get_ray_tracing_pipeline<material_pipeline_shading>();
-
-    const auto& ray_tracing_module = graph.get_context().get_module<render_scene_ray_tracing>();
-    const auto& sbt_cache = ray_tracing_module.get_sbt_cache(pipeline, false);
 
     graph.add_pass<pass_data>(
         "Path Tracing",
@@ -437,34 +423,17 @@ void path_tracing_renderer::add_ray_tracing_pass(render_graph& graph)
             data.sample_count = m_sample_count;
             data.frame_index = get_frame();
 
-            data.tlas_parameter =
-                ray_tracing_module.get_tlas_parameter(graph.get_context().get_camera().id);
-
-            const auto& camera = graph.get_context().get_camera();
-
-            // Environment
-            const auto& environment_module =
-                graph.get_context().get_module<render_scene_environment>();
-
             data.environment_parameter = pass.add_parameter(rt_rmiss::environment);
 
             data.sky_view_lut =
                 pass.add_texture_srv(m_sky_view_lut, RHI_PIPELINE_STAGE_RAY_TRACING);
-
-            data.atmosphere = environment_module.get_atmosphere();
-            data.sun_direction = environment_module.get_sun_direction();
-            data.sun_irradiance = environment_module.get_sun_irradiance();
-
-            data.transmittance_lut = environment_module.get_transmittance_lut()->get_srv();
-            data.transmittance_lut_uv = get_transmittance_lut_uv(
-                camera.position,
-                data.sun_direction,
-                data.atmosphere.planet_radius,
-                data.atmosphere.atmosphere_radius);
         },
-        [&sbt_cache, pipeline](const pass_data& data, rdg_command& command)
+        [&context, pipeline](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
+
+            const auto& ray_tracing_module = context.get_module<render_scene_ray_tracing>();
+            const auto& environment_module = context.get_module<render_scene_environment>();
 
             command.set_pipeline(pipeline);
 
@@ -485,28 +454,41 @@ void path_tracing_renderer::add_ray_tracing_pass(render_graph& graph)
                 .max_level = -1.0f,
             });
 
+            const auto& atmosphere = environment_module.get_atmosphere();
+            float atmosphere_radius = atmosphere.planet_radius + atmosphere.atmosphere_height;
+
             rt_rmiss::environment_data environment_data = {
-                .sun_direction = data.sun_direction,
-                .sun_angular_radius = data.atmosphere.sun_angular_radius,
-                .sun_irradiance = data.sun_irradiance,
-                .planet_radius = data.atmosphere.planet_radius,
-                .atmosphere_radius = data.atmosphere.atmosphere_radius,
+                .sun_direction = environment_module.get_sun_direction(),
+                .sun_angular_radius = atmosphere.sun_angular_radius,
+                .sun_irradiance = environment_module.get_sun_irradiance(),
+                .planet_radius = atmosphere.planet_radius,
+                .atmosphere_radius = atmosphere_radius,
                 .sky_view_lut = data.sky_view_lut.get_bindless(),
-                .transmittance_lut = data.transmittance_lut->get_bindless(),
-                .transmittance_lut_uv = data.transmittance_lut_uv,
+                .transmittance_lut =
+                    environment_module.get_transmittance_lut()->get_srv()->get_bindless(),
                 .sky_view_lut_sampler = sky_view_lut_sampler->get_bindless(),
             };
+
+            environment_data.transmittance_lut_uv = get_transmittance_lut_uv(
+                context.get_camera().position,
+                environment_data.sun_direction,
+                atmosphere.planet_radius,
+                atmosphere_radius);
+
             data.environment_parameter->set_uniform(
                 0,
                 &environment_data,
                 sizeof(rt_rmiss::environment_data));
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_SCENE);
-            command.set_parameter(2, RDG_PARAMETER_CAMERA);
-            command.set_parameter(3, data.tlas_parameter);
+            command.set_parameter(1, context.get_scene_parameter());
+            command.set_parameter(2, context.get_camera_parameter());
+            command.set_parameter(
+                3,
+                ray_tracing_module.get_tlas_parameter(context.get_camera().id));
             command.set_parameter(4, data.environment_parameter);
 
+            const auto& sbt_cache = ray_tracing_module.get_sbt_cache(pipeline, false);
             command.trace_rays(
                 &sbt_cache.raygen_region,
                 &sbt_cache.miss_region,
@@ -527,12 +509,14 @@ void path_tracing_renderer::add_ray_tracing_pass(render_graph& graph)
         .layer_count = 1,
     };
 
-    graph.add_pass<blit_pass>({
-        .src = m_render_target,
-        .src_region = region,
-        .dst = render_target,
-        .dst_region = region,
-    });
+    add_pass<blit_pass>(
+        graph,
+        {
+            .src = m_render_target,
+            .src_region = region,
+            .dst = render_target,
+            .dst_region = region,
+        });
 
     m_render_target = render_target;
 }
@@ -551,22 +535,24 @@ void path_tracing_renderer::add_eye_adaptation_pass(render_graph& graph)
         RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
         RHI_TEXTURE_LAYOUT_SHADER_RESOURCE);
 
-    graph.add_pass<eye_adaptation_pass>({
-        .render_target = m_render_target,
-        .exposure = exposure,
-        .exposure_bias = eye_adaptation->exposure_bias,
-        .center_weight = eye_adaptation->center_weight,
-        .min_ev = eye_adaptation->min_ev,
-        .max_ev = eye_adaptation->max_ev,
-        .low_percent = eye_adaptation->low_percent,
-        .high_percent = eye_adaptation->high_percent,
-        .min_brightness = eye_adaptation->min_brightness,
-        .max_brightness = eye_adaptation->max_brightness,
-        .speed_down = eye_adaptation->speed_down,
-        .speed_up = eye_adaptation->speed_up,
-        .delta_time = get_delta_time(),
-        .history_valid = eye_adaptation->is_history_valid(),
-    });
+    add_pass<eye_adaptation_pass>(
+        graph,
+        {
+            .render_target = m_render_target,
+            .exposure = exposure,
+            .exposure_bias = eye_adaptation->exposure_bias,
+            .center_weight = eye_adaptation->center_weight,
+            .min_ev = eye_adaptation->min_ev,
+            .max_ev = eye_adaptation->max_ev,
+            .low_percent = eye_adaptation->low_percent,
+            .high_percent = eye_adaptation->high_percent,
+            .min_brightness = eye_adaptation->min_brightness,
+            .max_brightness = eye_adaptation->max_brightness,
+            .speed_down = eye_adaptation->speed_down,
+            .speed_up = eye_adaptation->speed_up,
+            .delta_time = get_delta_time(),
+            .history_valid = eye_adaptation->is_history_valid(),
+        });
 }
 
 void path_tracing_renderer::add_bloom_pass(render_graph& graph)
@@ -577,13 +563,15 @@ void path_tracing_renderer::add_bloom_pass(render_graph& graph)
         return;
     }
 
-    graph.add_pass<bloom_pass>({
-        .render_target = m_render_target,
-        .threshold = bloom->threshold,
-        .intensity = bloom->intensity,
-        .knee = bloom->knee,
-        .radius = bloom->radius,
-    });
+    add_pass<bloom_pass>(
+        graph,
+        {
+            .render_target = m_render_target,
+            .threshold = bloom->threshold,
+            .intensity = bloom->intensity,
+            .knee = bloom->knee,
+            .radius = bloom->radius,
+        });
 }
 
 void path_tracing_renderer::add_tone_mapping_pass(render_graph& graph)
@@ -600,22 +588,24 @@ void path_tracing_renderer::add_tone_mapping_pass(render_graph& graph)
         RHI_FORMAT_R8G8B8A8_UNORM,
         RHI_TEXTURE_TRANSFER_SRC | RHI_TEXTURE_STORAGE);
 
-    graph.add_pass<tone_mapping_pass>({
-        .hdr_texture = m_render_target,
-        .ldr_texture = ldr_target,
-        .mode = tone_mapping->mode,
-        .dithering = tone_mapping->dithering,
-        .frame = get_frame(),
-    });
+    add_pass<tone_mapping_pass>(
+        graph,
+        {
+            .hdr_texture = m_render_target,
+            .ldr_texture = ldr_target,
+            .mode = tone_mapping->mode,
+            .dithering = tone_mapping->dithering,
+            .frame = get_frame(),
+        });
 
     m_render_target = ldr_target;
 }
 
-void path_tracing_renderer::add_present_pass(render_graph& graph)
+void path_tracing_renderer::add_present_pass(render_graph& graph, const render_context& context)
 {
     rdg_texture* camera_output = graph.add_texture(
         "Camera Output",
-        graph.get_context().get_render_target(),
+        context.get_render_target(),
         RHI_TEXTURE_LAYOUT_UNDEFINED,
         RHI_TEXTURE_LAYOUT_PRESENT);
 
@@ -628,12 +618,14 @@ void path_tracing_renderer::add_present_pass(render_graph& graph)
         .layer_count = 1,
     };
 
-    graph.add_pass<blit_pass>({
-        .src = m_render_target,
-        .src_region = region,
-        .dst = camera_output,
-        .dst_region = region,
-    });
+    add_pass<blit_pass>(
+        graph,
+        {
+            .src = m_render_target,
+            .src_region = region,
+            .dst = camera_output,
+            .dst_region = region,
+        });
 
     m_render_target = camera_output;
 }

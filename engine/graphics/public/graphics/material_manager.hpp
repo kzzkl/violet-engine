@@ -221,7 +221,9 @@ public:
         T pipeline;
 
         auto rdg = pipeline.get_pipeline(resolve.defines, variant_flags);
-        auto rhi = device.create_pipeline(rdg.get_desc());
+        auto rhi = device.create_pipeline({
+            .compute_shader = rdg.compute_shader,
+        });
 
         auto* result = rhi.get();
 
@@ -262,7 +264,12 @@ public:
         T pipeline;
 
         auto rdg = pipeline.get_pipeline(shaders);
-        auto rhi = device.create_pipeline(rdg.get_desc());
+        auto rhi = device.create_pipeline({
+            .shaders = rdg.shaders.data(),
+            .shader_count = static_cast<std::uint32_t>(rdg.shaders.size()),
+            .groups = rdg.groups.data(),
+            .group_count = static_cast<std::uint32_t>(rdg.groups.size()),
+        });
 
         auto* result = rhi.get();
 

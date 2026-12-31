@@ -14,7 +14,7 @@ control_system::control_system()
 {
 }
 
-void control_system::install(application& app)
+void control_system::install_required(application& app)
 {
     app.install<scene_system>();
     app.install<window_system>();
