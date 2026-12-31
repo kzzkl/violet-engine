@@ -342,11 +342,7 @@ void environment_system::update(render_scene_manager& scene_manager)
                             .format = RHI_FORMAT_R11G11B10_FLOAT,
                             .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE |
                                      RHI_TEXTURE_CUBE,
-                            .level_count = rhi_get_level_count({
-                                .width = 256,
-                                .height = 256,
-                                .depth = 1,
-                            }),
+                            .level_count = rhi_get_level_count(256, 256),
                             .layer_count = 6,
                         });
                 }

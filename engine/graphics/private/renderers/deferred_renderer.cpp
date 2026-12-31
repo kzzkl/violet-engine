@@ -254,7 +254,7 @@ void deferred_renderer::prepare_rdg_resources(render_graph& graph, const render_
     std::uint32_t max_draw_commands = graphics_config::get_max_draw_commands();
     std::uint32_t max_draw_instances = graphics_config::get_max_draw_instances();
 
-    std::uint32_t geometry_batch_count =
+    auto geometry_batch_count =
         static_cast<std::uint32_t>(primary_batcher.get_geometry_batches().size());
     if (geometry_batch_count != 0)
     {
@@ -484,7 +484,6 @@ void deferred_renderer::add_gtao_pass(render_graph& graph, const render_context&
             .step_count = gtao->step_count,
             .radius = gtao->radius,
             .falloff = gtao->falloff,
-            .hzb = m_tracing_hzb,
             .depth_buffer = m_depth_buffer,
             .normal_buffer = m_gbuffers[GBUFFER_NORMAL],
             .ao_buffer = m_ao_buffer,
@@ -648,9 +647,7 @@ void deferred_renderer::add_tracing_hzb_pass(render_graph& graph)
 {
     rhi_extent extent = m_depth_buffer->get_extent();
 
-    std::uint32_t hzb_level_count =
-        static_cast<std::uint32_t>(std::floor(std::log2(std::max(extent.width, extent.height)))) +
-        1;
+    std::uint32_t hzb_level_count = rhi_get_level_count(extent);
     hzb_level_count = std::min(hzb_level_count, 5u);
 
     m_tracing_hzb = graph.add_texture(

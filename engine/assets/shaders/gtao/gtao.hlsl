@@ -5,8 +5,8 @@ ConstantBuffer<camera_data> camera : register(b0, space1);
 
 struct constant_data
 {
+    float4 ndc_to_view;
     uint hzb;
-    uint depth_buffer;
     uint normal_buffer;
     uint ao_buffer;
     uint hilbert_lut;
@@ -15,6 +15,7 @@ struct constant_data
     float radius;
     float falloff;
     uint frame;
+    uint perspective;
 };
 PushConstant(constant_data, constant);
 
@@ -28,13 +29,25 @@ float2 spatio_temporal_noise(uint2 coord)
     return float2(frac(0.5 + index * float2(0.75487766624669276005, 0.5698402909980532659114)));
 }
 
+float3 reconstruct_view_position(float2 uv, float view_z)
+{
+    float2 view_xy = uv * constant.ndc_to_view.xy + constant.ndc_to_view.zw;
+
+    if (constant.perspective)
+    {
+        view_xy *= view_z;
+    }
+
+    return float3(view_xy, view_z);
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void cs_main(uint3 dtid : SV_DispatchThreadID)
 {
     // https://github.com/GameTechDev/XeGTAO/blob/master/Source/Rendering/Shaders/XeGTAO.hlsli
 
-    RWTexture2D<float4> ao_buffer = ResourceDescriptorHeap[constant.ao_buffer];
+    RWTexture2D<float> ao_buffer = ResourceDescriptorHeap[constant.ao_buffer];
 
     uint width;
     uint height;
@@ -49,18 +62,17 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
 
     SamplerState point_clamp_sampler = get_point_clamp_sampler();
 
-    Texture2D<float> depth_buffer = ResourceDescriptorHeap[constant.depth_buffer];
-    float depth = depth_buffer.SampleLevel(point_clamp_sampler, uv, 0.0);
+    Texture2D<float> hzb = ResourceDescriptorHeap[constant.hzb];
+    float depth = hzb.SampleLevel(point_clamp_sampler, uv, 0.0);
 
-    // If the depth value is 0 (reverse depth), it means the pixel has no valid depth information.
-    if (depth == 0)
+    if (depth >= 32768.0)
     {
         ao_buffer[dtid.xy] = 1.0;
         return;
     }
 
     // Get the position of the current pixel in view space.
-    float3 position_vs = reconstruct_position(depth, uv, camera.matrix_p_inv).xyz;
+    float3 position_vs = reconstruct_view_position(uv, depth);
     float3 view = normalize(-position_vs);
 
     // Get the normal of the current pixel in view space.
@@ -87,14 +99,13 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
 
     float min_s = 1.3 / radius_in_pixels;
 
-    Texture2D<float> hzb = ResourceDescriptorHeap[constant.hzb];
-
     float occlusion = 0.0;
-    for (float slice = 0; slice < constant.slice_count; ++slice)
+    for (uint slice = 0; slice < constant.slice_count; ++slice)
     {
         float phi = (slice + noise_slice) * PI / constant.slice_count;
-        float phi_cos = cos(phi);
-        float phi_sin = sin(phi);
+        float phi_cos;
+        float phi_sin;
+        sincos(phi, phi_sin, phi_cos);
         float2 omega = float2(phi_cos, -phi_sin) * radius_in_pixels;
 
         // Project the normal onto the slice.
@@ -114,29 +125,30 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
         float h1_cos = h1_cos_min;
         float h2_cos = h2_cos_min;
 
-        for (float step = 0; step < constant.step_count; ++step)
+        for (uint step = 0; step < constant.step_count; ++step)
         {
             const float step_base_noise = float(slice + step * constant.step_count) * 0.6180339887498948482;
             float step_noise = frac(noise_sample + step_base_noise);
 
             float s = (step + step_noise) / constant.step_count;
-            s = pow(s, 2); // From XeGTAO.
+            s = s * s; // From XeGTAO.
             s += min_s;
 
             float2 offset = s * omega;
-            float level = log2(length(offset)) - 3.3;
+            float level = log2(s * radius_in_pixels) - 3.3;
             offset = round(offset) * texel_size;
 
-            // Calculate h1.
             float p1_depth = hzb.SampleLevel(point_clamp_sampler, uv - offset, level);
-            float3 p1_position_vs = reconstruct_position(p1_depth, uv - offset, camera.matrix_p_inv).xyz;
+            float p2_depth = hzb.SampleLevel(point_clamp_sampler, uv + offset, level);
+
+            // Calculate h1.
+            float3 p1_position_vs = reconstruct_view_position(uv - offset, p1_depth);
             float3 p1_delta = p1_position_vs - position_vs;
             float p1_delta_length = length(p1_delta);
             float p1_cos = dot(view, p1_delta / p1_delta_length);
 
             // Calculate h2.
-            float p2_depth = hzb.SampleLevel(point_clamp_sampler, uv + offset, level);
-            float3 p2_position_vs = reconstruct_position(p2_depth, uv + offset, camera.matrix_p_inv).xyz;
+            float3 p2_position_vs = reconstruct_view_position(uv + offset, p2_depth);
             float3 p2_delta = p2_position_vs - position_vs;
             float p2_delta_length = length(p2_delta);
             float p2_cos = dot(view, p2_delta / p2_delta_length);

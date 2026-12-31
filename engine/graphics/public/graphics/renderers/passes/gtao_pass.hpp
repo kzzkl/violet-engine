@@ -14,12 +14,23 @@ public:
         float radius;
         float falloff;
 
-        rdg_texture* hzb;
         rdg_texture* depth_buffer;
         rdg_texture* normal_buffer;
         rdg_texture* ao_buffer;
     };
 
     void add(render_graph& graph, const render_context& context, const parameter& parameter);
+
+private:
+    void prefilter_depth(
+        render_graph& graph,
+        const render_context& context,
+        const parameter& parameter);
+    void evaluate_ao(
+        render_graph& graph,
+        const render_context& context,
+        const parameter& parameter);
+
+    rdg_texture* m_hzb{nullptr};
 };
 } // namespace violet

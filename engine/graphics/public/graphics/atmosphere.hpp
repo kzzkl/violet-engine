@@ -1,8 +1,8 @@
 #pragma once
 
 #include "math/types.hpp"
+#include <algorithm>
 #include <cmath>
-#include <utility>
 
 namespace violet
 {

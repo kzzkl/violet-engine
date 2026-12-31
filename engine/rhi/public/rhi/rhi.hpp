@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -45,6 +47,7 @@ enum rhi_format : std::uint8_t
     RHI_FORMAT_B8G8R8A8_UINT,
     RHI_FORMAT_B8G8R8A8_SINT,
     RHI_FORMAT_B8G8R8A8_SRGB,
+    RHI_FORMAT_R16_FLOAT,
     RHI_FORMAT_R16G16_UNORM,
     RHI_FORMAT_R16G16_FLOAT,
     RHI_FORMAT_R16G16B16A16_UNORM,
@@ -98,6 +101,7 @@ inline rhi_format_block_size rhi_get_format_block_size(rhi_format format)
             .block_height = 1,
             .block_depth = 1,
         };
+    case RHI_FORMAT_R16_FLOAT:
     case RHI_FORMAT_R8G8_UNORM:
     case RHI_FORMAT_R8G8_SNORM:
     case RHI_FORMAT_R8G8_UINT:
@@ -214,6 +218,7 @@ inline std::uint32_t rhi_get_format_channel_count(rhi_format format)
     case RHI_FORMAT_R8_SNORM:
     case RHI_FORMAT_R8_UINT:
     case RHI_FORMAT_R8_SINT:
+    case RHI_FORMAT_R16_FLOAT:
     case RHI_FORMAT_R32_UINT:
     case RHI_FORMAT_R32_SINT:
     case RHI_FORMAT_R32_FLOAT:
@@ -342,19 +347,28 @@ struct rhi_extent
     bool operator==(const rhi_extent&) const noexcept = default;
 };
 
-inline std::uint32_t rhi_get_level_count(rhi_extent extent)
+inline std::uint32_t rhi_get_level_count(std::uint32_t width, std::uint32_t height)
 {
-    std::uint32_t level_count = 0;
+    const std::uint32_t max_dim = std::max(width, height);
 
-    while (extent.height > 0 && extent.width > 0)
+    if (max_dim == 0)
     {
-        extent.height >>= 1;
-        extent.width >>= 1;
-
-        ++level_count;
+        return 0;
     }
 
-    return level_count;
+    return static_cast<std::uint32_t>(std::bit_width(max_dim));
+}
+
+inline std::uint32_t rhi_get_level_count(const rhi_extent& extent)
+{
+    const std::uint32_t max_dim = std::max({extent.width, extent.height, extent.depth});
+
+    if (max_dim == 0)
+    {
+        return 0;
+    }
+
+    return static_cast<std::uint32_t>(std::bit_width(max_dim));
 }
 
 enum rhi_sample_count : std::uint8_t

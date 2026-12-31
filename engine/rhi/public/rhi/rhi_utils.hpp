@@ -2,7 +2,6 @@
 
 #include "algorithm/hash.hpp"
 #include "rhi/rhi.hpp"
-#include <array>
 #include <cstring>
 
 namespace violet

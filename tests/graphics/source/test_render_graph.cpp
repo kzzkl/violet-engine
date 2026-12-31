@@ -648,6 +648,7 @@ TEST_CASE("render_graph: dynamic rendering records color, depth, clear values, a
     // Compatible attachments -> merges with GBuffer1 and determines final store_ops.
     add_recorded_pass(graph, cmd, "GBuffer2", RDG_PASS_RASTER, [&](rdg_pass& pass)
     {
+        pass.set_render_area(explicit_area);
         pass.add_render_target(color0, RHI_ATTACHMENT_LOAD_OP_LOAD, RHI_ATTACHMENT_STORE_OP_STORE);
         pass.add_render_target(color1, RHI_ATTACHMENT_LOAD_OP_LOAD, RHI_ATTACHMENT_STORE_OP_STORE);
         pass.set_depth_stencil(depth, RHI_ATTACHMENT_LOAD_OP_LOAD, RHI_ATTACHMENT_STORE_OP_STORE);

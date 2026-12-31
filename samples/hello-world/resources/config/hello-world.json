@@ -10,7 +10,7 @@
             "generate_proxy": false,
             "generate_texture_mipmap": true,
             "generate_distance_field": false,
-            "compress_texture": false,
+            "compress_texture": true,
             "dynamic_mesh": false
         },
         "models": [
