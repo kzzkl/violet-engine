@@ -65,6 +65,11 @@ public:
         return m_edge_vertices;
     }
 
+    const std::vector<std::uint32_t>& get_vertex_remap() const noexcept
+    {
+        return m_vertex_remap;
+    }
+
 private:
     struct vertex_hash
     {
@@ -169,6 +174,7 @@ private:
     std::uint32_t m_index_count{0};
 
     std::vector<vec3f> m_edge_vertices;
+    std::vector<std::uint32_t> m_vertex_remap;
 
     std::vector<vec3f> m_locked_positions;
 

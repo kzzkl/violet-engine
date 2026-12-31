@@ -45,7 +45,7 @@ public:
     std::variant<rhi_texture*, rhi_swapchain*> render_target;
 
     rhi_viewport viewport;
-    std::vector<rhi_scissor_rect> scissor_rects;
+    std::vector<rhi_rect> scissor_rects;
 
     background_type background{background_type::BACKGROUND_TYPE_SKYBOX};
 

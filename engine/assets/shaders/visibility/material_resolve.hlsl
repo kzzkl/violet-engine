@@ -1,7 +1,8 @@
 #ifndef MATERIAL_RESOLVE_HLSLI
 #define MATERIAL_RESOLVE_HLSLI
 
-#define USE_RASTER_INTERPOLATION 0
+#include "common.hlsli"
+#define RENDER_PATH RENDER_PATH_VISIBILITY_RESOLVE
 
 #include "shader_configs/material_config.hlsli"
 #include "material.hlsli"
@@ -21,6 +22,107 @@ PushConstant(constant_data, constant);
 
 ConstantBuffer<scene_data> scene : register(b0, space1);
 ConstantBuffer<camera_data> camera : register(b0, space2);
+
+// http://filmicworlds.com/blog/visibility-buffer-rendering-with-material-graphs/
+barycentric_deriv calculate_full_bary(float4 pt0, float4 pt1, float4 pt2, float2 ndc, float2 extent, out bool is_front_face)
+{
+    barycentric_deriv ret = (barycentric_deriv)0;
+
+    float3 inv_w = rcp(float3(pt0.w, pt1.w, pt2.w));
+
+    float2 ndc0 = pt0.xy * inv_w.x;
+    float2 ndc1 = pt1.xy * inv_w.y;
+    float2 ndc2 = pt2.xy * inv_w.z;
+
+    float det = determinant(float2x2(ndc2 - ndc1, ndc0 - ndc1));
+    float w_sign = (pt0.w < 0.0 ? -1.0 : 1.0) * (pt1.w < 0.0 ? -1.0 : 1.0) * (pt2.w < 0.0 ? -1.0 : 1.0);
+    is_front_face = (det * w_sign) > 0.0;
+
+    float inv_det = rcp(det);
+    ret.ddx = float3(ndc1.y - ndc2.y, ndc2.y - ndc0.y, ndc0.y - ndc1.y) * inv_det * inv_w;
+    ret.ddy = float3(ndc2.x - ndc1.x, ndc0.x - ndc2.x, ndc1.x - ndc0.x) * inv_det * inv_w;
+    float ddx_sum = dot(ret.ddx, float3(1, 1, 1));
+    float ddy_sum = dot(ret.ddy, float3(1, 1, 1));
+
+    float2 delta_vec = ndc - ndc0;
+    float interp_inv_w = inv_w.x + delta_vec.x * ddx_sum + delta_vec.y * ddy_sum;
+    float interp_w = rcp(interp_inv_w);
+
+    ret.lambda.x = interp_w * (inv_w[0] + delta_vec.x * ret.ddx.x + delta_vec.y * ret.ddy.x);
+    ret.lambda.y = interp_w * (0.0f + delta_vec.x * ret.ddx.y + delta_vec.y * ret.ddy.y);
+    ret.lambda.z = interp_w * (0.0f + delta_vec.x * ret.ddx.z + delta_vec.y * ret.ddy.z);
+
+    ret.ddx *= 2.0 / extent.x;
+    ret.ddy *= 2.0 / extent.y;
+    ddx_sum *= 2.0 / extent.x;
+    ddy_sum *= 2.0 / extent.y;
+
+    ret.ddy *= -1.0;
+    ddy_sum *= -1.0;
+
+    float interp_w_ddx = 1.0 / (interp_inv_w + ddx_sum);
+    float interp_w_ddy = 1.0 / (interp_inv_w + ddy_sum);
+
+    ret.ddx = interp_w_ddx*(ret.lambda*interp_inv_w + ret.ddx) - ret.lambda;
+    ret.ddy = interp_w_ddy*(ret.lambda*interp_inv_w + ret.ddy) - ret.lambda;  
+
+    return ret;
+}
+
+void initialize_interpolation(
+    inout mesh mesh,
+    uint3 primitive_indexes,
+    float2 coord,
+    float2 extent,
+    float4x4 matrix_vp,
+    out float2 ddx,
+    out float2 ddy,
+    out bool is_front_face)
+{
+    mesh.triangle_indexes = primitive_indexes;
+
+    float4x4 matrix_m = mesh.get_model_matrix();
+
+    ByteAddressBuffer position_buffer = ResourceDescriptorHeap[mesh.get_attribute_buffer(GEOMETRY_ATTRIBUTE_POSITION)];
+    uint position_offset = mesh.get_attribute_offset(GEOMETRY_ATTRIBUTE_POSITION);
+
+    float3 p0 = position_buffer.Load<float3>(position_offset + primitive_indexes.x * sizeof(float3));
+    float4 p0_cs = mul(matrix_vp, mul(matrix_m, float4(p0, 1.0)));
+
+    float3 p1 = position_buffer.Load<float3>(position_offset + primitive_indexes.y * sizeof(float3));
+    float4 p1_cs = mul(matrix_vp, mul(matrix_m, float4(p1, 1.0)));
+
+    float3 p2 = position_buffer.Load<float3>(position_offset + primitive_indexes.z * sizeof(float3));
+    float4 p2_cs = mul(matrix_vp, mul(matrix_m, float4(p2, 1.0)));
+
+    float2 pixel_ndc = (coord + 0.5) / extent * float2(2.0, -2.0) + float2(-1.0, 1.0);
+    mesh.deriv = calculate_full_bary(p0_cs, p1_cs, p2_cs, pixel_ndc, extent, is_front_face);
+
+    mesh.position = mesh.interpolate<float3>(p0, p1, p2);
+
+    if (mesh.is_attribute_valid(GEOMETRY_ATTRIBUTE_UV))
+    {
+        ByteAddressBuffer uv_buffer = ResourceDescriptorHeap[mesh.get_attribute_buffer(GEOMETRY_ATTRIBUTE_UV)];
+        uint uv_offset = mesh.get_attribute_offset(GEOMETRY_ATTRIBUTE_UV);
+
+        float2 p0_uv = uv_buffer.Load<float2>(uv_offset + primitive_indexes.x * sizeof(float2));
+        float2 p1_uv = uv_buffer.Load<float2>(uv_offset + primitive_indexes.y * sizeof(float2));
+        float2 p2_uv = uv_buffer.Load<float2>(uv_offset + primitive_indexes.z * sizeof(float2));
+
+        float3 interpolate_x = interpolate_with_deriv(mesh.deriv, p0_uv.x, p1_uv.x, p2_uv.x);
+        float3 interpolate_y = interpolate_with_deriv(mesh.deriv, p0_uv.y, p1_uv.y, p2_uv.y);
+
+        mesh.uv.x = interpolate_x.x;
+        mesh.uv.y = interpolate_y.x;
+
+        ddx = float2(interpolate_x.y, interpolate_y.y);
+        ddy = float2(interpolate_x.z, interpolate_y.z);
+    }
+    else
+    {
+        mesh.uv = 0;
+    }
+}
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -110,7 +212,8 @@ void cs_main(uint3 gtid : SV_GroupThreadID, uint3 gid : SV_GroupID)
             index_buffer[index_offset + 2]);
     }
 
-    mesh.initialize_interpolation(triangle_indexes, float2(coord), float2(width, height), camera.matrix_vp, context.ddx, context.ddy);
+    bool is_front_face;
+    initialize_interpolation(mesh, triangle_indexes, float2(coord), float2(width, height), camera.matrix_vp, context.ddx, context.ddy, is_front_face);
 
     material_data material = load_material<material_data>(scene.material_buffer, mesh.get_material_address());
     if (material.common.get_resolve_id() != resolve_id)
@@ -120,6 +223,11 @@ void cs_main(uint3 gtid : SV_GroupThreadID, uint3 gid : SV_GroupID)
 
     material::varying varying = material.data.evaluate_varying(context, mesh);
     surface surface = material.data.evaluate_surface(context, varying);
+
+    if (!is_front_face)
+    {
+        surface.normal_ws = -surface.normal_ws;
+    }
 
     gbuffer gbuffer;
     gbuffer.albedo = surface.albedo;

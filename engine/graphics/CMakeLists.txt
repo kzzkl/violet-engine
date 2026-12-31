@@ -47,6 +47,7 @@ add_library(violet-graphics STATIC
     private/renderers/passes/taa_pass.cpp
     private/renderers/passes/tone_mapping_pass.cpp
     private/renderers/deferred_renderer.cpp
+    private/renderers/path_tracing_renderer.cpp
     private/resources/brdf_lut.cpp
     private/resources/buffer.cpp
     private/resources/hilbert_lut.cpp

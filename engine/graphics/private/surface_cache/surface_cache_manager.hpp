@@ -14,9 +14,7 @@ class surface_cache_manager
 public:
     surface_cache_manager();
 
-    render_id add_surface_cache(
-        geometry* geometry,
-        std::span<std::pair<std::uint32_t, material*>> materials);
+    render_id add_surface_cache(geometry* geometry, std::span<material* const> materials);
     void remove_surface_cache(render_id surface_cache_id);
 
     void upload(gpu_buffer_uploader& uploader);
@@ -42,7 +40,7 @@ private:
     struct surface_cache_key
     {
         geometry* geometry;
-        std::vector<std::pair<std::uint32_t, material*>> materials;
+        std::vector<material*> materials;
 
         bool operator==(const surface_cache_key& other) const
         {
@@ -57,8 +55,8 @@ private:
             return hash::combine(
                 std::hash<void*>()(key.geometry),
                 hash::xx_hash(
-                    key.materials.data(),
-                    key.materials.size() * sizeof(std::pair<std::uint32_t, material*>)));
+                    static_cast<const void*>(key.materials.data()),
+                    key.materials.size() * sizeof(material*)));
         }
     };
 
@@ -155,7 +153,7 @@ private:
     {
         std::uint32_t surface_cache_id;
         geometry* geometry;
-        std::vector<std::pair<std::uint32_t, material*>> materials;
+        std::vector<material*> materials;
         std::array<surface_cache_render_item::face, SURFACE_CACHE_FACE_COUNT> faces;
     };
     std::vector<render_queue_item> m_render_queue;

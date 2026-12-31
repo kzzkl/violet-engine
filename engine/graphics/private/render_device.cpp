@@ -22,11 +22,6 @@ rhi_deleter::rhi_deleter(rhi* rhi)
 {
 }
 
-void rhi_deleter::operator()(rhi_render_pass* render_pass)
-{
-    m_rhi->destroy_render_pass(render_pass);
-}
-
 void rhi_deleter::operator()(rhi_shader* shader)
 {
     m_rhi->destroy_shader(shader);
@@ -40,6 +35,11 @@ void rhi_deleter::operator()(rhi_raster_pipeline* raster_pipeline)
 void rhi_deleter::operator()(rhi_compute_pipeline* compute_pipeline)
 {
     m_rhi->destroy_compute_pipeline(compute_pipeline);
+}
+
+void rhi_deleter::operator()(rhi_ray_tracing_pipeline* ray_tracing_pipeline)
+{
+    m_rhi->destroy_ray_tracing_pipeline(ray_tracing_pipeline);
 }
 
 void rhi_deleter::operator()(rhi_parameter* parameter)
@@ -154,14 +154,19 @@ void render_device::reset()
     m_distance_field_manager = nullptr;
     m_surface_cache_manager = nullptr;
 
+    m_shader_compiler = nullptr;
+
     m_global_textures.clear();
     m_global_samplers.clear();
+
+    m_extensions.clear();
 
     m_rhi_deleter = {};
 
     if (m_rhi != nullptr)
     {
         rhi::destroy(m_rhi);
+        m_rhi = nullptr;
     }
 }
 
@@ -226,11 +231,6 @@ rhi_parameter* render_device::get_bindless_parameter() const noexcept
     return m_rhi->get_bindless_parameter();
 }
 
-rhi_ptr<rhi_render_pass> render_device::create_render_pass(const rhi_render_pass_desc& desc)
-{
-    return {m_rhi->create_render_pass(desc), m_rhi_deleter};
-}
-
 rhi_ptr<rhi_raster_pipeline> render_device::create_pipeline(const rhi_raster_pipeline_desc& desc)
 {
     return {m_rhi->create_raster_pipeline(desc), m_rhi_deleter};
@@ -239,6 +239,12 @@ rhi_ptr<rhi_raster_pipeline> render_device::create_pipeline(const rhi_raster_pip
 rhi_ptr<rhi_compute_pipeline> render_device::create_pipeline(const rhi_compute_pipeline_desc& desc)
 {
     return {m_rhi->create_compute_pipeline(desc), m_rhi_deleter};
+}
+
+rhi_ptr<rhi_ray_tracing_pipeline> render_device::create_pipeline(
+    const rhi_ray_tracing_pipeline_desc& desc)
+{
+    return {m_rhi->create_ray_tracing_pipeline(desc), m_rhi_deleter};
 }
 
 rhi_ptr<rhi_parameter> render_device::create_parameter(const rhi_parameter_desc& desc)
@@ -295,25 +301,10 @@ rhi_ptr<rhi_query_pool> render_device::create_query_pool(const rhi_query_pool_de
 }
 
 rhi_ptr<rhi_acceleration_structure> render_device::create_acceleration_structure(
-    const rhi_acceleration_structure_desc& desc)
+    const rhi_acceleration_structure_desc& desc,
+    rhi_command* command)
 {
-    return {m_rhi->create_acceleration_structure(desc), m_rhi_deleter};
-}
-
-void render_device::begin_label(const std::string& label, rhi_command* command)
-{
-    if (has_extension<debug_extension>())
-    {
-        m_rhi->begin_label(label.c_str(), command);
-    }
-}
-
-void render_device::end_label(rhi_command* command)
-{
-    if (has_extension<debug_extension>())
-    {
-        m_rhi->end_label(command);
-    }
+    return {m_rhi->create_acceleration_structure(desc, command), m_rhi_deleter};
 }
 
 rhi_parameter* render_device::allocate_parameter(const rhi_parameter_desc& desc)
@@ -339,11 +330,6 @@ rhi_buffer* render_device::allocate_buffer(const rhi_buffer_desc& desc)
 void render_device::free_buffer(rhi_buffer* buffer)
 {
     m_transient_allocator->free_buffer(buffer);
-}
-
-rhi_render_pass* render_device::get_render_pass(const rhi_render_pass_desc& desc)
-{
-    return m_transient_allocator->get_render_pass(desc);
 }
 
 rhi_raster_pipeline* render_device::get_pipeline(const rhi_raster_pipeline_desc& desc)
@@ -504,6 +490,12 @@ std::vector<std::uint8_t> render_device::compile_shader(
             arguments.push_back(L"-fspv-extension=SPV_KHR_non_semantic_info");
             arguments.push_back(L"-fspv-debug=vulkan-with-source");
         }
+
+        if (stage & RHI_SHADER_STAGE_RAY_TRACING)
+        {
+            arguments.push_back(L"-fspv-extension=SPV_KHR_ray_tracing");
+            arguments.push_back(L"-fspv-extension=SPV_KHR_ray_query");
+        }
     }
 
     std::wstring entry = string_to_wstring(entry_point);
@@ -530,6 +522,14 @@ std::vector<std::uint8_t> render_device::compile_shader(
     case RHI_SHADER_STAGE_COMPUTE: {
         arguments.push_back(L"-T");
         arguments.push_back(L"cs_6_6");
+        break;
+    }
+    case RHI_SHADER_STAGE_RAYGEN:
+    case RHI_SHADER_STAGE_ANY_HIT:
+    case RHI_SHADER_STAGE_CLOSEST_HIT:
+    case RHI_SHADER_STAGE_MISS: {
+        arguments.push_back(L"-T");
+        arguments.push_back(L"lib_6_6");
         break;
     }
     default:

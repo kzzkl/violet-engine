@@ -58,6 +58,8 @@ VkFormat vk_utils::map_format(rhi_format format)
         return VK_FORMAT_B8G8R8A8_SRGB;
     case RHI_FORMAT_R16G16_UNORM:
         return VK_FORMAT_R16G16_UNORM;
+    case RHI_FORMAT_R16_FLOAT:
+        return VK_FORMAT_R16_SFLOAT;
     case RHI_FORMAT_R16G16_FLOAT:
         return VK_FORMAT_R16G16_SFLOAT;
     case RHI_FORMAT_R16G16B16A16_UNORM:
@@ -173,6 +175,8 @@ rhi_format vk_utils::map_format(VkFormat format)
         return RHI_FORMAT_B8G8R8A8_SRGB;
     case VK_FORMAT_R16G16_UNORM:
         return RHI_FORMAT_R16G16_UNORM;
+    case VK_FORMAT_R16_SFLOAT:
+        return RHI_FORMAT_R16_FLOAT;
     case VK_FORMAT_R16G16_SFLOAT:
         return RHI_FORMAT_R16G16_FLOAT;
     case VK_FORMAT_R16G16B16A16_UNORM:
@@ -262,6 +266,34 @@ VkImageLayout vk_utils::map_layout(rhi_texture_layout layout)
     }
 }
 
+VkAttachmentLoadOp vk_utils::map_load_op(rhi_attachment_load_op load_op)
+{
+    switch (load_op)
+    {
+    case RHI_ATTACHMENT_LOAD_OP_LOAD:
+        return VK_ATTACHMENT_LOAD_OP_LOAD;
+    case RHI_ATTACHMENT_LOAD_OP_CLEAR:
+        return VK_ATTACHMENT_LOAD_OP_CLEAR;
+    case RHI_ATTACHMENT_LOAD_OP_DONT_CARE:
+        return VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    default:
+        throw std::runtime_error("Invalid load op.");
+    }
+}
+
+VkAttachmentStoreOp vk_utils::map_store_op(rhi_attachment_store_op store_op)
+{
+    switch (store_op)
+    {
+    case RHI_ATTACHMENT_STORE_OP_STORE:
+        return VK_ATTACHMENT_STORE_OP_STORE;
+    case RHI_ATTACHMENT_STORE_OP_DONT_CARE:
+        return VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    default:
+        throw std::runtime_error("Invalid store op.");
+    }
+}
+
 VkFilter vk_utils::map_filter(rhi_filter filter)
 {
     switch (filter)
@@ -325,8 +357,29 @@ VkBufferUsageFlags vk_utils::map_buffer_usage_flags(rhi_buffer_flags flags)
     usages |= (flags & RHI_BUFFER_ACCELERATION_STRUCTURE_BUILD_INPUT) ?
                   VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR :
                   0;
+    usages |= (flags & RHI_BUFFER_SHADER_BINDING_TABLE) ?
+                  VK_BUFFER_USAGE_SHADER_BINDING_TABLE_BIT_KHR :
+                  0;
 
     return usages;
+}
+
+VkShaderStageFlags vk_utils::map_shader_stage_flags(rhi_shader_stage_flags flags)
+{
+    VkShaderStageFlags result = 0;
+
+    result |= (flags & RHI_SHADER_STAGE_VERTEX) ? VK_SHADER_STAGE_VERTEX_BIT : 0;
+    result |= (flags & RHI_SHADER_STAGE_GEOMETRY) ? VK_SHADER_STAGE_GEOMETRY_BIT : 0;
+    result |= (flags & RHI_SHADER_STAGE_FRAGMENT) ? VK_SHADER_STAGE_FRAGMENT_BIT : 0;
+
+    result |= (flags & RHI_SHADER_STAGE_COMPUTE) ? VK_SHADER_STAGE_COMPUTE_BIT : 0;
+
+    result |= (flags & RHI_SHADER_STAGE_RAYGEN) ? VK_SHADER_STAGE_RAYGEN_BIT_KHR : 0;
+    result |= (flags & RHI_SHADER_STAGE_MISS) ? VK_SHADER_STAGE_MISS_BIT_KHR : 0;
+    result |= (flags & RHI_SHADER_STAGE_CLOSEST_HIT) ? VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR : 0;
+    result |= (flags & RHI_SHADER_STAGE_ANY_HIT) ? VK_SHADER_STAGE_ANY_HIT_BIT_KHR : 0;
+
+    return result;
 }
 
 VkPipelineStageFlags2 vk_utils::map_pipeline_stage_flags(rhi_pipeline_stage_flags flags)
@@ -351,6 +404,12 @@ VkPipelineStageFlags2 vk_utils::map_pipeline_stage_flags(rhi_pipeline_stage_flag
     result |= (flags & RHI_PIPELINE_STAGE_HOST) ? VK_PIPELINE_STAGE_2_HOST_BIT : 0;
     result |=
         (flags & RHI_PIPELINE_STAGE_DRAW_INDIRECT) ? VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT : 0;
+    result |= (flags & RHI_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD) ?
+                  VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR :
+                  0;
+    result |= (flags & RHI_PIPELINE_STAGE_RAY_TRACING) ?
+                  VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR :
+                  0;
 
     return result;
 }
@@ -376,6 +435,13 @@ VkAccessFlags2 vk_utils::map_access_flags(rhi_access_flags flags)
     result |=
         (flags & RHI_ACCESS_VERTEX_ATTRIBUTE_READ) ? VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT : 0;
     result |= (flags & RHI_ACCESS_INDEX_READ) ? VK_ACCESS_2_INDEX_READ_BIT : 0;
+
+    result |= (flags & RHI_ACCESS_ACCELERATION_STRUCTURE_READ) ?
+                  VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR :
+                  0;
+    result |= (flags & RHI_ACCESS_ACCELERATION_STRUCTURE_WRITE) ?
+                  VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR :
+                  0;
 
     return result;
 }

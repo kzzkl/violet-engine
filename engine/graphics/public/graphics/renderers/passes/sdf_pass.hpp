@@ -33,23 +33,23 @@ public:
         rdg_texture* debug_output{nullptr};
     };
 
-    void add(render_graph& graph, const parameter& parameter);
+    void add(render_graph& graph, const render_context& context, const parameter& parameter);
 
 private:
     void initialize_clipmaps(render_graph& graph);
 
     void prepare(render_graph& graph);
 
-    void mark_invalidated_page(render_graph& graph);
+    void mark_invalidated_page(render_graph& graph, const render_context& context);
 
-    void mesh_classify(render_graph& graph);
+    void mesh_classify(render_graph& graph, const render_context& context);
     void mesh_grid_cull(render_graph& graph);
     void mesh_page_cull(render_graph& graph);
 
     void allocate_pages(render_graph& graph);
     void update_pages(render_graph& graph);
 
-    void add_debug_pass(render_graph& graph, const parameter& parameter);
+    void add_debug_pass(render_graph& graph, const render_context& context, const parameter& parameter);
 
     rdg_buffer* m_clipmap_state;
 

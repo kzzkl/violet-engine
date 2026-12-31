@@ -1,9 +1,10 @@
 #include "tools/geometry_tool.hpp"
 #include "algorithm/hash.hpp"
 #include "common/utility.hpp"
+#include "math/box.hpp"
 #include "math/vector.hpp"
-#include "mesh_simplifier/mesh_simplifier.hpp"
 #include "mikktspace.h"
+#include <cmath>
 #include <queue>
 #include <unordered_map>
 
@@ -13,8 +14,10 @@
 
 #if VIOLET_USE_MESH_OPTIMIZER
 #include "cluster/cluster_builder_meshopt.hpp"
+#include "mesh_simplifier/mesh_simplifier_meshopt.hpp"
 #else
 #include "cluster/cluster_builder.hpp"
+#include "mesh_simplifier/mesh_simplifier.hpp"
 #endif
 
 namespace violet
@@ -23,8 +26,10 @@ namespace
 {
 #if VIOLET_USE_MESH_OPTIMIZER
 using cluster_builder_type = cluster_builder_meshopt;
+using mesh_simplifier_type = mesh_simplifier_meshopt;
 #else
 using cluster_builder_type = cluster_builder;
+using mesh_simplifier_type = mesh_simplifier;
 #endif
 
 enum cluster_flag : std::uint8_t
@@ -290,75 +295,179 @@ std::vector<vec3f> geometry_tool::generate_smooth_normals(
 
 geometry_tool::simplify_output geometry_tool::simplify(const simplify_input& input)
 {
-    mesh_simplifier simplifier;
-    simplifier.set_positions(input.positions);
-    simplifier.set_indexes(input.indexes);
+    simplify_output output;
+
+    if (input.positions.empty() || input.indexes.empty())
+    {
+        output.sections.resize(input.sections.size());
+        return output;
+    }
+
+    std::vector<simplify_input::section> input_sections = input.sections;
+    if (input_sections.empty())
+    {
+        input_sections.push_back({
+            .vertex_offset = 0,
+            .index_offset = 0,
+            .index_count = static_cast<std::uint32_t>(input.indexes.size()),
+        });
+    }
 
     std::vector<float> attribute_weights;
-
-    std::vector<std::pair<const float*, std::uint32_t>> attribute_list;
     if (!input.normals.empty())
     {
-        attribute_list.emplace_back(reinterpret_cast<const float*>(input.normals.data()), 3);
         attribute_weights.insert(attribute_weights.end(), 3, 1.0f);
     }
 
     if (!input.tangents.empty())
     {
-        attribute_list.emplace_back(reinterpret_cast<const float*>(input.tangents.data()), 4);
         attribute_weights.insert(attribute_weights.end(), {0.0625f, 0.0625f, 0.0625f, 0.5f});
     }
 
     if (!input.uvs.empty())
     {
-        attribute_list.emplace_back(reinterpret_cast<const float*>(input.uvs.data()), 2);
         attribute_weights.insert(attribute_weights.end(), 2, 1.0f / 128.0f);
     }
 
-    std::uint32_t attribute_count = 0;
-    for (auto [data, count] : attribute_list)
+    auto attribute_count = static_cast<std::uint32_t>(attribute_weights.size());
+
+    std::size_t total_index_count = 0;
+    for (const auto& section : input_sections)
     {
-        attribute_count += count;
+        total_index_count += section.index_count;
     }
 
-    std::vector<float> attributes(input.positions.size() * attribute_count);
-
-    if (!attribute_list.empty())
+    if (total_index_count == 0)
     {
-        std::uint32_t attribute_offset = 0;
-        for (std::size_t i = 0; i < input.positions.size(); ++i)
+        output.sections.resize(input_sections.size());
+        return output;
+    }
+
+    auto sanitize_position = [](const vec3f& v) -> vec3f
+    {
+        return {
+            std::isnan(v.x) ? 0.0f : v.x,
+            std::isnan(v.y) ? 0.0f : v.y,
+            std::isnan(v.z) ? 0.0f : v.z,
+        };
+    };
+
+    auto sanitize_normal = [](const vec3f& v) -> vec3f
+    {
+        if (std::isnan(v.x) || std::isnan(v.y) || std::isnan(v.z))
         {
-            for (auto [data, count] : attribute_list)
-            {
-                std::memcpy(
-                    attributes.data() + attribute_offset,
-                    data + (i * count),
-                    count * sizeof(float));
-                attribute_offset += count;
-            }
+            return {0.0f, 1.0f, 0.0f};
         }
 
-        simplifier.set_attributes(
-            attributes,
-            attribute_weights,
-            [&](float* attributes)
+        return v;
+    };
+
+    auto sanitize_tangent = [](const vec4f& v) -> vec4f
+    {
+        float w = std::isnan(v.w) ? 1.0f : v.w;
+        if (std::isnan(v.x) || std::isnan(v.y) || std::isnan(v.z))
+        {
+            return {1.0f, 0.0f, 0.0f, w};
+        }
+
+        return {v.x, v.y, v.z, w};
+    };
+
+    auto sanitize_uv = [](const vec2f& v) -> vec2f
+    {
+        return {
+            std::isnan(v.x) ? 0.0f : v.x,
+            std::isnan(v.y) ? 0.0f : v.y,
+        };
+    };
+
+    // Unpack each section into disjoint vertex index ranges so cross-section boundaries
+    // become attribute seams rather than shared vertices across materials.
+    std::vector<vec3f> positions;
+    std::vector<float> attributes;
+    std::vector<std::uint32_t> indexes;
+    std::vector<std::uint32_t> vertex_sections;
+
+    positions.reserve(input.positions.size());
+    attributes.reserve(input.positions.size() * attribute_count);
+    indexes.reserve(total_index_count);
+    vertex_sections.reserve(input.positions.size());
+
+    for (std::size_t section_index = 0; section_index < input_sections.size(); ++section_index)
+    {
+        const auto& section = input_sections[section_index];
+
+        std::unordered_map<std::uint32_t, std::uint32_t> local_remap;
+        local_remap.reserve(section.index_count);
+
+        for (std::uint32_t i = 0; i < section.index_count; ++i)
+        {
+            std::uint32_t src_index =
+                input.indexes[section.index_offset + i] + section.vertex_offset;
+
+            auto [iter, inserted] =
+                local_remap.emplace(src_index, static_cast<std::uint32_t>(positions.size()));
+            if (inserted)
             {
+                positions.push_back(sanitize_position(input.positions[src_index]));
+                vertex_sections.push_back(static_cast<std::uint32_t>(section_index));
+
                 if (!input.normals.empty())
                 {
-                    auto& normal = *reinterpret_cast<vec3f*>(attributes);
-                    normal = vector::normalize(normal);
-                    attributes += 3;
+                    vec3f normal = sanitize_normal(input.normals[src_index]);
+                    attributes.push_back(normal.x);
+                    attributes.push_back(normal.y);
+                    attributes.push_back(normal.z);
                 }
 
                 if (!input.tangents.empty())
                 {
-                    auto& tangent = *reinterpret_cast<vec3f*>(attributes);
-                    tangent = vector::normalize(tangent);
-                    attributes += 3;
+                    vec4f tangent = sanitize_tangent(input.tangents[src_index]);
+                    attributes.push_back(tangent.x);
+                    attributes.push_back(tangent.y);
+                    attributes.push_back(tangent.z);
+                    attributes.push_back(tangent.w);
+                }
 
-                    auto& sign = *attributes;
+                if (!input.uvs.empty())
+                {
+                    vec2f uv = sanitize_uv(input.uvs[src_index]);
+                    attributes.push_back(uv.x);
+                    attributes.push_back(uv.y);
+                }
+            }
+
+            indexes.push_back(iter->second);
+        }
+    }
+
+    mesh_simplifier_type simplifier;
+    simplifier.set_positions(positions);
+    simplifier.set_indexes(indexes);
+
+    if (attribute_count > 0)
+    {
+        simplifier.set_attributes(
+            attributes,
+            attribute_weights,
+            [&](float* vertex_attributes)
+            {
+                if (!input.normals.empty())
+                {
+                    auto& normal = *reinterpret_cast<vec3f*>(vertex_attributes);
+                    normal = vector::normalize(normal);
+                    vertex_attributes += 3;
+                }
+
+                if (!input.tangents.empty())
+                {
+                    auto& tangent = *reinterpret_cast<vec3f*>(vertex_attributes);
+                    tangent = vector::normalize(tangent);
+                    vertex_attributes += 3;
+
+                    auto& sign = *vertex_attributes;
                     sign = sign < 0.0f ? -1.0f : 1.0f;
-                    attributes += 1;
+                    vertex_attributes += 1;
                 }
             });
     }
@@ -368,37 +477,165 @@ geometry_tool::simplify_output geometry_tool::simplify(const simplify_input& inp
         simplifier.lock_position(locked_position);
     }
 
-    simplifier.simplify(input.target_triangle_count);
-
-    simplify_output output = {
-        .vertex_count = simplifier.get_vertex_count(),
-        .index_count = simplifier.get_index_count(),
-        .edge_vertices = simplifier.get_edge_vertices(),
-    };
-
-    if (!attribute_list.empty())
+    float target_error = input.target_error;
+    if (input.relative_error && target_error < std::numeric_limits<float>::max())
     {
-        const float* attribute_data = attributes.data();
-        for (std::size_t i = 0; i < output.vertex_count; ++i)
+        box3f bounds = box::create(positions);
+        float scale = vector::max(box::get_extent(bounds));
+        if (scale > 0.0f)
         {
-            if (!input.normals.empty())
-            {
-                std::memcpy(input.normals.data() + i, attribute_data, sizeof(vec3f));
-                attribute_data += 3;
-            }
+            target_error *= scale;
+        }
+    }
 
-            if (!input.tangents.empty())
-            {
-                std::memcpy(input.tangents.data() + i, attribute_data, sizeof(vec4f));
-                attribute_data += 4;
-            }
+    output.error = simplifier.simplify(input.target_triangle_count, target_error);
+    output.edge_vertices = simplifier.get_edge_vertices();
 
-            if (!input.uvs.empty())
+    std::uint32_t simplified_vertex_count = simplifier.get_vertex_count();
+    std::uint32_t simplified_index_count = simplifier.get_index_count();
+    const auto& vertex_remap = simplifier.get_vertex_remap();
+
+    std::vector<std::uint32_t> compacted_vertex_sections(simplified_vertex_count, 0xFFFFFFFF);
+    for (std::size_t old_vertex = 0; old_vertex < vertex_remap.size(); ++old_vertex)
+    {
+        std::uint32_t new_vertex = vertex_remap[old_vertex];
+        if (new_vertex != 0xFFFFFFFF)
+        {
+            compacted_vertex_sections[new_vertex] = vertex_sections[old_vertex];
+        }
+    }
+
+    std::vector<std::vector<std::uint32_t>> section_indexes(input_sections.size());
+    for (std::uint32_t i = 0; i < simplified_index_count; i += 3)
+    {
+        std::uint32_t i0 = indexes[i + 0];
+        std::uint32_t i1 = indexes[i + 1];
+        std::uint32_t i2 = indexes[i + 2];
+
+        std::uint32_t section_index = compacted_vertex_sections[i0];
+        assert(section_index < input_sections.size());
+
+        auto& bucket = section_indexes[section_index];
+        bucket.push_back(i0);
+        bucket.push_back(i1);
+        bucket.push_back(i2);
+    }
+
+    output.positions.reserve(simplified_vertex_count);
+    if (!input.normals.empty())
+    {
+        output.normals.reserve(simplified_vertex_count);
+    }
+    if (!input.tangents.empty())
+    {
+        output.tangents.reserve(simplified_vertex_count);
+    }
+    if (!input.uvs.empty())
+    {
+        output.uvs.reserve(simplified_vertex_count);
+    }
+    output.indexes.reserve(simplified_index_count);
+    output.sections.reserve(input_sections.size());
+
+    for (std::size_t section_index = 0; section_index < input_sections.size(); ++section_index)
+    {
+        auto out_vertex_offset = static_cast<std::uint32_t>(output.positions.size());
+        auto out_index_offset = static_cast<std::uint32_t>(output.indexes.size());
+
+        const auto& bucket = section_indexes[section_index];
+        if (!bucket.empty())
+        {
+            std::unordered_map<std::uint32_t, std::uint32_t> section_vertex_remap;
+            section_vertex_remap.reserve(bucket.size());
+
+            for (std::uint32_t vertex_index : bucket)
             {
-                std::memcpy(input.uvs.data() + i, attribute_data, sizeof(vec2f));
-                attribute_data += 2;
+                auto local_vertex_index =
+                    static_cast<std::uint32_t>(output.positions.size()) - out_vertex_offset;
+
+                auto [iter, inserted] =
+                    section_vertex_remap.emplace(vertex_index, local_vertex_index);
+                if (inserted)
+                {
+                    output.positions.push_back(positions[vertex_index]);
+
+                    const float* attribute_data =
+                        attributes.data() +
+                        (static_cast<std::size_t>(vertex_index) * attribute_count);
+
+                    if (!input.normals.empty())
+                    {
+                        vec3f normal;
+                        std::memcpy(&normal, attribute_data, sizeof(vec3f));
+                        output.normals.push_back(normal);
+                        attribute_data += 3;
+                    }
+
+                    if (!input.tangents.empty())
+                    {
+                        vec4f tangent;
+                        std::memcpy(&tangent, attribute_data, sizeof(vec4f));
+                        output.tangents.push_back(tangent);
+                        attribute_data += 4;
+                    }
+
+                    if (!input.uvs.empty())
+                    {
+                        vec2f uv;
+                        std::memcpy(&uv, attribute_data, sizeof(vec2f));
+                        output.uvs.push_back(uv);
+                        attribute_data += 2;
+                    }
+                }
+
+                output.indexes.push_back(iter->second);
             }
         }
+        else if (input_sections[section_index].index_count > 0)
+        {
+            // Fallback to original section geometry if simplification collapsed all triangles.
+            const auto& section = input_sections[section_index];
+
+            std::unordered_map<std::uint32_t, std::uint32_t> section_vertex_remap;
+            section_vertex_remap.reserve(section.index_count);
+
+            for (std::uint32_t i = 0; i < section.index_count; ++i)
+            {
+                std::uint32_t src_index =
+                    input.indexes[section.index_offset + i] + section.vertex_offset;
+                auto local_vertex_index =
+                    static_cast<std::uint32_t>(output.positions.size()) - out_vertex_offset;
+
+                auto [iter, inserted] = section_vertex_remap.emplace(src_index, local_vertex_index);
+                if (inserted)
+                {
+                    output.positions.push_back(sanitize_position(input.positions[src_index]));
+
+                    if (!input.normals.empty())
+                    {
+                        output.normals.push_back(sanitize_normal(input.normals[src_index]));
+                    }
+
+                    if (!input.tangents.empty())
+                    {
+                        output.tangents.push_back(sanitize_tangent(input.tangents[src_index]));
+                    }
+
+                    if (!input.uvs.empty())
+                    {
+                        output.uvs.push_back(sanitize_uv(input.uvs[src_index]));
+                    }
+                }
+
+                output.indexes.push_back(iter->second);
+            }
+        }
+
+        output.sections.push_back({
+            .vertex_offset = out_vertex_offset,
+            .index_offset = out_index_offset,
+            .index_count = static_cast<std::uint32_t>(output.indexes.size()) - out_index_offset,
+        });
     }
 
     return output;

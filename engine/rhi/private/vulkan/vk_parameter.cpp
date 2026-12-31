@@ -1,4 +1,5 @@
 #include "vk_parameter.hpp"
+#include "vk_acceleration_structure.hpp"
 #include "vk_context.hpp"
 #include "vk_layout.hpp"
 #include "vk_resource.hpp"
@@ -161,7 +162,53 @@ void vk_parameter::set_sampler(std::uint32_t index, rhi_sampler* sampler, std::u
     const auto& binding = m_layout->get_bindings()[index];
     assert(binding.type == RHI_PARAMETER_BINDING_TYPE_SAMPLER);
 
-    static_cast<vk_sampler*>(sampler)->write(get_descriptor_set(), index, offset);
+    VkDescriptorImageInfo info = {
+        .sampler = static_cast<vk_sampler*>(sampler)->get_sampler(),
+    };
+
+    VkWriteDescriptorSet write = {
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+        .dstSet = get_descriptor_set(),
+        .dstBinding = index,
+        .dstArrayElement = offset,
+        .descriptorCount = 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER,
+        .pImageInfo = &info,
+    };
+
+    vkUpdateDescriptorSets(m_context->get_device(), 1, &write, 0, nullptr);
+
+    mark_dirty(index);
+}
+
+void vk_parameter::set_acceleration_structure(
+    std::uint32_t index,
+    rhi_acceleration_structure* acceleration_structure,
+    std::uint32_t offset)
+{
+    const auto& binding = m_layout->get_bindings()[index];
+    assert(binding.type == RHI_PARAMETER_BINDING_TYPE_ACCELERATION_STRUCTURE);
+
+    VkAccelerationStructureKHR as = static_cast<vk_acceleration_structure*>(acceleration_structure)
+                                        ->get_acceleration_structure();
+
+    VkWriteDescriptorSetAccelerationStructureKHR info = {
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
+        .accelerationStructureCount = 1,
+        .pAccelerationStructures = &as,
+    };
+
+    VkWriteDescriptorSet write = {
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+        .pNext = &info,
+        .dstSet = get_descriptor_set(),
+        .dstBinding = index,
+        .dstArrayElement = offset,
+        .descriptorCount = 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
+    };
+
+    vkUpdateDescriptorSets(m_context->get_device(), 1, &write, 0, nullptr);
 
     mark_dirty(index);
 }

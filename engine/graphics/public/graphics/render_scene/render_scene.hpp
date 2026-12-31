@@ -62,13 +62,6 @@ public:
         mat4f matrix_vp;
         mat4f matrix_vp_no_jitter;
         background_type background;
-
-        rhi_parameter* parameter;
-    };
-
-    struct scene_info
-    {
-        rhi_parameter* parameter;
     };
 
     render_context(const camera_component* camera, const camera_component_meta* camera_meta);
@@ -76,11 +69,6 @@ public:
     const camera_info& get_camera() const noexcept
     {
         return m_camera_info;
-    }
-
-    const scene_info& get_scene() const noexcept
-    {
-        return m_scene_info;
     }
 
     rhi_texture* get_render_target() const noexcept
@@ -93,9 +81,19 @@ public:
         return m_viewport;
     }
 
-    std::vector<rhi_scissor_rect> get_scissor_rects() const noexcept
+    std::span<const rhi_rect> get_scissor_rects() const noexcept
     {
         return m_scissor_rects;
+    }
+
+    rhi_parameter* get_scene_parameter() const noexcept
+    {
+        return m_scene->m_scene_parameter.get();
+    }
+
+    rhi_parameter* get_camera_parameter() const noexcept
+    {
+        return m_camera_parameter;
     }
 
     template <typename T>
@@ -106,11 +104,12 @@ public:
 
 private:
     camera_info m_camera_info{};
-    scene_info m_scene_info{};
 
     rhi_texture* m_render_target;
     rhi_viewport m_viewport;
-    std::vector<rhi_scissor_rect> m_scissor_rects;
+    std::vector<rhi_rect> m_scissor_rects;
+
+    rhi_parameter* m_camera_parameter;
 
     render_scene* m_scene{nullptr};
 };

@@ -12,44 +12,54 @@
 
 namespace violet
 {
-class material_raster_pipeline
+enum material_pipeline_type
 {
-public:
-    virtual ~material_raster_pipeline() = default;
-
-    virtual rdg_raster_pipeline get_pipeline(
-        std::span<const std::wstring> defines,
-        const material_render_state& render_state) const = 0;
-
-protected:
-    shader_variant_flags get_variant_flags() const noexcept
-    {
-        return m_variant_flags;
-    }
-
-private:
-    shader_variant_flags m_variant_flags;
-
-    friend class material_manager;
+    MATERIAL_PIPELINE_TYPE_RASTER,
+    MATERIAL_PIPELINE_TYPE_RESOLVE,
+    MATERIAL_PIPELINE_TYPE_RAY_TRACING,
 };
 
-class material_resolve_pipeline
+template <material_pipeline_type T>
+class material_pipeline
 {
 public:
-    virtual ~material_resolve_pipeline() = default;
+    static constexpr material_pipeline_type type = T;
 
-    virtual rdg_compute_pipeline get_pipeline(std::span<const std::wstring> defines) const = 0;
+    virtual ~material_pipeline() = default;
+};
 
-protected:
-    shader_variant_flags get_variant_flags() const noexcept
+template <typename T, material_pipeline_type Type>
+concept is_material_pipeline = requires { requires T::type == Type; };
+
+class material_pipeline_raster : public material_pipeline<MATERIAL_PIPELINE_TYPE_RASTER>
+{
+public:
+    virtual rdg_raster_pipeline get_pipeline(
+        std::span<const std::wstring> defines,
+        const material_render_state& render_state,
+        shader_variant_flags variant_flags) const = 0;
+};
+
+class material_pipeline_resolve : public material_pipeline<MATERIAL_PIPELINE_TYPE_RESOLVE>
+{
+public:
+    virtual rdg_compute_pipeline get_pipeline(
+        std::span<const std::wstring> defines,
+        shader_variant_flags variant_flags) const = 0;
+};
+
+class material_pipeline_ray_tracing : public material_pipeline<MATERIAL_PIPELINE_TYPE_RAY_TRACING>
+{
+public:
+    struct shader
     {
-        return m_variant_flags;
-    }
+        render_id shader_id;
+        std::span<const std::wstring> defines;
 
-private:
-    shader_variant_flags m_variant_flags;
+        shader_variant_flags variant_flags;
+    };
 
-    friend class material_manager;
+    virtual rdg_ray_tracing_pipeline get_pipeline(std::span<const shader> shaders) const = 0;
 };
 
 class material_manager
@@ -107,6 +117,11 @@ public:
         return static_cast<std::uint32_t>(m_resolves.size());
     }
 
+    std::uint32_t get_ray_tracing_group_index(render_id shader_id) const
+    {
+        return m_shaders[shader_id].ray_tracing_group_index;
+    }
+
     void upload(gpu_buffer_uploader& uploader);
     void update_constant(material_id material_id, const void* data, std::size_t size);
 
@@ -132,7 +147,7 @@ public:
     }
 
     template <typename T>
-        requires std::is_base_of_v<material_raster_pipeline, T>
+        requires(is_material_pipeline<T, MATERIAL_PIPELINE_TYPE_RASTER>)
     rdg_raster_pipeline get_raster_pipeline(
         render_id shader_id,
         render_id render_state_id,
@@ -149,8 +164,8 @@ public:
             .variant_flags = variant_flags,
         };
 
-        auto iter = m_material_raster_pipelines.find(key);
-        if (iter != m_material_raster_pipelines.end())
+        auto iter = m_raster_pipelines.find(key);
+        if (iter != m_raster_pipelines.end())
         {
             return iter->second;
         }
@@ -159,14 +174,15 @@ public:
         const auto& render_state = m_render_states[render_state_id];
 
         T pipeline;
-        pipeline.m_variant_flags = variant_flags | shader.variant_flags;
 
-        return m_material_raster_pipelines[key] =
-                   pipeline.get_pipeline(shader.defines, render_state);
+        return m_raster_pipelines[key] = pipeline.get_pipeline(
+                   shader.defines,
+                   render_state,
+                   variant_flags | shader.variant_flags);
     }
 
     template <typename T>
-        requires std::is_base_of_v<material_raster_pipeline, T>
+        requires(is_material_pipeline<T, MATERIAL_PIPELINE_TYPE_RASTER>)
     rdg_raster_pipeline get_raster_pipeline(
         material_id material_id,
         shader_variant_flags variant_flags = 0)
@@ -176,8 +192,10 @@ public:
     }
 
     template <typename T>
-        requires std::is_base_of_v<material_resolve_pipeline, T>
-    rdg_compute_pipeline get_resolve_pipeline(render_id resolve_id, std::uint32_t variant_flags = 0)
+        requires(is_material_pipeline<T, MATERIAL_PIPELINE_TYPE_RESOLVE>)
+    rhi_compute_pipeline* get_resolve_pipeline(
+        render_id resolve_id,
+        std::uint32_t variant_flags = 0)
     {
         assert((variant_flags & SHADER_VARIANT_BUILTIN_FLAG_MASK) == 0);
 
@@ -190,18 +208,74 @@ public:
             .variant_flags = variant_flags,
         };
 
-        auto iter = m_material_resolve_pipelines.find(key);
-        if (iter != m_material_resolve_pipelines.end())
+        auto iter = m_resolve_pipelines.find(key);
+        if (iter != m_resolve_pipelines.end())
         {
-            return iter->second;
+            return iter->second.get();
         }
 
         const auto& resolve = m_resolves[resolve_id];
 
-        T pipeline;
-        pipeline.m_variant_flags = variant_flags;
+        auto& device = render_device::instance();
 
-        return m_material_resolve_pipelines[key] = pipeline.get_pipeline(resolve.defines);
+        T pipeline;
+
+        auto rdg = pipeline.get_pipeline(resolve.defines, variant_flags);
+        auto rhi = device.create_pipeline({
+            .compute_shader = rdg.compute_shader,
+        });
+
+        auto* result = rhi.get();
+
+        m_resolve_pipelines[key] = std::move(rhi);
+
+        return result;
+    }
+
+    template <typename T>
+        requires(is_material_pipeline<T, MATERIAL_PIPELINE_TYPE_RAY_TRACING>)
+    rhi_ray_tracing_pipeline* get_ray_tracing_pipeline()
+    {
+        static const std::uint32_t pipeline_id = material_pipeline_index::value<T>();
+
+        auto iter = m_ray_tracing_pipelines.find(pipeline_id);
+        if (iter != m_ray_tracing_pipelines.end())
+        {
+            return iter->second.get();
+        }
+
+        std::vector<material_pipeline_ray_tracing::shader> shaders;
+        for (render_id shader_id = 0; shader_id < m_shaders.size(); ++shader_id)
+        {
+            const auto& shader = m_shaders[shader_id];
+
+            if (shader.reference_count != 0)
+            {
+                shaders.push_back({
+                    .shader_id = shader_id,
+                    .defines = shader.shader.defines,
+                    .variant_flags = shader.shader.variant_flags,
+                });
+            }
+        }
+
+        auto& device = render_device::instance();
+
+        T pipeline;
+
+        auto rdg = pipeline.get_pipeline(shaders);
+        auto rhi = device.create_pipeline({
+            .shaders = rdg.shaders.data(),
+            .shader_count = static_cast<std::uint32_t>(rdg.shaders.size()),
+            .groups = rdg.groups.data(),
+            .group_count = static_cast<std::uint32_t>(rdg.groups.size()),
+        });
+
+        auto* result = rhi.get();
+
+        m_ray_tracing_pipelines[pipeline_id] = std::move(rhi);
+
+        return result;
     }
 
 private:
@@ -246,9 +320,12 @@ private:
 
     struct shader_info
     {
-        render_id resolve_id{INVALID_RENDER_ID};
-        std::uint32_t reference_count{0};
         material_shader shader;
+        std::uint32_t reference_count{0};
+
+        render_id resolve_id{INVALID_RENDER_ID};
+
+        std::uint32_t ray_tracing_group_index{0xFFFFFFFF};
     };
 
     struct shader_key
@@ -330,9 +407,12 @@ private:
     std::array<std::vector<std::pair<std::uint32_t, material::dirty_flags>>, 2> m_dirty_materials;
 
     std::unordered_map<material_pipeline_key, rdg_raster_pipeline, material_pipeline_hash>
-        m_material_raster_pipelines;
-    std::unordered_map<material_pipeline_key, rdg_compute_pipeline, material_pipeline_hash>
-        m_material_resolve_pipelines;
+        m_raster_pipelines;
+    std::unordered_map<material_pipeline_key, rhi_ptr<rhi_compute_pipeline>, material_pipeline_hash>
+        m_resolve_pipelines;
+
+    std::unordered_map<std::uint32_t, rhi_ptr<rhi_ray_tracing_pipeline>> m_ray_tracing_pipelines;
+    bool m_ray_tracing_dirty{false};
 
     mutable std::mutex m_mutex;
 };

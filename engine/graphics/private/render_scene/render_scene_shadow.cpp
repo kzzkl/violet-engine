@@ -49,36 +49,6 @@ std::uint32_t render_scene_shadow::get_shadow_light_vsm_id(
     return shadow_address.vsm_address;
 }
 
-rhi_buffer* render_scene_shadow::get_vsm_buffer() const noexcept
-{
-    return m_vsm_manager->get_vsm_buffer();
-}
-
-std::uint32_t render_scene_shadow::get_vsm_count() const noexcept
-{
-    return m_vsm_manager->get_vsm_count();
-}
-
-rhi_texture* render_scene_shadow::get_hzb() const noexcept
-{
-    return m_vsm_manager->get_hzb();
-}
-
-rhi_buffer* render_scene_shadow::get_virtual_page_table() const noexcept
-{
-    return m_vsm_manager->get_virtual_page_table();
-}
-
-rhi_buffer* render_scene_shadow::get_physical_page_table() const noexcept
-{
-    return m_vsm_manager->get_physical_page_table();
-}
-
-rhi_texture* render_scene_shadow::get_physical_shadow_map() const noexcept
-{
-    return m_vsm_manager->get_physical_shadow_map();
-}
-
 render_id render_scene_shadow::get_vsm_id(render_id light_id, render_id camera_id) const
 {
     const auto& light = m_lights.at(light_id);
@@ -93,6 +63,25 @@ render_id render_scene_shadow::get_vsm_id(render_id light_id, render_id camera_i
     }
 
     return shadow_address.vsm_address;
+}
+
+vsm_resource render_scene_shadow::acquire_vsm_resource() const noexcept
+{
+    auto [curr_lru_index, prev_lru_index] = m_vsm_manager->get_and_increment_lru_index();
+
+    return {
+        .vsm_buffer = m_vsm_manager->get_vsm_buffer(),
+        .vsm_count = m_vsm_manager->get_vsm_count(),
+        .vsm_hzb = m_vsm_manager->get_hzb(),
+        .virtual_page_table = m_vsm_manager->get_virtual_page_table(),
+        .physical_page_table = m_vsm_manager->get_physical_page_table(),
+        .physical_shadow_map = m_vsm_manager->get_physical_shadow_map(),
+        .lru_state = m_vsm_manager->get_lru_state(),
+        .lru_buffer = m_vsm_manager->get_lru_buffer(),
+        .curr_lru_index = curr_lru_index,
+        .prev_lru_index = prev_lru_index,
+        .render_coarse_page = m_vsm_manager->is_coarse_page_enabled(),
+    };
 }
 
 rhi_parameter* render_scene_shadow::get_shadow_render_parameter() const noexcept
@@ -345,27 +334,9 @@ void render_scene_shadow::update_invalidation(
 {
     auto& mesh_module = context.get_module<render_scene_mesh>();
 
-    m_invalidation_regions.clear();
-
     for (const auto& region : mesh_module.get_invalidation_regions())
     {
-        auto region_id = m_invalidation_regions.add();
-        m_invalidation_regions[region_id].sphere = region;
+        m_vsm_manager->add_invalidation_region(region);
     }
-
-    m_invalidation_regions.upload(
-        uploader,
-        [](const invalidation_region& region, invalidation_region::fields& fields)
-        {
-            fields.set<invalidation_region::field>({
-                .data =
-                    {
-                        region.sphere.center.x,
-                        region.sphere.center.y,
-                        region.sphere.center.z,
-                        region.sphere.radius,
-                    },
-            });
-        });
 }
 } // namespace violet

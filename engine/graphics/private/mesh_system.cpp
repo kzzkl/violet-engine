@@ -43,58 +43,53 @@ void mesh_system::update(render_scene_manager& scene_manager)
                     if (mesh_meta.scene != nullptr)
                     {
                         mesh_meta.scene->get_module<render_scene_mesh>().remove_mesh(
-                            mesh_meta.mesh);
+                            mesh_meta.mesh_id);
 
-                        if (mesh_meta.sdf_instance_id != INVALID_RENDER_ID)
+                        if (mesh_meta.sdf_mesh_id != INVALID_RENDER_ID)
                         {
                             mesh_meta.scene->get_module<render_scene_sdf>().remove_mesh(
-                                mesh_meta.sdf_instance_id);
+                                mesh_meta.sdf_mesh_id);
                         }
 
-                        if (mesh_meta.tlas_instance_id != INVALID_RENDER_ID)
+                        if (mesh_meta.rt_mesh_id != INVALID_RENDER_ID)
                         {
-                            mesh_meta.scene->get_module<render_scene_ray_tracing>().remove_instance(
-                                mesh_meta.tlas_instance_id);
+                            mesh_meta.scene->get_module<render_scene_ray_tracing>().remove_mesh(
+                                mesh_meta.rt_mesh_id);
                         }
                     }
 
-                    mesh_meta.mesh = render_scene->get_module<render_scene_mesh>().add_mesh();
-                    mesh_meta.instances.clear();
+                    mesh_meta.mesh_id = render_scene->get_module<render_scene_mesh>().add_mesh();
+                    mesh_meta.instance_ids.clear();
 
                     if (mesh.geometry->get_sdf() != nullptr)
                     {
                         auto& sdf_module = render_scene->get_module<render_scene_sdf>();
-                        mesh_meta.sdf_instance_id = sdf_module.add_mesh();
+                        mesh_meta.sdf_mesh_id = sdf_module.add_mesh();
                     }
 
-                    if (mesh.geometry->get_blas() != nullptr)
+                    if (mesh.geometry->get_blas() != nullptr ||
+                        (mesh.geometry->get_proxy() != nullptr &&
+                         mesh.geometry->get_proxy()->get_blas() != nullptr))
                     {
                         auto& ray_tracing_module =
                             render_scene->get_module<render_scene_ray_tracing>();
-                        mesh_meta.tlas_instance_id = ray_tracing_module.add_instance();
+                        mesh_meta.rt_mesh_id = ray_tracing_module.add_mesh(mesh_meta.mesh_id);
                     }
 
                     mesh_meta.scene = render_scene;
                 }
 
                 render_scene->get_module<render_scene_mesh>().set_mesh_matrix(
-                    mesh_meta.mesh,
+                    mesh_meta.mesh_id,
                     transform.matrix,
                     transform.scale);
 
-                if (mesh_meta.sdf_instance_id != INVALID_RENDER_ID)
+                if (mesh_meta.sdf_mesh_id != INVALID_RENDER_ID)
                 {
                     render_scene->get_module<render_scene_sdf>().set_mesh_matrix(
-                        mesh_meta.sdf_instance_id,
+                        mesh_meta.sdf_mesh_id,
                         transform.matrix,
                         transform.scale);
-                }
-
-                if (mesh_meta.tlas_instance_id != INVALID_RENDER_ID)
-                {
-                    render_scene->get_module<render_scene_ray_tracing>().set_instance_matrix(
-                        mesh_meta.tlas_instance_id,
-                        transform.matrix);
                 }
             },
             [this](auto& view)
@@ -119,62 +114,67 @@ void mesh_system::update(render_scene_manager& scene_manager)
 
                 auto& mesh_module = mesh_meta.scene->get_module<render_scene_mesh>();
 
-                mesh_module.set_mesh_flags(mesh_meta.mesh, mesh.flags);
-                mesh_module.set_mesh_geometry(mesh_meta.mesh, mesh.geometry);
+                mesh_module.set_mesh_flags(mesh_meta.mesh_id, mesh.flags);
+                mesh_module.set_mesh_geometry(mesh_meta.mesh_id, mesh.geometry);
 
                 if (mesh.geometry->get_sdf() != nullptr)
                 {
                     auto& sdf_module = mesh_meta.scene->get_module<render_scene_sdf>();
-
-                    std::vector<std::pair<std::uint32_t, material*>> materials(
-                        mesh.sections.size());
-
-                    std::ranges::transform(
-                        mesh.sections,
-                        materials.begin(),
-                        [](const mesh_component::section& section)
-                        {
-                            return std::make_pair(section.index, section.material);
-                        });
-
-                    sdf_module.set_mesh(mesh_meta.sdf_instance_id, mesh.geometry, materials);
+                    sdf_module.set_mesh(mesh_meta.sdf_mesh_id, mesh.geometry, mesh.materials);
                 }
 
-                if (mesh.geometry->get_blas() != nullptr)
+                if (mesh.geometry->get_blas() != nullptr ||
+                    (mesh.geometry->get_proxy() != nullptr &&
+                     mesh.geometry->get_proxy()->get_blas() != nullptr))
                 {
                     auto& ray_tracing_module =
                         mesh_meta.scene->get_module<render_scene_ray_tracing>();
 
-                    ray_tracing_module.set_instance_geometry(
-                        mesh_meta.tlas_instance_id,
-                        mesh.geometry);
+                    ray_tracing_module.set_mesh(
+                        mesh_meta.rt_mesh_id,
+                        mesh.geometry->get_blas() != nullptr ? mesh.geometry :
+                                                               mesh.geometry->get_proxy(),
+                        mesh.materials);
                 }
 
-                std::size_t section_count = mesh.visible ? mesh.sections.size() : 0;
-                std::size_t instance_count = std::min(section_count, mesh_meta.instances.size());
-
-                for (std::size_t i = 0; i < instance_count; ++i)
+                if (mesh.visible)
                 {
-                    mesh_module.set_instance_geometry(
-                        mesh_meta.instances[i],
-                        mesh.sections[i].index);
-                    mesh_module.set_instance_material(
-                        mesh_meta.instances[i],
-                        mesh.sections[i].material);
+                    assert(mesh.geometry->get_section_count() == mesh.materials.size());
+
+                    std::uint32_t section_count = mesh.geometry->get_section_count();
+                    auto instance_count = static_cast<std::uint32_t>(mesh_meta.instance_ids.size());
+
+                    std::uint32_t update_count = std::min(section_count, instance_count);
+
+                    for (std::uint32_t i = 0; i < update_count; ++i)
+                    {
+                        mesh_module.set_instance_geometry(mesh_meta.instance_ids[i], i);
+                        mesh_module.set_instance_material(
+                            mesh_meta.instance_ids[i],
+                            mesh.materials[i]);
+                    }
+
+                    for (std::uint32_t i = update_count; i < section_count; ++i)
+                    {
+                        render_id instance = mesh_module.add_instance(mesh_meta.mesh_id);
+                        mesh_module.set_instance_geometry(instance, i);
+                        mesh_module.set_instance_material(instance, mesh.materials[i]);
+                        mesh_meta.instance_ids.push_back(instance);
+                    }
+
+                    while (mesh_meta.instance_ids.size() > section_count)
+                    {
+                        mesh_module.remove_instance(mesh_meta.instance_ids.back());
+                        mesh_meta.instance_ids.pop_back();
+                    }
                 }
-
-                for (std::size_t i = instance_count; i < section_count; ++i)
+                else
                 {
-                    render_id instance = mesh_module.add_instance(mesh_meta.mesh);
-                    mesh_module.set_instance_geometry(instance, mesh.sections[i].index);
-                    mesh_module.set_instance_material(instance, mesh.sections[i].material);
-                    mesh_meta.instances.push_back(instance);
-                }
-
-                while (mesh_meta.instances.size() > section_count)
-                {
-                    mesh_module.remove_instance(mesh_meta.instances.back());
-                    mesh_meta.instances.pop_back();
+                    for (render_id instance_id : mesh_meta.instance_ids)
+                    {
+                        mesh_module.remove_instance(instance_id);
+                    }
+                    mesh_meta.instance_ids.clear();
                 }
             },
             [this](auto& view)

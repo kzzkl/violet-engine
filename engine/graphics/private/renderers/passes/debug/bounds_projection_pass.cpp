@@ -27,11 +27,13 @@ struct bounds_projection_fs : public shader_fs
 };
 } // namespace
 
-void bounds_projection_pass::add(render_graph& graph, const parameter& parameter)
+void bounds_projection_pass::add(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     struct pass_data
     {
-        std::uint32_t instance_count;
     };
 
     graph.add_pass<pass_data>(
@@ -40,13 +42,11 @@ void bounds_projection_pass::add(render_graph& graph, const parameter& parameter
         [&](pass_data& data, rdg_pass& pass)
         {
             pass.add_render_target(parameter.render_target, RHI_ATTACHMENT_LOAD_OP_LOAD);
-            data.instance_count =
-                graph.get_context().get_module<render_scene_mesh>().get_instance_count();
         },
-        [](const pass_data& data, rdg_command& command)
+        [&context](const pass_data& data, rdg_command& command)
         {
-            command.set_viewport();
-            command.set_scissor();
+            command.set_viewport(context.get_viewport());
+            command.set_scissor(context.get_scissor_rects());
 
             auto& device = render_device::instance();
             rdg_raster_pipeline pipeline = {
@@ -58,9 +58,9 @@ void bounds_projection_pass::add(render_graph& graph, const parameter& parameter
 
             command.set_pipeline(pipeline);
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_SCENE);
-            command.set_parameter(2, RDG_PARAMETER_CAMERA);
-            command.draw(0, data.instance_count);
+            command.set_parameter(1, context.get_scene_parameter());
+            command.set_parameter(2, context.get_camera_parameter());
+            command.draw(0, context.get_module<render_scene_mesh>().get_instance_count());
         });
 }
 } // namespace violet

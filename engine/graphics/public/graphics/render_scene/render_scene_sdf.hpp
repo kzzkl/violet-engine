@@ -30,10 +30,7 @@ public:
     render_scene_sdf();
 
     render_id add_mesh();
-    void set_mesh(
-        render_id mesh_sdf_id,
-        geometry* geometry,
-        std::span<std::pair<std::uint32_t, material*>> materials);
+    void set_mesh(render_id mesh_sdf_id, geometry* geometry, std::span<material* const> materials);
     void set_mesh_matrix(render_id mesh_sdf_id, const mat4f& matrix_m, const vec3f& scale);
     void remove_mesh(render_id mesh_sdf_id);
 
@@ -148,7 +145,7 @@ private:
         using fields = gpu_element_fields<field>;
 
         geometry* geometry;
-        std::vector<std::pair<std::uint32_t, material*>> materials;
+        std::vector<material*> materials;
 
         render_id surface_cache_id{INVALID_RENDER_ID};
 

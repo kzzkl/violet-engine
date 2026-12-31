@@ -39,7 +39,5 @@ float4 fs_main(vs_output input) : SV_TARGET
     Texture2D texture = ResourceDescriptorHeap[input.texture];
     SamplerState linear_repeat_sampler = SamplerDescriptorHeap[1];
 
-    float4 color = input.color * texture.Sample(linear_repeat_sampler, input.uv);
-    color.rgb = pow(color.rgb, 2.2);
-    return color;
+    return input.color * texture.Sample(linear_repeat_sampler, input.uv);
 }

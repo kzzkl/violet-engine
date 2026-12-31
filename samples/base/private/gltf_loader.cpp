@@ -31,7 +31,7 @@ std::uint32_t load_attribute(
     const tinygltf::BufferView& buffer_view = model.bufferViews[accessor.bufferView];
 
     const auto* buffer = reinterpret_cast<const float*>(
-        &(model.buffers[buffer_view.buffer].data[accessor.byteOffset + buffer_view.byteOffset]));
+        &model.buffers[buffer_view.buffer].data[accessor.byteOffset + buffer_view.byteOffset]);
 
     const std::size_t offset = attribute.size();
     attribute.resize(attribute.size() + accessor.count);
@@ -50,7 +50,7 @@ std::uint32_t load_indexes(
     const auto& buffer_view = model.bufferViews[accessor.bufferView];
 
     const void* buffer =
-        &(model.buffers[buffer_view.buffer].data[accessor.byteOffset + buffer_view.byteOffset]);
+        &model.buffers[buffer_view.buffer].data[accessor.byteOffset + buffer_view.byteOffset];
 
     switch (accessor.componentType)
     {
@@ -148,6 +148,7 @@ bool gltf_loader::load(std::string_view path, mesh_loader::scene_data& scene_dat
             texture.level_count = 1;
             texture.extent.height = image.height;
             texture.extent.width = image.width;
+            texture.extent.depth = 1;
             texture.pixels.resize(image.image.size());
             std::memcpy(texture.pixels.data(), image.image.data(), image.image.size());
         }
@@ -329,10 +330,9 @@ bool gltf_loader::load(std::string_view path, mesh_loader::scene_data& scene_dat
             .geometry = static_cast<std::uint32_t>(scene_data.geometries.size()),
         };
 
-        for (std::uint32_t i = 0; i < mesh.primitives.size(); ++i)
+        for (const auto& primitive : mesh.primitives)
         {
-            mesh_data.sections.push_back(i);
-            mesh_data.materials.push_back(mesh.primitives[i].material);
+            mesh_data.materials.push_back(primitive.material);
         }
 
         scene_data.meshes.push_back(mesh_data);

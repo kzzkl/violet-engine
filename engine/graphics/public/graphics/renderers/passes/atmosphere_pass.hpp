@@ -23,17 +23,25 @@ public:
         bool enable_multi_scattering;
     };
 
-    void add(render_graph& graph, const parameter& parameter);
+    void add(render_graph& graph, const render_context& context, const parameter& parameter);
 
 private:
-    void add_sky_view_lut_pass(render_graph& graph, const parameter& parameter);
-    void add_aerial_perspective_lut_pass(render_graph& graph, const parameter& parameter);
+    void add_sky_view_lut_pass(
+        render_graph& graph,
+        const render_context& context,
+        const parameter& parameter);
+    void add_aerial_perspective_lut_pass(
+        render_graph& graph,
+        const render_context& context,
+        const parameter& parameter);
     void add_environment_map_pass(render_graph& graph, const parameter& parameter);
     void add_irradiance_pass(render_graph& graph, const parameter& parameter);
 
     rdg_texture* m_environment_map;
 
     atmosphere_data m_atmosphere;
+
+    std::uint32_t m_sun_id;
     vec3f m_sun_direction;
     vec3f m_sun_irradiance;
 
@@ -54,11 +62,17 @@ public:
         bool clear;
     };
 
-    void add(render_graph& graph, const parameter& parameter);
+    void add(render_graph& graph, const render_context& context, const parameter& parameter);
 
 private:
-    void add_sky_pass(render_graph& graph, const parameter& parameter);
-    void add_aerial_perspective_pass(render_graph& graph, const parameter& parameter);
+    void add_sky_pass(
+        render_graph& graph,
+        const render_context& context,
+        const parameter& parameter);
+    void add_aerial_perspective_pass(
+        render_graph& graph,
+        const render_context& context,
+        const parameter& parameter);
 
     atmosphere_data m_atmosphere;
     vec3f m_sun_direction;

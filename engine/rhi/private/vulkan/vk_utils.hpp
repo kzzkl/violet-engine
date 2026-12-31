@@ -14,11 +14,16 @@ public:
 
     static VkImageLayout map_layout(rhi_texture_layout layout);
 
+    static VkAttachmentLoadOp map_load_op(rhi_attachment_load_op load_op);
+    static VkAttachmentStoreOp map_store_op(rhi_attachment_store_op store_op);
+
     static VkFilter map_filter(rhi_filter filter);
     static VkSamplerAddressMode map_sampler_address_mode(rhi_sampler_address_mode address_mode);
 
     static VkImageUsageFlags map_image_usage_flags(rhi_texture_flags flags);
     static VkBufferUsageFlags map_buffer_usage_flags(rhi_buffer_flags flags);
+
+    static VkShaderStageFlags map_shader_stage_flags(rhi_shader_stage_flags flags);
 
     static VkPipelineStageFlags2 map_pipeline_stage_flags(rhi_pipeline_stage_flags flags);
     static VkAccessFlags2 map_access_flags(rhi_access_flags flags);

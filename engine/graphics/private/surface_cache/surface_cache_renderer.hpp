@@ -21,7 +21,7 @@ struct surface_cache_render_item
     std::array<face, SURFACE_CACHE_FACE_COUNT> faces;
 
     geometry* geometry;
-    std::vector<std::pair<std::uint32_t, material*>> materials;
+    std::vector<material*> materials;
 };
 
 class surface_cache_renderer

@@ -10,7 +10,7 @@ class control_system : public system
 public:
     control_system();
 
-    void install(application& app) override;
+    void install_required(application& app) override;
     bool initialize(const dictionary& config) override;
 
 private:

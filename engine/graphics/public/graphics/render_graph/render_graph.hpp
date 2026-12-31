@@ -8,21 +8,11 @@
 
 namespace violet
 {
-template <typename T, typename Graph>
-concept render_graph_pass = requires(T t, Graph& graph) {
-    { t.add(graph, std::declval<typename T::parameter>()) } -> std::same_as<void>;
-} || requires(T t, Graph& graph) {
-    { t.add(graph, std::declval<typename T::parameter>()) } -> std::same_as<typename T::output>;
-};
-
 class rdg_profiling;
 class render_graph
 {
 public:
-    render_graph(
-        std::string_view name,
-        const render_context* context = nullptr,
-        rdg_allocator* allocator = nullptr) noexcept;
+    render_graph(std::string_view name, rdg_allocator* allocator = nullptr) noexcept;
     render_graph(const render_graph&) = delete;
     ~render_graph();
 
@@ -31,8 +21,18 @@ public:
     rdg_texture* add_texture(
         std::string_view name,
         rhi_texture* texture,
+        rdg_texture_state initial_state,
+        rdg_texture_state final_state = {});
+
+    rdg_texture* add_texture(
+        std::string_view name,
+        rhi_texture* texture,
         rhi_texture_layout initial_layout = RHI_TEXTURE_LAYOUT_UNDEFINED,
-        rhi_texture_layout final_layout = RHI_TEXTURE_LAYOUT_UNDEFINED);
+        rhi_texture_layout final_layout = RHI_TEXTURE_LAYOUT_UNDEFINED)
+    {
+        return add_texture(name, texture, {.layout = initial_layout}, {.layout = final_layout});
+    }
+
     rdg_texture* add_texture(
         std::string_view name,
         rhi_extent extent,
@@ -42,16 +42,13 @@ public:
         std::uint32_t layer_count = 1,
         rhi_sample_count samples = RHI_SAMPLE_COUNT_1);
 
-    rdg_buffer* add_buffer(std::string_view name, rhi_buffer* buffer);
-    rdg_buffer* add_buffer(std::string_view name, std::size_t size, rhi_buffer_flags flags);
+    rdg_buffer* add_buffer(
+        std::string_view name,
+        rhi_buffer* buffer,
+        rdg_buffer_state initial_state = {},
+        rdg_buffer_state final_state = {});
 
-    template <typename T>
-    auto add_pass(const T::parameter& parameter)
-        requires render_graph_pass<T, render_graph>
-    {
-        T pass;
-        return pass.add(*this, parameter);
-    }
+    rdg_buffer* add_buffer(std::string_view name, std::size_t size, rhi_buffer_flags flags);
 
     template <typename T, typename SetupFunctor, typename ExecuteFunctor>
         requires std::is_invocable_v<SetupFunctor, T&, rdg_pass&> &&
@@ -73,11 +70,11 @@ public:
 
     template <typename ExecuteFunctor>
         requires std::is_invocable_v<ExecuteFunctor, rdg_command&>
-    void add_pass(std::string_view name, rdg_pass_type pass_type, ExecuteFunctor&& execute)
+    void add_pass(std::string_view name, ExecuteFunctor&& execute)
     {
         auto* pass = m_allocator->allocate_pass<rdg_lambda_pass<rdg_no_data>>();
         pass->set_name(name);
-        pass->set_pass_type(pass_type);
+        pass->set_pass_type(RDG_PASS_NONE);
         pass->set_execute(std::forward<ExecuteFunctor>(execute));
 
         add_pass(pass);
@@ -91,12 +88,7 @@ public:
 
     bool is_empty() const noexcept
     {
-        return m_passes.empty();
-    }
-
-    const render_context& get_context() const noexcept
-    {
-        return *m_context;
+        return m_passes.size() <= 1; // Skip initial pass.
     }
 
     void set_profiling(rdg_profiling* profiling) noexcept
@@ -131,11 +123,12 @@ private:
         std::vector<rhi_texture_barrier> texture_barriers;
         std::vector<rhi_buffer_barrier> buffer_barriers;
 
-        rhi_render_pass* render_pass;
-        std::vector<rhi_attachment> attachments;
-
         rdg_pass* begin_pass;
         rdg_pass* end_pass;
+
+        std::array<rhi_attachment, rhi_constants::max_attachments> attachments;
+        std::array<rhi_format, rhi_constants::max_attachments> attachment_formats;
+        std::uint32_t color_attachment_count{0};
     };
 
     void cull();
@@ -145,19 +138,6 @@ private:
 
     void build_texture_barriers(const resource_entry& entry);
     void build_buffer_barriers(const resource_entry& entry);
-
-    void add_texture_barrier(
-        const rdg_reference* prev_reference,
-        const rdg_reference* curr_reference,
-        std::uint32_t level,
-        std::uint32_t level_count,
-        std::uint32_t layer,
-        std::uint32_t layer_count);
-    void add_buffer_barrier(
-        const rdg_reference* prev_reference,
-        const rdg_reference* curr_reference,
-        std::size_t offset,
-        std::size_t size);
 
     void add_pass(rdg_pass* pass)
     {
@@ -189,15 +169,33 @@ private:
 
     std::vector<batch> m_batches;
 
+    rdg_pass* m_initial_pass;
     rdg_pass* m_final_pass;
 
     rdg_allocator* m_allocator{nullptr};
     std::unique_ptr<rdg_allocator> m_default_allocator;
 
-    const render_context* m_context;
-
     rdg_profiling* m_profiling{nullptr};
 };
+
+template <typename T>
+void add_pass(render_graph& graph, const typename T::parameter& parameter)
+{
+    T pass;
+    pass.add(graph, parameter);
+}
+
+class render_context;
+
+template <typename T>
+void add_pass(
+    render_graph& graph,
+    const render_context& context,
+    const typename T::parameter& parameter)
+{
+    T pass;
+    pass.add(graph, context, parameter);
+}
 
 class rdg_scope
 {

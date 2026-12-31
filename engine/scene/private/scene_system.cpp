@@ -9,7 +9,7 @@ scene_system::scene_system()
 {
 }
 
-void scene_system::install(application& app)
+void scene_system::install_required(application& app)
 {
     app.install<transform_system>();
 }

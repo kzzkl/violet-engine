@@ -77,9 +77,9 @@ uint2 fs_main(vs_output input, uint primitive_id : SV_PrimitiveID) : SV_Target0
 {
 #ifdef SHADER_VARIANT_OPACITY_CUTOFF
     Texture2D<float4> opacity_mask = ResourceDescriptorHeap[input.opacity_mask];
-    SamplerState point_repeat_sampler = get_point_repeat_sampler();
+    SamplerState linear_repeat_sampler = get_linear_repeat_sampler();
 
-    float mask = opacity_mask.Sample(point_repeat_sampler, input.uv).a;
+    float mask = opacity_mask.Sample(linear_repeat_sampler, input.uv).a;
     clip(mask * 255.0 - input.opacity_cutoff);
 #endif
 

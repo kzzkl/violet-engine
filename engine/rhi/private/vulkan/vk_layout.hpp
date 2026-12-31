@@ -11,6 +11,7 @@
 namespace violet::vk
 {
 class vk_context;
+class vk_shader;
 
 class vk_parameter_layout
 {
@@ -86,10 +87,7 @@ public:
     ~vk_layout_manager();
 
     vk_parameter_layout* get_parameter_layout(std::span<const rhi_parameter_binding> bindings);
-    vk_pipeline_layout* get_pipeline_layout(
-        std::uint32_t push_constant_size,
-        VkPipelineStageFlags push_constant_stages,
-        std::span<const vk_parameter_layout*> parameters);
+    vk_pipeline_layout* get_pipeline_layout(std::span<const vk_shader* const> shaders);
 
 private:
     struct parameter_layout_key

@@ -16,7 +16,6 @@ void depth_only_pass::add(render_graph& graph, const parameter& parameter)
 
     struct pass_data
     {
-        const render_context* context;
     };
 
     graph.add_pass<pass_data>(
@@ -28,8 +27,6 @@ void depth_only_pass::add(render_graph& graph, const parameter& parameter)
                 parameter.depth_buffer,
                 parameter.clear ? RHI_ATTACHMENT_LOAD_OP_CLEAR : RHI_ATTACHMENT_LOAD_OP_LOAD,
                 RHI_ATTACHMENT_STORE_OP_STORE);
-
-            data.context = &graph.get_context();
         },
         [](const pass_data& data, rdg_command& command)
         {

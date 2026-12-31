@@ -12,7 +12,6 @@ public:
     struct mesh_data
     {
         std::uint32_t geometry;
-        std::vector<std::uint32_t> sections;
         std::vector<std::uint32_t> materials;
     };
 
@@ -71,28 +70,83 @@ public:
         std::vector<section_data> sections;
 
         std::int32_t distance_field{-1};
+        std::int32_t proxy{-1};
     };
 
     struct scene_data
     {
         std::vector<texture_data> textures;
         std::vector<material_data> materials;
+
         std::vector<geometry_data> geometries;
+        std::vector<geometry_data> geometry_proxies;
+
         std::vector<distance_field> distance_fields;
 
         std::vector<mesh_data> meshes;
         std::vector<node_data> nodes;
     };
 
-    static bool load(
-        std::string_view path,
-        scene_data& scene_data,
-        bool generate_clusters,
-        bool generate_mipmaps,
-        bool compress_textures,
-        bool generate_distance_field);
+    mesh_loader& generate_clusters()
+    {
+        m_options |= OPTION_GENERATE_CLUSTERS;
+        return *this;
+    }
 
-    static bool load(std::string_view path, scene_data& scene_data);
-    static bool save(std::string_view path, const scene_data& scene_data);
+    mesh_loader& generate_proxy(float target_error, float simplify_ratio)
+    {
+        m_options |= OPTION_GENERATE_PROXY;
+        m_proxy_target_error = target_error;
+        m_proxy_simplify_ratio = simplify_ratio;
+        return *this;
+    }
+
+    mesh_loader& generate_mipmaps()
+    {
+        m_options |= OPTION_GENERATE_MIPMAPS;
+        return *this;
+    }
+
+    mesh_loader& compress_textures()
+    {
+        m_options |= OPTION_COMPRESS_TEXTURES;
+        return *this;
+    }
+
+    mesh_loader& generate_distance_field()
+    {
+        m_options |= OPTION_GENERATE_DISTANCE_FIELD;
+        return *this;
+    }
+
+    mesh_loader& save_cache()
+    {
+        m_save_cache = true;
+        return *this;
+    }
+
+    bool load(std::string_view path, scene_data& scene_datas);
+
+private:
+    bool load_cache(std::string_view path, scene_data& scene_data);
+    bool save_cache(std::string_view path, const scene_data& scene_data);
+
+    enum option
+    {
+        OPTION_NONE = 0,
+        OPTION_GENERATE_CLUSTERS = 1 << 0,
+        OPTION_GENERATE_PROXY = 1 << 1,
+        OPTION_GENERATE_MIPMAPS = 1 << 2,
+        OPTION_COMPRESS_TEXTURES = 1 << 3,
+        OPTION_GENERATE_DISTANCE_FIELD = 1 << 4,
+    };
+    using options = std::uint32_t;
+
+    options m_options{OPTION_NONE};
+
+    float m_proxy_target_error;
+    float m_proxy_simplify_ratio;
+
+    bool m_save_cache{false};
 };
 } // namespace violet

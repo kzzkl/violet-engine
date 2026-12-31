@@ -21,7 +21,10 @@ struct motion_vector_cs : public shader_cs
 };
 } // namespace
 
-void motion_vector_pass::add(render_graph& graph, const parameter& parameter)
+void motion_vector_pass::add(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     struct pass_data
     {
@@ -39,7 +42,7 @@ void motion_vector_pass::add(render_graph& graph, const parameter& parameter)
             data.motion_vector =
                 pass.add_texture_uav(parameter.motion_vector, RHI_PIPELINE_STAGE_COMPUTE);
         },
-        [&](const pass_data& data, rdg_command& command)
+        [&context](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -52,7 +55,7 @@ void motion_vector_pass::add(render_graph& graph, const parameter& parameter)
                     .motion_vector = data.motion_vector.get_bindless(),
                 });
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_CAMERA);
+            command.set_parameter(1, context.get_camera_parameter());
 
             rhi_extent extent = data.motion_vector.get_texture()->get_extent();
             command.dispatch_2d(extent.width, extent.height);

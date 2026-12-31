@@ -44,12 +44,14 @@ public:
             },
             [](const pass_data& data, rdg_command& command)
             {
+                auto& device = render_device::instance();
+
                 brdf_lut_cs::constant_data constant = {
                     .brdf_lut = data.brdf_lut.get_bindless(),
                 };
 
                 command.set_pipeline({
-                    .compute_shader = render_device::instance().get_shader<brdf_lut_cs>(),
+                    .compute_shader = device.get_shader<brdf_lut_cs>(),
                 });
                 command.set_constant(constant);
                 command.set_parameter(0, RDG_PARAMETER_BINDLESS);
@@ -72,6 +74,7 @@ brdf_lut::brdf_lut(std::uint32_t size)
                 {
                     .width = size,
                     .height = size,
+                    .depth = 1,
                 },
             .format = RHI_FORMAT_R32G32_FLOAT,
             .flags = RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE,

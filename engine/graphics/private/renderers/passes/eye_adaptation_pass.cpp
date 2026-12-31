@@ -14,6 +14,7 @@ struct histogram_cs : public shader_cs
         vec2f scale_offset;
         std::uint32_t render_target;
         std::uint32_t histogram;
+        float center_weight;
     };
 
     static constexpr parameter_layout parameters = {
@@ -30,6 +31,7 @@ struct eye_adaptation_cs : public shader_cs
         vec2f scale_offset;
         std::uint32_t histogram;
         std::uint32_t exposure;
+        float exposure_bias;
         float low_percent;
         float high_percent;
         float min_brightness;
@@ -37,6 +39,7 @@ struct eye_adaptation_cs : public shader_cs
         float speed_down;
         float speed_up;
         float delta_time;
+        std::uint32_t history_valid;
     };
 
     static constexpr parameter_layout parameters = {
@@ -106,21 +109,23 @@ void eye_adaptation_pass::prepare(render_graph& graph, const parameter& paramete
         RHI_FORMAT_R11G11B10_FLOAT,
         RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE | RHI_TEXTURE_TRANSFER_DST);
 
-    graph.add_pass<blit_pass>({
-        .src = parameter.render_target,
-        .src_region =
-            rhi_texture_region{
-                .extent = parameter.render_target->get_extent(),
-                .layer_count = 1,
-            },
-        .dst = m_render_target,
-        .dst_region =
-            rhi_texture_region{
-                .extent = extent,
-                .layer_count = 1,
-            },
-        .filter = RHI_FILTER_LINEAR,
-    });
+    add_pass<blit_pass>(
+        graph,
+        {
+            .src = parameter.render_target,
+            .src_region =
+                rhi_texture_region{
+                    .extent = parameter.render_target->get_extent(),
+                    .layer_count = 1,
+                },
+            .dst = m_render_target,
+            .dst_region =
+                rhi_texture_region{
+                    .extent = extent,
+                    .layer_count = 1,
+                },
+            .filter = RHI_FILTER_LINEAR,
+        });
 
     m_histogram = graph.add_buffer(
         "Eye Adaptation Histogram",
@@ -156,6 +161,7 @@ void eye_adaptation_pass::histogram(render_graph& graph, const parameter& parame
         rdg_buffer_uav histogram;
 
         vec2f scale_offset;
+        float center_weight;
     };
 
     graph.add_pass<pass_data>(
@@ -166,6 +172,7 @@ void eye_adaptation_pass::histogram(render_graph& graph, const parameter& parame
             data.render_target = pass.add_texture_srv(m_render_target, RHI_PIPELINE_STAGE_COMPUTE);
             data.histogram = pass.add_buffer_uav(m_histogram, RHI_PIPELINE_STAGE_COMPUTE);
             data.scale_offset = m_scale_offset;
+            data.center_weight = parameter.center_weight;
         },
         [](const pass_data& data, rdg_command& command)
         {
@@ -180,6 +187,7 @@ void eye_adaptation_pass::histogram(render_graph& graph, const parameter& parame
                     .scale_offset = data.scale_offset,
                     .render_target = data.render_target.get_bindless(),
                     .histogram = data.histogram.get_bindless(),
+                    .center_weight = data.center_weight,
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
@@ -197,6 +205,7 @@ void eye_adaptation_pass::eye_adaptation(render_graph& graph, const parameter& p
         rdg_buffer_srv histogram;
 
         vec2f scale_offset;
+        float exposure_bias;
         float low_percent;
         float high_percent;
         float min_brightness;
@@ -204,6 +213,7 @@ void eye_adaptation_pass::eye_adaptation(render_graph& graph, const parameter& p
         float speed_down;
         float speed_up;
         float delta_time;
+        bool history_valid;
     };
 
     graph.add_pass<pass_data>(
@@ -215,6 +225,7 @@ void eye_adaptation_pass::eye_adaptation(render_graph& graph, const parameter& p
             data.histogram = pass.add_buffer_srv(m_histogram, RHI_PIPELINE_STAGE_COMPUTE);
 
             data.scale_offset = m_scale_offset;
+            data.exposure_bias = parameter.exposure_bias;
             data.low_percent = parameter.low_percent;
             data.high_percent = parameter.high_percent;
             data.min_brightness = parameter.min_brightness;
@@ -222,6 +233,7 @@ void eye_adaptation_pass::eye_adaptation(render_graph& graph, const parameter& p
             data.speed_down = parameter.speed_down;
             data.speed_up = parameter.speed_up;
             data.delta_time = parameter.delta_time;
+            data.history_valid = parameter.history_valid;
         },
         [](const pass_data& data, rdg_command& command)
         {
@@ -231,13 +243,12 @@ void eye_adaptation_pass::eye_adaptation(render_graph& graph, const parameter& p
                 .compute_shader = device.get_shader<eye_adaptation_cs>(),
             });
 
-            command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-
             command.set_constant(
                 eye_adaptation_cs::constant_data{
                     .scale_offset = data.scale_offset,
                     .histogram = data.histogram.get_bindless(),
                     .exposure = data.exposure.get_bindless(),
+                    .exposure_bias = data.exposure_bias,
                     .low_percent = data.low_percent,
                     .high_percent = data.high_percent,
                     .min_brightness = data.min_brightness,
@@ -245,6 +256,7 @@ void eye_adaptation_pass::eye_adaptation(render_graph& graph, const parameter& p
                     .speed_down = data.speed_down,
                     .speed_up = data.speed_up,
                     .delta_time = data.delta_time,
+                    .history_valid = data.history_valid ? 1u : 0u,
                 });
 
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);

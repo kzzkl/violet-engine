@@ -34,7 +34,7 @@ mmd_viewer::mmd_viewer()
 
 mmd_viewer::~mmd_viewer() {}
 
-void mmd_viewer::install(application& app)
+void mmd_viewer::install_required(application& app)
 {
     app.install<window_system>();
     app.install<graphics_system>();

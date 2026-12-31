@@ -63,21 +63,21 @@ deferred_renderer::deferred_renderer()
     add_feature<cluster_feature>();
 }
 
-void deferred_renderer::on_render(render_graph& graph)
+void deferred_renderer::on_render(render_graph& graph, const render_context& context)
 {
-    prepare(graph);
+    prepare(graph, context);
 
     {
         rdg_scope scope(graph, "Main Pass");
-        add_cull_pass(graph, true);
-        add_gbuffer_pass(graph, true);
+        add_cull_pass(graph, context, true);
+        add_gbuffer_pass(graph, context, true);
         add_culling_hzb_pass(graph);
     }
 
     {
         rdg_scope scope(graph, "Post Pass");
-        add_cull_pass(graph, false);
-        add_gbuffer_pass(graph, false);
+        add_cull_pass(graph, context, false);
+        add_gbuffer_pass(graph, context, false);
         add_culling_hzb_pass(graph);
     }
 
@@ -85,42 +85,42 @@ void deferred_renderer::on_render(render_graph& graph)
 
     if (get_feature<gtao_feature>(true))
     {
-        add_gtao_pass(graph);
+        add_gtao_pass(graph, context);
     }
     else
     {
         m_ao_buffer = nullptr;
     }
 
-    add_shadow_pass(graph);
+    add_shadow_pass(graph, context);
 
-    add_sky_lut_pass(graph);
+    add_sky_lut_pass(graph, context);
 
     if (get_feature<taa_feature>(true) || get_feature<ssgi_feature>(true))
     {
-        add_motion_vector_pass(graph);
+        add_motion_vector_pass(graph, context);
     }
 
-    add_sdf_pass(graph);
+    add_sdf_pass(graph, context);
 
     if (get_feature<ssgi_feature>(true))
     {
-        add_ssgi_pass(graph);
+        add_ssgi_pass(graph, context);
     }
     else
     {
         m_indirect_diffuse = nullptr;
     }
 
-    add_shading_pass(graph);
+    add_shading_pass(graph, context);
 
-    add_sky_pass(graph);
+    add_sky_pass(graph, context);
 
     {
         rdg_scope scope(graph, "Post Processing");
         if (get_feature<taa_feature>(true))
         {
-            add_taa_pass(graph);
+            add_taa_pass(graph, context);
         }
         else if (get_feature<ssgi_feature>(true) && m_prev_scene_color != nullptr)
         {
@@ -129,12 +129,14 @@ void deferred_renderer::on_render(render_graph& graph)
                 .layer_count = 1,
             };
 
-            graph.add_pass<blit_pass>({
-                .src = m_render_target,
-                .src_region = region,
-                .dst = m_prev_scene_color,
-                .dst_region = region,
-            });
+            add_pass<blit_pass>(
+                graph,
+                {
+                    .src = m_render_target,
+                    .src_region = region,
+                    .dst = m_prev_scene_color,
+                    .dst_region = region,
+                });
         }
 
         add_eye_adaptation_pass(graph);
@@ -142,20 +144,20 @@ void deferred_renderer::on_render(render_graph& graph)
         add_tone_mapping_pass(graph);
     }
 
-    add_present_pass(graph);
+    add_present_pass(graph, context);
 }
 
-void deferred_renderer::prepare(render_graph& graph)
+void deferred_renderer::prepare(render_graph& graph, const render_context& context)
 {
-    prepare_rhi_resources(graph);
-    prepare_rdg_resources(graph);
+    prepare_rhi_resources(graph, context);
+    prepare_rdg_resources(graph, context);
 
-    m_render_extent = graph.get_context().get_render_target()->get_extent();
+    m_render_extent = context.get_render_target()->get_extent();
 }
 
-void deferred_renderer::prepare_rhi_resources(render_graph& graph)
+void deferred_renderer::prepare_rhi_resources(render_graph& graph, const render_context& context)
 {
-    rhi_extent render_extent = graph.get_context().get_render_target()->get_extent();
+    rhi_extent render_extent = context.get_render_target()->get_extent();
     bool render_extent_changed = m_render_extent != render_extent;
 
     if (render_extent_changed || m_resources.hzb == nullptr)
@@ -163,6 +165,7 @@ void deferred_renderer::prepare_rhi_resources(render_graph& graph)
         rhi_extent hzb_extent = {
             .width = previous_pow2(render_extent.width),
             .height = previous_pow2(render_extent.height),
+            .depth = 1,
         };
 
         if (m_resources.hzb == nullptr || m_resources.hzb->get_extent() != hzb_extent)
@@ -215,10 +218,8 @@ void deferred_renderer::prepare_rhi_resources(render_graph& graph)
     }
 }
 
-void deferred_renderer::prepare_rdg_resources(render_graph& graph)
+void deferred_renderer::prepare_rdg_resources(render_graph& graph, const render_context& context)
 {
-    const auto& context = graph.get_context();
-
     rhi_extent render_extent = context.get_render_target()->get_extent();
 
     m_render_target = graph.add_texture(
@@ -253,7 +254,7 @@ void deferred_renderer::prepare_rdg_resources(render_graph& graph)
     std::uint32_t max_draw_commands = graphics_config::get_max_draw_commands();
     std::uint32_t max_draw_instances = graphics_config::get_max_draw_instances();
 
-    std::uint32_t geometry_batch_count =
+    auto geometry_batch_count =
         static_cast<std::uint32_t>(primary_batcher.get_geometry_batches().size());
     if (geometry_batch_count != 0)
     {
@@ -360,39 +361,6 @@ void deferred_renderer::prepare_rdg_resources(render_graph& graph)
         RHI_FORMAT_D32_FLOAT,
         RHI_TEXTURE_DEPTH_STENCIL | RHI_TEXTURE_SHADER_RESOURCE);
 
-    const auto& shadow_module = context.get_module<render_scene_shadow>();
-
-    m_shadow_light_buffer =
-        graph.add_buffer("Shadow Light Buffer", shadow_module.get_shadow_light_buffer());
-
-    m_vsm_buffer = graph.add_buffer("VSM Buffer", shadow_module.get_vsm_buffer());
-
-    m_vsm_virtual_page_table =
-        graph.add_buffer("VSM Page Table", shadow_module.get_virtual_page_table());
-    m_vsm_physical_page_table =
-        graph.add_buffer("VSM Physical Page Table", shadow_module.get_physical_page_table());
-
-    m_vsm_physical_shadow_map = graph.add_texture(
-        "VSM Physical Shadow Map",
-        shadow_module.get_physical_shadow_map(),
-        RHI_TEXTURE_LAYOUT_GENERAL,
-        RHI_TEXTURE_LAYOUT_GENERAL);
-    m_vsm_clipmap_buffer =
-        graph.add_buffer("VSM Clipmap Buffer", shadow_module.get_clipmap_buffer());
-
-    if (shadow_module.get_hzb() != nullptr)
-    {
-        m_vsm_hzb = graph.add_texture(
-            "VSM HZB",
-            shadow_module.get_hzb(),
-            RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
-            RHI_TEXTURE_LAYOUT_SHADER_RESOURCE);
-    }
-    else
-    {
-        m_vsm_hzb = nullptr;
-    }
-
     if (m_debug_mode != DEBUG_MODE_NONE)
     {
         m_debug_output = graph.add_texture(
@@ -433,28 +401,37 @@ void deferred_renderer::prepare_rdg_resources(render_graph& graph)
     }
 }
 
-void deferred_renderer::add_cull_pass(render_graph& graph, bool main_pass)
+void deferred_renderer::add_cull_pass(
+    render_graph& graph,
+    const render_context& context,
+    bool main_pass)
 {
     auto* cluster = get_feature<cluster_feature>(true);
 
-    graph.add_pass<cull_pass>({
-        .stage = main_pass ? CULL_STAGE_MAIN_PASS : CULL_STAGE_POST_PASS,
-        .hzb = m_culling_hzb,
-        .cluster_queue = m_cluster_queue,
-        .cluster_queue_state = m_cluster_queue_state,
-        .cluster_threshold = cluster->threshold,
-        .mesh_draw_commands = m_mesh_draw_commands,
-        .mesh_draw_infos = m_mesh_draw_infos,
-        .cluster_draw_commands = m_cluster_draw_commands,
-        .cluster_draw_infos = m_cluster_draw_infos,
-        .draw_counts = m_draw_counts,
-        .cull_state = m_cull_state,
-        .recheck_instances = m_recheck_instances,
-        .recheck_instance_indirect_args = m_recheck_instance_indirect_args,
-    });
+    add_pass<cull_pass>(
+        graph,
+        context,
+        {
+            .stage = main_pass ? CULL_STAGE_MAIN_PASS : CULL_STAGE_POST_PASS,
+            .hzb = m_culling_hzb,
+            .cluster_queue = m_cluster_queue,
+            .cluster_queue_state = m_cluster_queue_state,
+            .cluster_threshold = cluster->threshold,
+            .mesh_draw_commands = m_mesh_draw_commands,
+            .mesh_draw_infos = m_mesh_draw_infos,
+            .cluster_draw_commands = m_cluster_draw_commands,
+            .cluster_draw_infos = m_cluster_draw_infos,
+            .draw_counts = m_draw_counts,
+            .cull_state = m_cull_state,
+            .recheck_instances = m_recheck_instances,
+            .recheck_instance_indirect_args = m_recheck_instance_indirect_args,
+        });
 }
 
-void deferred_renderer::add_gbuffer_pass(render_graph& graph, bool main_pass)
+void deferred_renderer::add_gbuffer_pass(
+    render_graph& graph,
+    const render_context& context,
+    bool main_pass)
 {
     rdg_scope scope(graph, "GBuffer");
 
@@ -471,22 +448,25 @@ void deferred_renderer::add_gbuffer_pass(render_graph& graph, bool main_pass)
         break;
     }
 
-    graph.add_pass<gbuffer_pass>({
-        .mesh_draw_commands = m_mesh_draw_commands,
-        .mesh_draw_infos = m_mesh_draw_infos,
-        .cluster_draw_commands = m_cluster_draw_commands,
-        .cluster_draw_infos = m_cluster_draw_infos,
-        .draw_counts = m_draw_counts,
-        .gbuffers = m_gbuffers,
-        .depth_buffer = m_depth_buffer,
-        .main_pass = main_pass,
-        .use_visibility_rendering = m_visibility_rendering_enabled,
-        .debug_mode = debug_mode,
-        .debug_output = m_debug_output,
-    });
+    add_pass<gbuffer_pass>(
+        graph,
+        context,
+        {
+            .mesh_draw_commands = m_mesh_draw_commands,
+            .mesh_draw_infos = m_mesh_draw_infos,
+            .cluster_draw_commands = m_cluster_draw_commands,
+            .cluster_draw_infos = m_cluster_draw_infos,
+            .draw_counts = m_draw_counts,
+            .gbuffers = m_gbuffers,
+            .depth_buffer = m_depth_buffer,
+            .main_pass = main_pass,
+            .use_visibility_rendering = m_visibility_rendering_enabled,
+            .debug_mode = debug_mode,
+            .debug_output = m_debug_output,
+        });
 }
 
-void deferred_renderer::add_gtao_pass(render_graph& graph)
+void deferred_renderer::add_gtao_pass(render_graph& graph, const render_context& context)
 {
     auto* gtao = get_feature<gtao_feature>();
 
@@ -496,22 +476,75 @@ void deferred_renderer::add_gtao_pass(render_graph& graph)
         RHI_FORMAT_R8_UNORM,
         RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE);
 
-    graph.add_pass<gtao_pass>({
-        .slice_count = gtao->slice_count,
-        .step_count = gtao->step_count,
-        .radius = gtao->radius,
-        .falloff = gtao->falloff,
-        .hzb = m_tracing_hzb,
-        .depth_buffer = m_depth_buffer,
-        .normal_buffer = m_gbuffers[GBUFFER_NORMAL],
-        .ao_buffer = m_ao_buffer,
-    });
+    add_pass<gtao_pass>(
+        graph,
+        context,
+        {
+            .slice_count = gtao->slice_count,
+            .step_count = gtao->step_count,
+            .radius = gtao->radius,
+            .falloff = gtao->falloff,
+            .depth_buffer = m_depth_buffer,
+            .normal_buffer = m_gbuffers[GBUFFER_NORMAL],
+            .ao_buffer = m_ao_buffer,
+        });
 }
 
-void deferred_renderer::add_shadow_pass(render_graph& graph)
+void deferred_renderer::add_shadow_pass(render_graph& graph, const render_context& context)
 {
     auto* vsm = get_feature<vsm_feature>();
     auto* shadow = get_feature<shadow_feature>();
+
+    const auto& shadow_module = context.get_module<render_scene_shadow>();
+
+    auto vsm_resource = shadow_module.acquire_vsm_resource();
+
+    m_shadow_light_buffer =
+        graph.add_buffer("Shadow Light Buffer", shadow_module.get_shadow_light_buffer());
+
+    m_vsm_buffer = graph.add_buffer("VSM Buffer", vsm_resource.vsm_buffer);
+
+    m_vsm_virtual_page_table = graph.add_buffer(
+        "VSM Page Table",
+        vsm_resource.virtual_page_table,
+        {.stages = RHI_PIPELINE_STAGE_END},
+        {.stages = RHI_PIPELINE_STAGE_END});
+    m_vsm_physical_page_table = graph.add_buffer(
+        "VSM Physical Page Table",
+        vsm_resource.physical_page_table,
+        {.stages = RHI_PIPELINE_STAGE_END},
+        {.stages = RHI_PIPELINE_STAGE_END});
+
+    m_vsm_physical_shadow_map = graph.add_texture(
+        "VSM Physical Shadow Map",
+        vsm_resource.physical_shadow_map,
+        {.layout = RHI_TEXTURE_LAYOUT_GENERAL, .stages = RHI_PIPELINE_STAGE_END},
+        {.layout = RHI_TEXTURE_LAYOUT_GENERAL, .stages = RHI_PIPELINE_STAGE_END});
+
+    if (vsm_resource.vsm_hzb != nullptr)
+    {
+        m_vsm_hzb = graph.add_texture(
+            "VSM HZB",
+            vsm_resource.vsm_hzb,
+            {.layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE, .stages = RHI_PIPELINE_STAGE_END},
+            {.layout = RHI_TEXTURE_LAYOUT_SHADER_RESOURCE, .stages = RHI_PIPELINE_STAGE_END});
+    }
+    else
+    {
+        m_vsm_hzb = nullptr;
+    }
+
+    rdg_buffer* lru_state = graph.add_buffer(
+        "VSM LRU State",
+        vsm_resource.lru_state,
+        {.stages = RHI_PIPELINE_STAGE_END},
+        {.stages = RHI_PIPELINE_STAGE_END});
+
+    rdg_buffer* lru_buffer = graph.add_buffer(
+        "VSM LRU Buffer",
+        vsm_resource.lru_buffer,
+        {.stages = RHI_PIPELINE_STAGE_END},
+        {.stages = RHI_PIPELINE_STAGE_END});
 
     shadow_pass::debug_mode debug_mode = shadow_pass::DEBUG_MODE_NONE;
     switch (m_debug_mode)
@@ -535,30 +568,33 @@ void deferred_renderer::add_shadow_pass(render_graph& graph)
         debug_info = graph.add_buffer("VSM Debug Info", vsm->get_debug_info_buffer());
     }
 
-    graph.add_pass<shadow_pass>({
-        .depth_buffer = m_depth_buffer,
-        .shadow_light_buffer = m_shadow_light_buffer,
-        .vsm_buffer = m_vsm_buffer,
-        .virtual_page_table = m_vsm_virtual_page_table,
-        .physical_page_table = m_vsm_physical_page_table,
-        .physical_shadow_map = m_vsm_physical_shadow_map,
-        .hzb = m_vsm_hzb,
-        .vsm_clipmap_buffer = m_vsm_clipmap_buffer,
-        .lru_state = graph.add_buffer("VSM LRU State", vsm->get_lru_state()),
-        .lru_buffer = graph.add_buffer("VSM LRU Buffer", vsm->get_lru_buffer()),
-        .lru_curr_index = vsm->get_curr_lru_index(),
-        .lru_prev_index = vsm->get_prev_lru_index(),
-        .render_page_budget = shadow->render_page_budget,
-        .render_coarse_page = shadow->render_coarse_page,
-        .slope_depth_bias_scale = shadow->slope_depth_bias_scale,
-        .max_slope_depth_bias = shadow->max_slope_depth_bias,
-        .debug_mode = debug_mode,
-        .debug_output = m_debug_output,
-        .debug_info = debug_info,
-    });
+    add_pass<shadow_pass>(
+        graph,
+        context,
+        {
+            .depth_buffer = m_depth_buffer,
+            .shadow_light_buffer = m_shadow_light_buffer,
+            .vsm_buffer = m_vsm_buffer,
+            .vsm_count = vsm_resource.vsm_count,
+            .virtual_page_table = m_vsm_virtual_page_table,
+            .physical_page_table = m_vsm_physical_page_table,
+            .physical_shadow_map = m_vsm_physical_shadow_map,
+            .hzb = m_vsm_hzb,
+            .lru_state = lru_state,
+            .lru_buffer = lru_buffer,
+            .lru_curr_index = vsm_resource.curr_lru_index,
+            .lru_prev_index = vsm_resource.prev_lru_index,
+            .render_page_budget = shadow->render_page_budget,
+            .render_coarse_page = vsm_resource.render_coarse_page,
+            .slope_depth_bias_scale = shadow->slope_depth_bias_scale,
+            .max_slope_depth_bias = shadow->max_slope_depth_bias,
+            .debug_mode = debug_mode,
+            .debug_output = m_debug_output,
+            .debug_info = debug_info,
+        });
 }
 
-void deferred_renderer::add_shading_pass(render_graph& graph)
+void deferred_renderer::add_shading_pass(render_graph& graph, const render_context& context)
 {
     shading_pass::debug_mode debug_mode = shading_pass::DEBUG_MODE_NONE;
     switch (m_debug_mode)
@@ -572,43 +608,46 @@ void deferred_renderer::add_shading_pass(render_graph& graph)
 
     auto* shadow = get_feature<shadow_feature>();
 
-    graph.add_pass<shading_pass>({
-        .gbuffers = m_gbuffers,
-        .ao_buffer = m_ao_buffer,
-        .depth_buffer = m_depth_buffer,
-        .render_target = m_render_target,
-        .shadow_light_buffer = m_shadow_light_buffer,
-        .vsm_buffer = m_vsm_buffer,
-        .vsm_virtual_page_table = m_vsm_virtual_page_table,
-        .vsm_physical_shadow_map = m_vsm_physical_shadow_map,
-        .shadow_sample_mode = static_cast<std::uint32_t>(shadow->sample_mode),
-        .shadow_sample_count = shadow->sample_count,
-        .shadow_sample_radius = shadow->sample_radius,
-        .shadow_normal_bias = shadow->normal_bias,
-        .shadow_constant_bias = shadow->constant_bias,
-        .prefilter_map = m_prefilter_map,
-        .irradiance_sh = m_irradiance_sh,
-        .indirect_diffuse = m_indirect_diffuse,
-        .debug_mode = debug_mode,
-        .debug_output = m_debug_output,
-    });
+    add_pass<shading_pass>(
+        graph,
+        context,
+        {
+            .gbuffers = m_gbuffers,
+            .ao_buffer = m_ao_buffer,
+            .depth_buffer = m_depth_buffer,
+            .render_target = m_render_target,
+            .shadow_light_buffer = m_shadow_light_buffer,
+            .vsm_buffer = m_vsm_buffer,
+            .vsm_virtual_page_table = m_vsm_virtual_page_table,
+            .vsm_physical_shadow_map = m_vsm_physical_shadow_map,
+            .shadow_sample_mode = static_cast<std::uint32_t>(shadow->sample_mode),
+            .shadow_sample_count = shadow->sample_count,
+            .shadow_sample_radius = shadow->sample_radius,
+            .shadow_normal_bias = shadow->normal_bias,
+            .shadow_constant_bias = shadow->constant_bias,
+            .prefilter_map = m_prefilter_map,
+            .irradiance_sh = m_irradiance_sh,
+            .indirect_diffuse = m_indirect_diffuse,
+            .debug_mode = debug_mode,
+            .debug_output = m_debug_output,
+        });
 }
 
 void deferred_renderer::add_culling_hzb_pass(render_graph& graph)
 {
-    graph.add_pass<hzb_pass>({
-        .depth_buffer = m_depth_buffer,
-        .hzb = m_culling_hzb,
-    });
+    add_pass<hzb_pass>(
+        graph,
+        {
+            .depth_buffer = m_depth_buffer,
+            .hzb = m_culling_hzb,
+        });
 }
 
 void deferred_renderer::add_tracing_hzb_pass(render_graph& graph)
 {
     rhi_extent extent = m_depth_buffer->get_extent();
 
-    std::uint32_t hzb_level_count =
-        static_cast<std::uint32_t>(std::floor(std::log2(std::max(extent.width, extent.height)))) +
-        1;
+    std::uint32_t hzb_level_count = rhi_get_level_count(extent);
     hzb_level_count = std::min(hzb_level_count, 5u);
 
     m_tracing_hzb = graph.add_texture(
@@ -618,14 +657,16 @@ void deferred_renderer::add_tracing_hzb_pass(render_graph& graph)
         RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE,
         hzb_level_count);
 
-    graph.add_pass<hzb_pass>({
-        .depth_buffer = m_depth_buffer,
-        .hzb = m_tracing_hzb,
-        .mode = hzb_pass::REDUCTION_MODE_MAX,
-    });
+    add_pass<hzb_pass>(
+        graph,
+        {
+            .depth_buffer = m_depth_buffer,
+            .hzb = m_tracing_hzb,
+            .mode = hzb_pass::REDUCTION_MODE_MAX,
+        });
 }
 
-void deferred_renderer::add_sdf_pass(render_graph& graph)
+void deferred_renderer::add_sdf_pass(render_graph& graph, const render_context& context)
 {
     sdf_pass::debug_mode debug_mode = sdf_pass::DEBUG_MODE_NONE;
     switch (m_debug_mode)
@@ -643,20 +684,24 @@ void deferred_renderer::add_sdf_pass(render_graph& graph)
         break;
     }
 
-    graph.add_pass<sdf_pass>({
-        .depth_buffer = m_depth_buffer,
-        .debug_mode = debug_mode,
-        .debug_output = m_debug_output,
-    });
+    add_pass<sdf_pass>(
+        graph,
+        context,
+        {
+            .depth_buffer = m_depth_buffer,
+            .debug_mode = debug_mode,
+            .debug_output = m_debug_output,
+        });
 }
 
-void deferred_renderer::add_ssgi_pass(render_graph& graph)
+void deferred_renderer::add_ssgi_pass(render_graph& graph, const render_context& context)
 {
     auto* ssgi = get_feature<ssgi_feature>();
 
     rhi_extent half_extent = {
         .width = m_render_extent.width / 2,
         .height = m_render_extent.height / 2,
+        .depth = 1,
     };
 
     m_indirect_diffuse = graph.add_texture(
@@ -671,30 +716,32 @@ void deferred_renderer::add_ssgi_pass(render_graph& graph)
         RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
         RHI_TEXTURE_LAYOUT_SHADER_RESOURCE);
 
-    graph.add_pass<ssgi_pass>({
-        .scene_color = m_prev_scene_color,
-        .scene_color_valid = m_prev_scene_color_valid,
-        .motion_vector = m_motion_vectors,
-        .normal_buffer = m_gbuffers[GBUFFER_NORMAL],
-        .hzb = m_tracing_hzb,
-        .irradiance_sh = m_irradiance_sh,
-        .indirect_diffuse = m_indirect_diffuse,
-        .history = history,
-        .history_valid = ssgi->is_history_valid(),
-        .bilateral_denoise = ssgi->bilateral_denoise,
-        .sample_count = ssgi->sample_count,
-        .thickness = ssgi->thickness,
-        .iteration_count = ssgi->iteration_count,
-        .frame = get_frame(),
-        .debug_mode = m_debug_mode == DEBUG_MODE_SSGI ? ssgi_pass::DEBUG_MODE_SSGI :
-                                                        ssgi_pass::DEBUG_MODE_NONE,
-        .debug_output = m_debug_mode == DEBUG_MODE_SSGI ? m_debug_output : nullptr,
-    });
+    add_pass<ssgi_pass>(
+        graph,
+        context,
+        {
+            .scene_color = m_prev_scene_color,
+            .scene_color_valid = m_prev_scene_color_valid,
+            .motion_vector = m_motion_vectors,
+            .normal_buffer = m_gbuffers[GBUFFER_NORMAL],
+            .hzb = m_tracing_hzb,
+            .irradiance_sh = m_irradiance_sh,
+            .indirect_diffuse = m_indirect_diffuse,
+            .history = history,
+            .history_valid = ssgi->is_history_valid(),
+            .bilateral_denoise = ssgi->bilateral_denoise,
+            .sample_count = ssgi->sample_count,
+            .thickness = ssgi->thickness,
+            .iteration_count = ssgi->iteration_count,
+            .frame = get_frame(),
+            .debug_mode = m_debug_mode == DEBUG_MODE_SSGI ? ssgi_pass::DEBUG_MODE_SSGI :
+                                                            ssgi_pass::DEBUG_MODE_NONE,
+            .debug_output = m_debug_mode == DEBUG_MODE_SSGI ? m_debug_output : nullptr,
+        });
 }
 
-void deferred_renderer::add_sky_lut_pass(render_graph& graph)
+void deferred_renderer::add_sky_lut_pass(render_graph& graph, const render_context& context)
 {
-    const auto& context = graph.get_context();
     const auto& environment_module = context.get_module<render_scene_environment>();
     const auto& camera = context.get_camera();
 
@@ -713,7 +760,7 @@ void deferred_renderer::add_sky_lut_pass(render_graph& graph)
 
         m_sky_view_lut = graph.add_texture(
             "Sky View LUT",
-            {.width = 192, .height = 108},
+            {.width = 192, .height = 108, .depth = 1},
             RHI_FORMAT_R11G11B10_FLOAT,
             RHI_TEXTURE_SHADER_RESOURCE | RHI_TEXTURE_STORAGE);
 
@@ -779,33 +826,38 @@ void deferred_renderer::add_sky_lut_pass(render_graph& graph)
             m_irradiance_sh = graph.add_buffer("Irradiance SH", camera_data.irradiance_sh.get());
         }
 
-        graph.add_pass<atmosphere_lut_pass>(parameter);
+        add_pass<atmosphere_lut_pass>(graph, context, parameter);
     }
 }
 
-void deferred_renderer::add_sky_pass(render_graph& graph)
+void deferred_renderer::add_sky_pass(render_graph& graph, const render_context& context)
 {
-    const auto& context = graph.get_context();
     const auto& mesh_module = context.get_module<render_scene_mesh>();
 
     switch (context.get_camera().background)
     {
     case BACKGROUND_TYPE_SKYBOX: {
-        graph.add_pass<skybox_pass>({
-            .render_target = m_render_target,
-            .depth_buffer = m_depth_buffer,
-            .clear = mesh_module.get_instance_count() == 0,
-        });
+        add_pass<skybox_pass>(
+            graph,
+            context,
+            {
+                .render_target = m_render_target,
+                .depth_buffer = m_depth_buffer,
+                .clear = mesh_module.get_instance_count() == 0,
+            });
         break;
     }
     case BACKGROUND_TYPE_ATMOSPHERE: {
-        graph.add_pass<atmosphere_pass>({
-            .sky_view_lut = m_sky_view_lut,
-            .aerial_perspective_lut = m_aerial_perspective_lut,
-            .render_target = m_render_target,
-            .depth_buffer = m_depth_buffer,
-            .clear = mesh_module.get_instance_count() == 0,
-        });
+        add_pass<atmosphere_pass>(
+            graph,
+            context,
+            {
+                .sky_view_lut = m_sky_view_lut,
+                .aerial_perspective_lut = m_aerial_perspective_lut,
+                .render_target = m_render_target,
+                .depth_buffer = m_depth_buffer,
+                .clear = mesh_module.get_instance_count() == 0,
+            });
         break;
     }
     default:
@@ -813,7 +865,7 @@ void deferred_renderer::add_sky_pass(render_graph& graph)
     }
 }
 
-void deferred_renderer::add_motion_vector_pass(render_graph& graph)
+void deferred_renderer::add_motion_vector_pass(render_graph& graph, const render_context& context)
 {
     m_motion_vectors = graph.add_texture(
         "Motion Vectors",
@@ -821,21 +873,27 @@ void deferred_renderer::add_motion_vector_pass(render_graph& graph)
         RHI_FORMAT_R16G16_FLOAT,
         RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE);
 
-    graph.add_pass<motion_vector_pass>({
-        .depth_buffer = m_depth_buffer,
-        .motion_vector = m_motion_vectors,
-    });
+    add_pass<motion_vector_pass>(
+        graph,
+        context,
+        {
+            .depth_buffer = m_depth_buffer,
+            .motion_vector = m_motion_vectors,
+        });
 }
 
-void deferred_renderer::add_taa_pass(render_graph& graph)
+void deferred_renderer::add_taa_pass(render_graph& graph, const render_context& context)
 {
-    graph.add_pass<taa_pass>({
-        .current_render_target = m_render_target,
-        .history_render_target = m_prev_scene_color,
-        .depth_buffer = m_depth_buffer,
-        .motion_vector = m_motion_vectors,
-        .history_valid = m_prev_scene_color_valid,
-    });
+    add_pass<taa_pass>(
+        graph,
+        context,
+        {
+            .current_render_target = m_render_target,
+            .history_render_target = m_prev_scene_color,
+            .depth_buffer = m_depth_buffer,
+            .motion_vector = m_motion_vectors,
+            .history_valid = m_prev_scene_color_valid,
+        });
 }
 
 void deferred_renderer::add_eye_adaptation_pass(render_graph& graph)
@@ -852,20 +910,25 @@ void deferred_renderer::add_eye_adaptation_pass(render_graph& graph)
         RHI_TEXTURE_LAYOUT_SHADER_RESOURCE,
         RHI_TEXTURE_LAYOUT_SHADER_RESOURCE);
 
-    graph.add_pass<eye_adaptation_pass>({
-        .render_target = m_render_target,
-        .exposure = exposure,
-        .min_ev = eye_adaptation->min_ev,
-        .max_ev = eye_adaptation->max_ev,
-        .low_percent = eye_adaptation->low_percent,
-        .high_percent = eye_adaptation->high_percent,
-        .min_brightness = eye_adaptation->min_brightness,
-        .max_brightness = eye_adaptation->max_brightness,
-        .speed_down = eye_adaptation->speed_down,
-        .speed_up = eye_adaptation->speed_up,
-        .delta_time = get_delta_time(),
-        .debug_output = m_debug_mode == DEBUG_MODE_EYE_ADAPTATION ? m_debug_output : nullptr,
-    });
+    add_pass<eye_adaptation_pass>(
+        graph,
+        {
+            .render_target = m_render_target,
+            .exposure = exposure,
+            .exposure_bias = eye_adaptation->exposure_bias,
+            .center_weight = eye_adaptation->center_weight,
+            .min_ev = eye_adaptation->min_ev,
+            .max_ev = eye_adaptation->max_ev,
+            .low_percent = eye_adaptation->low_percent,
+            .high_percent = eye_adaptation->high_percent,
+            .min_brightness = eye_adaptation->min_brightness,
+            .max_brightness = eye_adaptation->max_brightness,
+            .speed_down = eye_adaptation->speed_down,
+            .speed_up = eye_adaptation->speed_up,
+            .delta_time = get_delta_time(),
+            .history_valid = eye_adaptation->is_history_valid(),
+            .debug_output = m_debug_mode == DEBUG_MODE_EYE_ADAPTATION ? m_debug_output : nullptr,
+        });
 }
 
 void deferred_renderer::add_bloom_pass(render_graph& graph)
@@ -889,15 +952,17 @@ void deferred_renderer::add_bloom_pass(render_graph& graph)
         break;
     }
 
-    graph.add_pass<bloom_pass>({
-        .render_target = m_render_target,
-        .threshold = bloom->threshold,
-        .intensity = bloom->intensity,
-        .knee = bloom->knee,
-        .radius = bloom->radius,
-        .debug_mode = debug_mode,
-        .debug_output = m_debug_output,
-    });
+    add_pass<bloom_pass>(
+        graph,
+        {
+            .render_target = m_render_target,
+            .threshold = bloom->threshold,
+            .intensity = bloom->intensity,
+            .knee = bloom->knee,
+            .radius = bloom->radius,
+            .debug_mode = debug_mode,
+            .debug_output = m_debug_output,
+        });
 }
 
 void deferred_renderer::add_tone_mapping_pass(render_graph& graph)
@@ -914,21 +979,24 @@ void deferred_renderer::add_tone_mapping_pass(render_graph& graph)
         RHI_FORMAT_R8G8B8A8_UNORM,
         RHI_TEXTURE_TRANSFER_SRC | RHI_TEXTURE_STORAGE);
 
-    graph.add_pass<tone_mapping_pass>({
-        .hdr_texture = m_render_target,
-        .ldr_texture = ldr_target,
-        .dithering = tone_mapping->dithering,
-        .frame = get_frame(),
-    });
+    add_pass<tone_mapping_pass>(
+        graph,
+        {
+            .hdr_texture = m_render_target,
+            .ldr_texture = ldr_target,
+            .mode = tone_mapping->mode,
+            .dithering = tone_mapping->dithering,
+            .frame = get_frame(),
+        });
 
     m_render_target = ldr_target;
 }
 
-void deferred_renderer::add_present_pass(render_graph& graph)
+void deferred_renderer::add_present_pass(render_graph& graph, const render_context& context)
 {
     rdg_texture* camera_output = graph.add_texture(
         "Camera Output",
-        graph.get_context().get_render_target(),
+        context.get_render_target(),
         RHI_TEXTURE_LAYOUT_UNDEFINED,
         RHI_TEXTURE_LAYOUT_PRESENT);
 
@@ -941,12 +1009,14 @@ void deferred_renderer::add_present_pass(render_graph& graph)
         .layer_count = 1,
     };
 
-    graph.add_pass<blit_pass>({
-        .src = m_debug_mode == DEBUG_MODE_NONE ? m_render_target : m_debug_output,
-        .src_region = region,
-        .dst = camera_output,
-        .dst_region = region,
-    });
+    add_pass<blit_pass>(
+        graph,
+        {
+            .src = m_debug_mode == DEBUG_MODE_NONE ? m_render_target : m_debug_output,
+            .src_region = region,
+            .dst = camera_output,
+            .dst_region = region,
+        });
 
     m_render_target = camera_output;
 }

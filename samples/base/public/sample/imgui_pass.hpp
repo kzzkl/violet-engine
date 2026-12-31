@@ -20,7 +20,7 @@ public:
 
     imgui_pass();
 
-    void add(render_graph& graph, const parameter& parameter);
+    void add(render_graph& graph, const render_context& context, const parameter& parameter);
 
 private:
     struct imgui_geometry
@@ -41,7 +41,7 @@ private:
         std::uint32_t index_offset;
         std::uint32_t index_count;
 
-        rhi_scissor_rect scissor;
+        rhi_rect scissor;
     };
     std::vector<draw_call> m_draw_calls;
 

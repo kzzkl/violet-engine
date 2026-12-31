@@ -55,21 +55,9 @@ struct pbr_shading_model
     float3 evaluate_direct_lighting(shading_context context, light_data light, float shadow)
     {
         float3 L = -light.direction;
-        float3 H = normalize(L + V);
+        float3 brdf = evaluate_pbr_brdf(N, V, L, albedo, metallic, roughness);
 
-        float NdotL = saturate(dot(N, L));
-        float NdotH = saturate(dot(N, H));
-        float VdotH = saturate(dot(V, H));
-
-        float d = d_ggx(NdotH, roughness);
-        float vis = v_smith_joint_approx(NdotV, NdotL, roughness);
-        float3 f = f_schlick(VdotH, F0);
-        float3 kd = lerp(1.0 - f, 0.0, metallic);
-
-        float3 specular = d * vis * f;
-        float3 diffuse = albedo / PI * kd;
-
-        return (specular + diffuse) * NdotL * light.color * shadow;
+        return brdf * saturate(dot(N, L)) * light.color * shadow;
     }
 
     float3 evaluate_indirect_lighting(shading_context context, float3 irradiance)
@@ -93,7 +81,7 @@ struct pbr_shading_model
         float2 brdf = brdf_lut.SampleLevel(linear_clamp_sampler, float2(NdotV, roughness), 0.0);
 
         float3 specular = (F0 * brdf.x + brdf.y) * prefilter;
-        float3 diffuse = albedo * kd * irradiance;
+        float3 diffuse = kd * albedo * irradiance / PI;
 
         if (context.ao_buffer != 0)
         {

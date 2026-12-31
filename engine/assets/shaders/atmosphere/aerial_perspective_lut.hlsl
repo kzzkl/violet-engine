@@ -4,17 +4,12 @@
 struct constant_data
 {
     atmosphere_data atmosphere;
-    float3 sun_direction;
+    uint sun_id;
     float distance_per_slice;
-    float3 sun_irradiance;
     uint sample_count;
-    float3 frustum_top_left;
     uint transmittance_lut;
-    float3 frustum_top_right;
     uint aerial_perspective_lut;
-    float3 frustum_bottom_left;
     uint multi_scattering_lut;
-    float3 frustum_bottom_right;
     uint vsm_id;
     uint vsm_buffer;
     uint vsm_virtual_page_table;
@@ -50,9 +45,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
     eye.y = max(eye.y, atmosphere.planet_radius + 100.0);
 
     float2 uv = get_compute_uv(dtid.xy, width, height);
-    float3 view = normalize(lerp(
-        lerp(constant.frustum_top_left, constant.frustum_top_right, uv.x),
-        lerp(constant.frustum_bottom_left, constant.frustum_bottom_right, uv.x), uv.y));
+    float3 view = normalize(reconstruct_position(1.0, uv, camera.matrix_vp_inv).xyz - camera.position);
 
     if (!move_to_atmosphere(eye, view, atmosphere.atmosphere_radius))
     {
@@ -92,11 +85,14 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
     }
     else
     {
+        StructuredBuffer<light_data> lights = ResourceDescriptorHeap[scene.light_buffer];
+        light_data sun = lights[constant.sun_id];
+
         float4 result = integrate_atmosphere(
             atmosphere,
             eye,
             view,
-            constant.sun_direction,
+            sun.direction,
             slice_end,
             constant.sample_count,
             transmittance_lut
@@ -113,7 +109,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
 #endif
         );
 
-        result.xyz *= constant.sun_irradiance;
+        result.xyz *= sun.color;
         aerial_perspective_lut[uint3(dtid.x, dtid.y, slice_id)] = result;
     }
 }

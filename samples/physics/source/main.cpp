@@ -13,7 +13,6 @@
 #include "graphics/geometries/box_geometry.hpp"
 #include "graphics/graphics_system.hpp"
 #include "graphics/materials/unlit_material.hpp"
-#include <imgui.h>
 #include "imgui_system.hpp"
 #include "physics/physics_system.hpp"
 #include "scene/hierarchy_system.hpp"
@@ -21,6 +20,7 @@
 #include "scene/transform_system.hpp"
 #include "task/task_graph_printer.hpp"
 #include "window/window_system.hpp"
+#include <imgui.h>
 
 namespace violet
 {
@@ -32,7 +32,7 @@ public:
     {
     }
 
-    void install(application& app) override
+    void install_required(application& app) override
     {
         app.install<imgui_system>();
 
@@ -117,18 +117,19 @@ private:
         cube1_rigidbody.type = PHY_RIGIDBODY_TYPE_KINEMATIC;
 
         auto& cube1_collider = world.get_component<collider_component>(m_cube1);
-        cube1_collider.shapes.push_back(collider_shape{
-            .shape =
-                {
-                    .type = PHY_COLLISION_SHAPE_TYPE_BOX,
-                    .box =
-                        {
-                            .width = 1.0f,
-                            .height = 1.0f,
-                            .length = 1.0f,
-                        },
-                },
-        });
+        cube1_collider.shapes.push_back(
+            collider_shape{
+                .shape =
+                    {
+                        .type = PHY_COLLISION_SHAPE_TYPE_BOX,
+                        .box =
+                            {
+                                .width = 1.0f,
+                                .height = 1.0f,
+                                .length = 1.0f,
+                            },
+                    },
+            });
 
         m_cube3 = world.create();
         world.add_component<
@@ -158,18 +159,19 @@ private:
         cube3_rigidbody.type = PHY_RIGIDBODY_TYPE_KINEMATIC;
 
         auto& cube3_collider = world.get_component<collider_component>(m_cube3);
-        cube3_collider.shapes.push_back(collider_shape{
-            .shape =
-                {
-                    .type = PHY_COLLISION_SHAPE_TYPE_BOX,
-                    .box =
-                        {
-                            .width = 1.0f,
-                            .height = 1.0f,
-                            .length = 1.0f,
-                        },
-                },
-        });
+        cube3_collider.shapes.push_back(
+            collider_shape{
+                .shape =
+                    {
+                        .type = PHY_COLLISION_SHAPE_TYPE_BOX,
+                        .box =
+                            {
+                                .width = 1.0f,
+                                .height = 1.0f,
+                                .length = 1.0f,
+                            },
+                    },
+            });
 
         m_cube2 = world.create();
         world.add_component<
@@ -197,25 +199,27 @@ private:
         cube2_rigidbody.mass = 1.0f;
 
         auto& cube2_collider = world.get_component<collider_component>(m_cube2);
-        cube2_collider.shapes.push_back(collider_shape{
-            .shape =
-                {
-                    .type = PHY_COLLISION_SHAPE_TYPE_BOX,
-                    .box =
-                        {
-                            .width = 1.0f,
-                            .height = 1.0f,
-                            .length = 1.0f,
-                        },
-                },
-        });
+        cube2_collider.shapes.push_back(
+            collider_shape{
+                .shape =
+                    {
+                        .type = PHY_COLLISION_SHAPE_TYPE_BOX,
+                        .box =
+                            {
+                                .width = 1.0f,
+                                .height = 1.0f,
+                                .length = 1.0f,
+                            },
+                    },
+            });
 
         auto& cube2_joint = world.get_component<joint_component>(m_cube2);
-        cube2_joint.joints.emplace_back(joint{
-            .target = m_cube1,
-            .min_linear = {-5.0f, -5.0f, -5.0f},
-            .max_linear = {5.0f, 5.0f, 5.0f},
-        });
+        cube2_joint.joints.emplace_back(
+            joint{
+                .target = m_cube1,
+                .min_linear = {-5.0f, -5.0f, -5.0f},
+                .max_linear = {5.0f, 5.0f, 5.0f},
+            });
         for (std::size_t i = 0; i < 6; ++i)
         {
             cube2_joint.joints[0].spring_enable[i] = true;

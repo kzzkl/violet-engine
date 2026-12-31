@@ -20,7 +20,9 @@ public:
     system(std::string_view name) noexcept;
     virtual ~system() = default;
 
-    virtual void install(application& app) {}
+    virtual void install_required(application& app) {}
+    virtual void install_owned(application& app) {}
+
     virtual bool initialize(const dictionary& config)
     {
         return true;

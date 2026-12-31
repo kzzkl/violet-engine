@@ -1,25 +1,29 @@
 #pragma once
 
-#include "ecs/world.hpp"
+#include "core/engine.hpp"
 #include "graphics/geometry.hpp"
 #include "graphics/material.hpp"
 #include "math/box.hpp"
 
 namespace violet
 {
-class debug_drawer
+class debug_drawer : public system
 {
 public:
-    debug_drawer(world& world);
+    debug_drawer();
 
-    void tick();
+    bool initialize(const dictionary& config) override;
 
     void draw_line(const vec3f& start, const vec3f& end, const vec3f& color)
     {
         m_position.push_back(start);
         m_position.push_back(end);
-        m_color.push_back(color);
-        m_color.push_back(color);
+
+        std::uint32_t color_uint = static_cast<std::uint32_t>(color.x * 255.0f) << 16 |
+                                   static_cast<std::uint32_t>(color.y * 255.0f) << 8 |
+                                   static_cast<std::uint32_t>(color.z * 255.0f);
+        m_color.push_back(color_uint);
+        m_color.push_back(color_uint);
 
         m_indexes.push_back(static_cast<std::uint32_t>(m_indexes.size()));
         m_indexes.push_back(static_cast<std::uint32_t>(m_indexes.size()));
@@ -57,10 +61,9 @@ private:
     std::unique_ptr<material> m_material;
 
     std::vector<vec3f> m_position;
-    std::vector<vec3f> m_color;
+    std::vector<std::uint32_t> m_color;
     std::vector<std::uint32_t> m_indexes;
 
     entity m_object;
-    world& m_world;
 };
 } // namespace violet

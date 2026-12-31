@@ -7,20 +7,20 @@ renderer::renderer() = default;
 
 renderer::~renderer() {}
 
-void renderer::render(render_graph& graph, float delta_time)
+void renderer::render(render_graph& graph, const render_context& context, float delta_time)
 {
     m_delta_time = delta_time;
 
-    rhi_extent extent = graph.get_context().get_render_target()->get_extent();
+    rhi_extent extent = context.get_render_target()->get_extent();
     for (const auto& feature : m_features)
     {
-        if (feature->is_enable())
+        if (feature != nullptr && feature->is_enable())
         {
             feature->update(extent.width, extent.height);
         }
     }
 
-    on_render(graph);
+    on_render(graph, context);
 
     if (m_profiling != nullptr)
     {

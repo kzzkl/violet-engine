@@ -39,10 +39,10 @@ public:
         rdg_texture* debug_output = nullptr;
     };
 
-    void add(render_graph& graph, const parameter& parameter);
+    void add(render_graph& graph, const render_context& context, const parameter& parameter);
 
 private:
-    void add_ssgi_pass(render_graph& graph, const parameter& parameter);
+    void add_ssgi_pass(render_graph& graph, const render_context& context, const parameter& parameter);
     void add_temporal_denoise_pass(render_graph& graph, const parameter& parameter);
     void add_bilateral_denoise_pass(render_graph& graph, const parameter& parameter);
     void add_debug_pass(render_graph& graph, const parameter& parameter);

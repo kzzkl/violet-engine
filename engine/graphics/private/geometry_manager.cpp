@@ -40,6 +40,13 @@ geometry_manager::geometry_manager()
         16,
         1,
         m_buffer_flags[GEOMETRY_BUFFER_CLUSTER_STREAM]);
+
+    m_upload_stages = RHI_PIPELINE_STAGE_COMPUTE | RHI_PIPELINE_STAGE_VERTEX;
+
+    if (device.has_extension<ray_tracing_extension>())
+    {
+        m_upload_stages |= RHI_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD;
+    }
 }
 
 geometry_manager::~geometry_manager() {}
@@ -308,7 +315,7 @@ void geometry_manager::upload(gpu_buffer_uploader& uploader)
                 .offset = upload_request.offset + buffer_offset,
                 .size = upload_request.size,
             },
-            RHI_PIPELINE_STAGE_VERTEX | RHI_PIPELINE_STAGE_COMPUTE,
+            m_upload_stages,
             RHI_ACCESS_SHADER_READ);
     }
     m_attribute_upload_requests.clear();
@@ -353,9 +360,9 @@ void geometry_manager::upload(gpu_buffer_uploader& uploader)
                 field.vertex_buffer =
                     get_vertex_buffer(geometry->get_geometry_id())->get_srv()->get_bindless();
                 field.source_buffer =
-                    geometry->get_attribute_source() == nullptr ?
+                    geometry->get_source() == nullptr ?
                         0 :
-                        get_vertex_buffer(geometry->get_attribute_source()->get_geometry_id())
+                        get_vertex_buffer(geometry->get_source()->get_geometry_id())
                             ->get_srv()
                             ->get_bindless();
                 field.index_buffer =
@@ -373,7 +380,7 @@ void geometry_manager::upload(gpu_buffer_uploader& uploader)
                         if (geometry->is_attribute_shared(type))
                         {
                             attribute_offset = get_vertex_attribute_offset(
-                                geometry->get_attribute_source(),
+                                geometry->get_source(),
                                 data.section_index,
                                 type);
 
@@ -437,7 +444,31 @@ void geometry_manager::upload(gpu_buffer_uploader& uploader)
     ++m_cluster_node_depth;
 }
 
-void geometry_manager::mark_dirty(geometry_id geometry_id)
+bool geometry_manager::build_blas(rhi_command* command)
+{
+    if (command == nullptr)
+    {
+        return !m_dirty_blas.empty();
+    }
+
+    bool result = false;
+
+    for (geometry_id geometry_id : m_dirty_blas)
+    {
+        geometry* geometry = m_geometries[geometry_id.get_index()].geometry;
+        if (geometry != nullptr)
+        {
+            geometry->update_blas(command);
+            result = true;
+        }
+    }
+
+    m_dirty_blas.clear();
+
+    return result;
+}
+
+void geometry_manager::mark_geometry_dirty(geometry_id geometry_id)
 {
     std::scoped_lock lock(m_mutex);
 

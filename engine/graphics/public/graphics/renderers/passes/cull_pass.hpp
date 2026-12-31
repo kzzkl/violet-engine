@@ -37,22 +37,25 @@ public:
         rdg_buffer* recheck_instance_indirect_args;
     };
 
-    void add(render_graph& graph, const parameter& parameter);
+    void add(render_graph& graph, const render_context& context, const parameter& parameter);
 
 private:
     void prepare(render_graph& graph);
 
-    void instance_cull(render_graph& graph);
+    void instance_cull(render_graph& graph, const render_context& context);
 
     void prepare_cluster_cull(
         render_graph& graph,
         rdg_buffer* dispatch_buffer,
         bool cull_cluster_node,
         bool recheck);
-    void cluster_cull(render_graph& graph, const parameter& parameter);
+    void cluster_cull(
+        render_graph& graph,
+        const render_context& context,
+        const parameter& parameter);
 
-    void build_draw_commands(render_graph& graph, bool is_cluster);
-    void build_draw_infos(render_graph& graph, bool is_cluster);
+    void build_draw_commands(render_graph& graph, const render_context& context, bool is_cluster);
+    void build_draw_infos(render_graph& graph, const render_context& context, bool is_cluster);
 
     rdg_texture* m_hzb{nullptr};
     rhi_sampler* m_hzb_sampler{nullptr};

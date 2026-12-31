@@ -27,7 +27,7 @@ enum surface_cache_shader_variant_flag : shader_variant_flags
     SHADER_VARIANT_CLUSTER = 1 << SHADER_VARIANT_BUILTIN_FLAG_BITS,
 };
 
-struct material_pipeline_surface_cache : public material_raster_pipeline
+struct material_pipeline_surface_cache : public material_pipeline_raster
 {
     struct constant_data
     {
@@ -69,13 +69,12 @@ struct material_pipeline_surface_cache : public material_raster_pipeline
 
     rdg_raster_pipeline get_pipeline(
         std::span<const std::wstring> defines,
-        const material_render_state& render_state) const override
+        const material_render_state& render_state,
+        shader_variant_flags variant_flags) const override
     {
         auto& device = render_device::instance();
 
         std::vector<std::wstring> macros(defines.begin(), defines.end());
-
-        shader_variant_flags variant_flags = get_variant_flags();
 
         if (variant_flags & SHADER_VARIANT_OPACITY_CUTOFF)
         {
@@ -144,12 +143,13 @@ void surface_cache_renderer::render(
         {
             bool clear = true;
 
-            for (const auto& [section_index, material] : item.materials)
+            for (std::uint32_t section_index = 0; section_index < item.materials.size();
+                 ++section_index)
             {
                 render_surface(
                     graph,
                     item.geometry,
-                    material,
+                    item.materials[section_index],
                     section_index,
                     i,
                     item.faces[i].width,
@@ -309,11 +309,9 @@ void surface_cache_renderer::render_surface(
                 .max_depth = 1.0f,
             });
 
-            rhi_scissor_rect scissor_rect = {
-                .min_x = 0,
-                .min_y = 0,
-                .max_x = width,
-                .max_y = height,
+            rhi_rect scissor_rect = {
+                .width = width,
+                .height = height,
             };
             command.set_scissor(std::span(&scissor_rect, 1));
 
@@ -412,7 +410,6 @@ void surface_cache_renderer::copy_surface(
                 src_region.extent = dst_region.extent = {
                     .width = face.page_extents[i].x,
                     .height = face.page_extents[i].y,
-                    .depth = 1,
                 };
 
                 command.copy_texture(

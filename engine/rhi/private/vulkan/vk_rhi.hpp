@@ -18,7 +18,7 @@ public:
     bool initialize(const rhi_desc& desc) override;
 
     rhi_command* allocate_command() override;
-    void execute(rhi_command_batch* batches, std::uint32_t batch_count) override;
+    void execute(const rhi_command_batch* batches, std::uint32_t batch_count) override;
     void execute_sync(rhi_command* command) override;
 
     void begin_frame() override;
@@ -48,9 +48,6 @@ public:
     {
         return RHI_BACKEND_VULKAN;
     }
-
-    rhi_render_pass* create_render_pass(const rhi_render_pass_desc& desc) override;
-    void destroy_render_pass(rhi_render_pass* render_pass) override;
 
     rhi_shader* create_shader(const rhi_shader_desc& desc) override;
     void destroy_shader(rhi_shader* shader) override;
@@ -83,15 +80,17 @@ public:
     void destroy_query_pool(rhi_query_pool* query_pool) override;
 
     rhi_acceleration_structure* create_acceleration_structure(
-        const rhi_acceleration_structure_desc& desc) override;
+        const rhi_acceleration_structure_desc& desc,
+        rhi_command* command) override;
     void destroy_acceleration_structure(
         rhi_acceleration_structure* acceleration_structure) override;
 
+    rhi_ray_tracing_pipeline* create_ray_tracing_pipeline(
+        const rhi_ray_tracing_pipeline_desc& desc) override;
+    void destroy_ray_tracing_pipeline(rhi_ray_tracing_pipeline* ray_tracing_pipeline) override;
+
     void set_name(const char* name, rhi_texture* texture) override;
     void set_name(const char* name, rhi_buffer* buffer) override;
-
-    void begin_label(const char* label, rhi_command* command) const override;
-    void end_label(rhi_command* command) const override;
 
 private:
     std::unique_ptr<vk_context> m_context;

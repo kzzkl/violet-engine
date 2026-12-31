@@ -4,62 +4,20 @@
 #include "common.hlsli"
 #include "cluster.hlsli"
 
-#ifndef USE_RASTER_INTERPOLATION
-#define USE_RASTER_INTERPOLATION 1
+#ifndef RENDER_PATH
+#define RENDER_PATH RENDER_PATH_RASTER
 #endif
 
 #ifndef USE_CLUSTER_RENDERING
 #define USE_CLUSTER_RENDERING 0
 #endif
 
-// http://filmicworlds.com/blog/visibility-buffer-rendering-with-material-graphs/
 struct barycentric_deriv
 {
     float3 lambda;
     float3 ddx;
     float3 ddy;
 };
-
-barycentric_deriv calculate_full_bary(float4 pt0, float4 pt1, float4 pt2, float2 ndc, float2 extent)
-{
-    barycentric_deriv ret = (barycentric_deriv)0;
-
-    float3 inv_w = rcp(float3(pt0.w, pt1.w, pt2.w));
-
-    float2 ndc0 = pt0.xy * inv_w.x;
-    float2 ndc1 = pt1.xy * inv_w.y;
-    float2 ndc2 = pt2.xy * inv_w.z;
-
-    float inv_det = rcp(determinant(float2x2(ndc2 - ndc1, ndc0 - ndc1)));
-    ret.ddx = float3(ndc1.y - ndc2.y, ndc2.y - ndc0.y, ndc0.y - ndc1.y) * inv_det * inv_w;
-    ret.ddy = float3(ndc2.x - ndc1.x, ndc0.x - ndc2.x, ndc1.x - ndc0.x) * inv_det * inv_w;
-    float ddx_sum = dot(ret.ddx, float3(1, 1, 1));
-    float ddy_sum = dot(ret.ddy, float3(1, 1, 1));
-
-    float2 delta_vec = ndc - ndc0;
-    float interp_inv_w = inv_w.x + delta_vec.x * ddx_sum + delta_vec.y * ddy_sum;
-    float interp_w = rcp(interp_inv_w);
-
-    ret.lambda.x = interp_w * (inv_w[0] + delta_vec.x * ret.ddx.x + delta_vec.y * ret.ddy.x);
-    ret.lambda.y = interp_w * (0.0f + delta_vec.x * ret.ddx.y + delta_vec.y * ret.ddy.y);
-    ret.lambda.z = interp_w * (0.0f + delta_vec.x * ret.ddx.z + delta_vec.y * ret.ddy.z);
-
-    ret.ddx *= 2.0 / extent.x;
-    ret.ddy *= 2.0 / extent.y;
-    ddx_sum *= 2.0 / extent.x;
-    ddy_sum *= 2.0 / extent.y;
-
-    ret.ddy *= -1.0;
-    ddy_sum *= -1.0;
-
-    float interp_w_ddx = 1.0 / (interp_inv_w + ddx_sum);
-    float interp_w_ddy = 1.0 / (interp_inv_w + ddy_sum);
-
-    ret.ddx = interp_w_ddx*(ret.lambda*interp_inv_w + ret.ddx) - ret.lambda;
-    ret.ddy = interp_w_ddy*(ret.lambda*interp_inv_w + ret.ddy) - ret.lambda;  
-
-    return ret;
-}
 
 float3 interpolate_with_deriv(barycentric_deriv deriv, float v0, float v1, float v2)
 {
@@ -80,30 +38,24 @@ struct mesh
 
     uint material_address;
 
-#if USE_RASTER_INTERPOLATION
+#if RENDER_PATH == RENDER_PATH_RASTER
     uint vertex_id;
-#else
+#elif RENDER_PATH == RENDER_PATH_VISIBILITY_RESOLVE
     uint3 triangle_indexes;
     barycentric_deriv deriv;
-
     float3 position;
     float2 uv;
-
-    void initialize_interpolation(
-        uint3 primitive_indexes,
-        float2 coord,
-        float2 extent,
-        float4x4 matrix_vp,
-        out float2 ddx,
-        out float2 ddy);
+#elif RENDER_PATH == RENDER_PATH_RAY_TRACE
+    uint3 triangle_indexes;
+    float3 barycentrics;
 #endif
 
     float3 get_position()
     {
-#if USE_RASTER_INTERPOLATION
-        return fetch_attribute<float3>(GEOMETRY_ATTRIBUTE_POSITION);
-#else
+#if RENDER_PATH == RENDER_PATH_VISIBILITY_RESOLVE
         return position;
+#else
+        return fetch_attribute<float3>(GEOMETRY_ATTRIBUTE_POSITION);
 #endif
     }
 
@@ -124,10 +76,10 @@ struct mesh
 
     float2 get_uv()
     {
-#if USE_RASTER_INTERPOLATION
-        return fetch_attribute<float2>(GEOMETRY_ATTRIBUTE_UV);
-#else
+#if RENDER_PATH == RENDER_PATH_VISIBILITY_RESOLVE
         return uv;
+#else
+        return fetch_attribute<float2>(GEOMETRY_ATTRIBUTE_UV);
 #endif
     }
 
@@ -142,17 +94,22 @@ struct mesh
         ByteAddressBuffer vertex_buffer = ResourceDescriptorHeap[get_attribute_buffer(attribute)];
         uint attribute_offset = get_attribute_offset(attribute);
 
-#if USE_RASTER_INTERPOLATION
+#if RENDER_PATH == RENDER_PATH_RASTER
         return vertex_buffer.Load<T>(attribute_offset + vertex_id * sizeof(T));
-#else
+#elif RENDER_PATH == RENDER_PATH_VISIBILITY_RESOLVE
         T p0 = vertex_buffer.Load<T>(attribute_offset + triangle_indexes.x * sizeof(T));
         T p1 = vertex_buffer.Load<T>(attribute_offset + triangle_indexes.y * sizeof(T));
         T p2 = vertex_buffer.Load<T>(attribute_offset + triangle_indexes.z * sizeof(T));
         return interpolate<T>(p0, p1, p2);
+#elif RENDER_PATH == RENDER_PATH_RAY_TRACE
+        T p0 = vertex_buffer.Load<T>(attribute_offset + triangle_indexes.x * sizeof(T));
+        T p1 = vertex_buffer.Load<T>(attribute_offset + triangle_indexes.y * sizeof(T));
+        T p2 = vertex_buffer.Load<T>(attribute_offset + triangle_indexes.z * sizeof(T));
+        return p0 * barycentrics.x + p1 * barycentrics.y + p2 * barycentrics.z;
 #endif
     }
 
-#if !USE_RASTER_INTERPOLATION
+#if RENDER_PATH == RENDER_PATH_VISIBILITY_RESOLVE
     template <typename T>
     T interpolate(T p0, T p1, T p2)
     {
@@ -191,8 +148,7 @@ struct mesh
     }
 };
 
-#if USE_RASTER_INTERPOLATION
-#else
+#if RENDER_PATH == RENDER_PATH_VISIBILITY_RESOLVE
 template <>
 float mesh::interpolate<float>(float p0, float p1, float p2)
 {
@@ -228,56 +184,9 @@ float4 mesh::interpolate<float4>(float4 p0, float4 p1, float4 p2)
     result.w = interpolate_with_deriv(deriv, p0.w, p1.w, p2.w).x;
     return result;
 }
-
-void mesh::initialize_interpolation(uint3 primitive_indexes, float2 coord, float2 extent, float4x4 matrix_vp, out float2 ddx, out float2 ddy)
-{
-    triangle_indexes = primitive_indexes;
-
-    float4x4 matrix_m = get_model_matrix();
-
-    ByteAddressBuffer position_buffer = ResourceDescriptorHeap[get_attribute_buffer(GEOMETRY_ATTRIBUTE_POSITION)];
-    uint position_offset = get_attribute_offset(GEOMETRY_ATTRIBUTE_POSITION);
-
-    float3 p0 = position_buffer.Load<float3>(position_offset + triangle_indexes.x * sizeof(float3));
-    float4 p0_cs = mul(matrix_vp, mul(matrix_m, float4(p0, 1.0)));
-
-    float3 p1 = position_buffer.Load<float3>(position_offset + triangle_indexes.y * sizeof(float3));
-    float4 p1_cs = mul(matrix_vp, mul(matrix_m, float4(p1, 1.0)));
-
-    float3 p2 = position_buffer.Load<float3>(position_offset + triangle_indexes.z * sizeof(float3));
-    float4 p2_cs = mul(matrix_vp, mul(matrix_m, float4(p2, 1.0)));
-
-    float2 pixel_ndc = (coord + 0.5) / extent * float2(2.0, -2.0) + float2(-1.0, 1.0);
-    deriv = calculate_full_bary(p0_cs, p1_cs, p2_cs, pixel_ndc, extent);
-
-    position = interpolate<float3>(p0, p1, p2);
-
-    if (is_attribute_valid(GEOMETRY_ATTRIBUTE_UV))
-    {
-        ByteAddressBuffer uv_buffer = ResourceDescriptorHeap[get_attribute_buffer(GEOMETRY_ATTRIBUTE_UV)];
-        uint uv_offset = get_attribute_offset(GEOMETRY_ATTRIBUTE_UV);
-
-        float2 p0_uv = uv_buffer.Load<float2>(uv_offset + triangle_indexes.x * sizeof(float2));
-        float2 p1_uv = uv_buffer.Load<float2>(uv_offset + triangle_indexes.y * sizeof(float2));
-        float2 p2_uv = uv_buffer.Load<float2>(uv_offset + triangle_indexes.z * sizeof(float2));
-
-        float3 interpolate_x = interpolate_with_deriv(deriv, p0_uv.x, p1_uv.x, p2_uv.x);
-        float3 interpolate_y = interpolate_with_deriv(deriv, p0_uv.y, p1_uv.y, p2_uv.y);
-
-        uv.x = interpolate_x.x;
-        uv.y = interpolate_y.x;
-
-        ddx = float2(interpolate_x.y, interpolate_y.y);
-        ddy = float2(interpolate_x.z, interpolate_y.z);
-    }
-    else
-    {
-        uv = 0;
-    }
-}
 #endif
 
-#if USE_RASTER_INTERPOLATION
+#if RENDER_PATH == RENDER_PATH_RASTER
 
 template <typename T>
 mesh load_mesh(T draw_info, uint vertex_id, uint mesh_buffer, uint section_buffer)

@@ -15,6 +15,7 @@ struct vec2
 
     value_type x;
     value_type y;
+
     constexpr vec2(value_type v = static_cast<value_type>(0))
         : x(v),
           y(v)

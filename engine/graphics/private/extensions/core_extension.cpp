@@ -66,7 +66,7 @@ public:
                 registry.get_available_feature<VkPhysicalDeviceVulkan13Features>();
 
             result = available.shaderDemoteToHelperInvocation && // For hlsl clip, alpha test.
-                     available.synchronization2;
+                     available.synchronization2 && available.dynamicRendering;
         }
 
         if (result)
@@ -116,6 +116,7 @@ public:
             auto& requested = registry.get_requested_feature<VkPhysicalDeviceVulkan13Features>();
             requested.shaderDemoteToHelperInvocation = VK_TRUE;
             requested.synchronization2 = VK_TRUE;
+            requested.dynamicRendering = VK_TRUE;
         }
 
         {

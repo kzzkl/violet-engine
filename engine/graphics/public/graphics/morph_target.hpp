@@ -18,8 +18,8 @@ struct morphing_cs : public shader_cs
         std::uint32_t element_buffer;
         std::uint32_t morph_vertex_buffer;
         std::uint32_t weight_buffer;
+        std::uint32_t weight_offset;
         std::uint32_t padding0;
-        std::uint32_t padding1;
     };
 
     static constexpr parameter_layout parameters = {
@@ -63,7 +63,8 @@ public:
     void update_morph(
         rhi_command* command,
         rhi_buffer* morph_vertex_buffer,
-        std::span<const float> weights);
+        rhi_buffer* weight_buffer,
+        std::uint32_t weight_offset);
 
     std::size_t get_morph_target_count() const noexcept
     {

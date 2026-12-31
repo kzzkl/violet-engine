@@ -94,15 +94,19 @@ public:
             add_hdri_convert_pass(graph, parameter.hdri);
         }
 
-        graph.add_pass<prefilter_pass>({
-            .environment_map = m_environment_map,
-            .prefilter_map = m_prefilter_map,
-        });
+        add_pass<prefilter_pass>(
+            graph,
+            {
+                .environment_map = m_environment_map,
+                .prefilter_map = m_prefilter_map,
+            });
 
-        graph.add_pass<irradiance_pass>({
-            .environment_map = m_environment_map,
-            .irradiance_sh = m_irradiance_sh,
-        });
+        add_pass<irradiance_pass>(
+            graph,
+            {
+                .environment_map = m_environment_map,
+                .irradiance_sh = m_irradiance_sh,
+            });
     }
 
     struct atmosphere_parameter
@@ -310,7 +314,7 @@ void environment_system::update(render_scene_manager& scene_manager)
                     meta.environment_map = device.create_texture(
                         "Environment Map",
                         {
-                            .extent = {.width = 1024, .height = 1024},
+                            .extent = {.width = 1024, .height = 1024, .depth = 1},
                             .format = RHI_FORMAT_R11G11B10_FLOAT,
                             .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE |
                                      RHI_TEXTURE_CUBE,
@@ -334,11 +338,11 @@ void environment_system::update(render_scene_manager& scene_manager)
                     meta.prefilter_map = device.create_texture(
                         "Prefilter Map",
                         {
-                            .extent = {.width = 256, .height = 256},
+                            .extent = {.width = 256, .height = 256, .depth = 1},
                             .format = RHI_FORMAT_R11G11B10_FLOAT,
                             .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE |
                                      RHI_TEXTURE_CUBE,
-                            .level_count = rhi_get_level_count({.width = 256, .height = 256}),
+                            .level_count = rhi_get_level_count(256, 256),
                             .layer_count = 6,
                         });
                 }
@@ -377,7 +381,7 @@ void environment_system::update(render_scene_manager& scene_manager)
                     meta.transmittance_lut = device.create_texture(
                         "Transmittance LUT",
                         {
-                            .extent = {.width = 256, .height = 64},
+                            .extent = {.width = 256, .height = 64, .depth = 1},
                             .format = RHI_FORMAT_R11G11B10_FLOAT,
                             .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE,
                             .level_count = 1,
@@ -390,7 +394,7 @@ void environment_system::update(render_scene_manager& scene_manager)
                     meta.multi_scattering_lut = device.create_texture(
                         "Multi Scattering LUT",
                         {
-                            .extent = {.width = 32, .height = 32},
+                            .extent = {.width = 32, .height = 32, .depth = 1},
                             .format = RHI_FORMAT_R11G11B10_FLOAT,
                             .flags = RHI_TEXTURE_STORAGE | RHI_TEXTURE_SHADER_RESOURCE,
                             .level_count = 1,

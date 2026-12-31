@@ -14,7 +14,6 @@ class vk_layout_manager;
 class vk_parameter_manager;
 class vk_parameter;
 class vk_bindless_manager;
-class vk_framebuffer_manager;
 class vk_staging_uploader;
 class vk_deletion_queue;
 
@@ -62,11 +61,6 @@ public:
     vk_bindless_manager* get_bindless_manager() const noexcept
     {
         return m_bindless_manager.get();
-    }
-
-    vk_framebuffer_manager* get_framebuffer_manager() const noexcept
-    {
-        return m_framebuffer_manager.get();
     }
 
     vk_staging_uploader* get_staging_uploader() const noexcept
@@ -131,20 +125,27 @@ public:
         return m_vma_allocator;
     }
 
+    bool enable_debug_utils() const noexcept
+    {
+        return m_debug_messenger != VK_NULL_HANDLE;
+    }
+
 private:
     bool initialize_instance(std::span<rhi_extension*> extensions, vk_extension_registry& registry);
     bool initialize_physical_device(
         std::span<rhi_extension*> extensions,
         vk_extension_registry& registry);
-    void initialize_device(vk_extension_registry& registry);
-    void initialize_vma(vk_extension_registry& registry);
-    void initialize_descriptor_pool(bool bindless);
+    void initialize_device(const vk_extension_registry& registry);
+    void initialize_vma(const vk_extension_registry& registry);
+    void initialize_descriptor_pool(bool bindless, const vk_extension_registry& registry);
 
     VkInstance m_instance{VK_NULL_HANDLE};
     VkPhysicalDevice m_physical_device{VK_NULL_HANDLE};
     VkDevice m_device{VK_NULL_HANDLE};
 
     VkPhysicalDeviceProperties2 m_physical_device_properties;
+
+    bool m_enable_ray_tracing{false};
     VkPhysicalDeviceAccelerationStructurePropertiesKHR m_acceleration_structure_properties;
     VkPhysicalDeviceRayTracingPipelinePropertiesKHR m_ray_tracing_pipeline_properties;
 
@@ -154,7 +155,6 @@ private:
     std::unique_ptr<vk_layout_manager> m_layout_manager;
     std::unique_ptr<vk_parameter_manager> m_parameter_manager;
     std::unique_ptr<vk_bindless_manager> m_bindless_manager;
-    std::unique_ptr<vk_framebuffer_manager> m_framebuffer_manager;
 
     std::unique_ptr<vk_staging_uploader> m_staging_uploader;
 

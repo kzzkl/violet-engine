@@ -6,7 +6,7 @@ struct constant_data
 {
     uint vsm_buffer;
     uint physical_page_table;
-    uint invalidation_regions_buffer;
+    uint invalidation_regions;
     uint invalidation_region_count;
 };
 PushConstant(constant_data, constant);
@@ -22,7 +22,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
     uint physical_page_index = dtid.x;
 
     RWStructuredBuffer<uint4> physical_page_table = ResourceDescriptorHeap[constant.physical_page_table];
-    StructuredBuffer<float4> invalidation_bounds_buffer = ResourceDescriptorHeap[constant.invalidation_regions_buffer];
+    StructuredBuffer<float4> invalidation_regions = ResourceDescriptorHeap[constant.invalidation_regions];
     StructuredBuffer<vsm_data> vsms = ResourceDescriptorHeap[constant.vsm_buffer];
 
     vsm_physical_page physical_page;
@@ -47,7 +47,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
         uint load_index = batch_start + group_index;
         if (load_index < constant.invalidation_region_count)
         {
-            gs_spheres[group_index] = invalidation_bounds_buffer[load_index];
+            gs_spheres[group_index] = invalidation_regions[load_index];
         }
         GroupMemoryBarrierWithGroupSync();
 

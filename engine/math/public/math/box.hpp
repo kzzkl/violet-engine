@@ -12,7 +12,7 @@ struct box3
 {
     using value_type = T;
 
-    box3()
+    constexpr box3()
         : min{
               std::numeric_limits<value_type>::max(),
               std::numeric_limits<value_type>::max(),
@@ -23,6 +23,12 @@ struct box3
               std::numeric_limits<value_type>::lowest(),
               std::numeric_limits<value_type>::lowest(),
           }
+    {
+    }
+
+    constexpr box3(const vec3<T>& min, const vec3<T>& max)
+        : min(min),
+          max(max)
     {
     }
 

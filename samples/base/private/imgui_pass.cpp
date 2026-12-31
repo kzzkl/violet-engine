@@ -77,7 +77,7 @@ imgui_pass::imgui_pass()
     }
 }
 
-void imgui_pass::add(render_graph& graph, const parameter& parameter)
+void imgui_pass::add(render_graph& graph, const render_context& context, const parameter& parameter)
 {
     update_vertex();
 
@@ -96,10 +96,10 @@ void imgui_pass::add(render_graph& graph, const parameter& parameter)
             data.imgui_parameter = pass.add_parameter(imgui_vs::parameter);
             data.imgui_parameter->set_uniform(0, &m_constant, sizeof(draw_constant));
         },
-        [this](const pass_data& data, rdg_command& command)
+        [&context, this](const pass_data& data, rdg_command& command)
         {
-            command.set_viewport();
-            command.set_scissor();
+            command.set_viewport(context.get_viewport());
+            command.set_scissor(context.get_scissor_rects());
 
             auto& device = render_device::instance();
             auto& geometry = m_geometries[device.get_frame_resource_index()];
@@ -223,10 +223,10 @@ void imgui_pass::update_vertex()
 
             // Apply Scissor/clipping rectangle
             draw_call.scissor = {
-                .min_x = static_cast<std::uint32_t>(clip_min.x),
-                .min_y = static_cast<std::uint32_t>(clip_min.y),
-                .max_x = static_cast<std::uint32_t>(clip_max.x),
-                .max_y = static_cast<std::uint32_t>(clip_max.y),
+                .offset_x = static_cast<std::uint32_t>(clip_min.x),
+                .offset_y = static_cast<std::uint32_t>(clip_min.y),
+                .width = static_cast<std::uint32_t>(clip_max.x - clip_min.x),
+                .height = static_cast<std::uint32_t>(clip_max.y - clip_min.y),
             };
             m_draw_calls.push_back(draw_call);
         }

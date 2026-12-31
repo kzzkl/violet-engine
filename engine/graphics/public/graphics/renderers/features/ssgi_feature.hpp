@@ -30,6 +30,7 @@ private:
         rhi_extent extent = {
             .width = width / 2,
             .height = height / 2,
+            .depth = 1,
         };
 
         if (m_history == nullptr || m_history->get_extent() != extent)

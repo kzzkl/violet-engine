@@ -1,32 +1,8 @@
 #include "graphics/renderers/features/vsm_feature.hpp"
-#include "virtual_shadow_map/vsm_common.hpp"
 
 namespace violet
 {
-vsm_feature::vsm_feature()
-{
-    auto& device = render_device::instance();
-
-    struct lru_state_data
-    {
-        std::uint32_t head;
-        std::uint32_t tail;
-    };
-
-    m_lru_state = device.create_buffer(
-        "VSM LRU State",
-        {
-            .size = sizeof(lru_state_data) * 2,
-            .flags = RHI_BUFFER_STORAGE,
-        });
-
-    m_lru_buffer = device.create_buffer(
-        "VSM LRU",
-        {
-            .size = sizeof(std::uint32_t) * VSM_PHYSICAL_PAGE_TABLE_PAGE_COUNT * 2,
-            .flags = RHI_BUFFER_STORAGE,
-        });
-}
+vsm_feature::vsm_feature() = default;
 
 void vsm_feature::set_debug_info(bool enable)
 {

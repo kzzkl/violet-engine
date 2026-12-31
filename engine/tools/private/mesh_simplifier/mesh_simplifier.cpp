@@ -451,7 +451,7 @@ void mesh_simplifier::compact()
 
     std::uint32_t attribute_count = get_attribute_count();
 
-    std::vector<std::uint32_t> vertex_remap(m_positions.size());
+    m_vertex_remap.assign(m_positions.size(), 0xFFFFFFFF);
     std::uint32_t vertex_count = 0;
     for (std::uint32_t i = 0; i < m_positions.size(); ++i)
     {
@@ -463,7 +463,7 @@ void mesh_simplifier::compact()
                 m_attributes.data() + static_cast<size_t>(i * attribute_count),
                 sizeof(float) * attribute_count);
 
-            vertex_remap[i] = vertex_count;
+            m_vertex_remap[i] = vertex_count;
             ++vertex_count;
         }
     }
@@ -478,7 +478,7 @@ void mesh_simplifier::compact()
     {
         if ((m_corner_flags[corner] & CORNER_REMOVED) == 0)
         {
-            m_indexes[index_count] = vertex_remap[m_indexes[corner]];
+            m_indexes[index_count] = m_vertex_remap[m_indexes[corner]];
             ++index_count;
         }
     }

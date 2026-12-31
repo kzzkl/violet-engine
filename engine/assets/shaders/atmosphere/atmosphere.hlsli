@@ -305,3 +305,29 @@ float4 integrate_atmosphere(
 
     return float4(in_scatter, dot(throughput, 1.0 / 3.0));
 }
+
+float3 get_sun_transmittance(
+    float planet_radius,
+    float atmosphere_radius,
+    float3 position,
+    float3 sun_direction,
+    Texture2D<float3> transmittance_lut)
+{
+    position += float3(0.0, planet_radius, 0.0);
+    position.y = max(position.y, planet_radius + 1.0);
+
+    if (ray_sphere_intersection(position, -sun_direction, 0.0, planet_radius) > 0.0)
+    {
+        return 0.0;
+    }
+
+    float r = length(position);
+    float mu = -sun_direction.y;
+
+    float2 uv;
+    get_transmittance_lut_uv(planet_radius, atmosphere_radius, r, mu, uv);
+
+    SamplerState linear_clamp_sampler = get_linear_clamp_sampler();
+    float3 transmittance = transmittance_lut.SampleLevel(linear_clamp_sampler, uv, 0.0);
+    return transmittance;
+}

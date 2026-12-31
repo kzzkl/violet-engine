@@ -14,7 +14,7 @@ enum gbuffer_shader_variant_flag : shader_variant_flags
     SHADER_VARIANT_CLUSTER = 1 << SHADER_VARIANT_BUILTIN_FLAG_BITS,
 };
 
-struct material_pipeline_deferred : public material_raster_pipeline
+struct material_pipeline_deferred : public material_pipeline_raster
 {
     struct deferred_vs : public mesh_vs
     {
@@ -28,13 +28,12 @@ struct material_pipeline_deferred : public material_raster_pipeline
 
     rdg_raster_pipeline get_pipeline(
         std::span<const std::wstring> defines,
-        const material_render_state& render_state) const override
+        const material_render_state& render_state,
+        shader_variant_flags variant_flags) const override
     {
         auto& device = render_device::instance();
 
         std::vector<std::wstring> macros(defines.begin(), defines.end());
-
-        shader_variant_flags variant_flags = get_variant_flags();
 
         if (variant_flags & SHADER_VARIANT_OPACITY_CUTOFF)
         {
@@ -58,7 +57,7 @@ struct material_pipeline_deferred : public material_raster_pipeline
     }
 };
 
-struct material_pipeline_visibility : public material_raster_pipeline
+struct material_pipeline_visibility : public material_pipeline_raster
 {
     struct visibility_vs : public mesh_vs
     {
@@ -74,13 +73,12 @@ struct material_pipeline_visibility : public material_raster_pipeline
 
     rdg_raster_pipeline get_pipeline(
         std::span<const std::wstring> defines,
-        const material_render_state& render_state) const override
+        const material_render_state& render_state,
+        shader_variant_flags variant_flags) const override
     {
         auto& device = render_device::instance();
 
         std::vector<std::wstring> macros(defines.begin(), defines.end());
-
-        shader_variant_flags variant_flags = get_variant_flags();
 
         if (variant_flags & SHADER_VARIANT_OPACITY_CUTOFF)
         {
@@ -104,7 +102,7 @@ struct material_pipeline_visibility : public material_raster_pipeline
     }
 };
 
-struct material_pipeline_visibility_resolve : public material_resolve_pipeline
+struct material_pipeline_visibility_resolve : public material_pipeline_resolve
 {
     struct resolve_cs : public shader_cs
     {
@@ -128,7 +126,9 @@ struct material_pipeline_visibility_resolve : public material_resolve_pipeline
         };
     };
 
-    rdg_compute_pipeline get_pipeline(std::span<const std::wstring> defines) const override
+    rdg_compute_pipeline get_pipeline(
+        std::span<const std::wstring> defines,
+        shader_variant_flags variant_flags) const override
     {
         auto& device = render_device::instance();
 
@@ -194,7 +194,7 @@ struct visibility_sort_worklist_cs : public shader_cs
 };
 
 template <gbuffer_pass::debug_mode DebugMode>
-struct material_pipeline_debug : public material_raster_pipeline
+struct material_pipeline_debug : public material_pipeline_raster
 {
     struct debug_vs : public mesh_vs
     {
@@ -208,13 +208,12 @@ struct material_pipeline_debug : public material_raster_pipeline
 
     rdg_raster_pipeline get_pipeline(
         std::span<const std::wstring> defines,
-        const material_render_state& render_state) const override
+        const material_render_state& render_state,
+        shader_variant_flags variant_flags) const override
     {
         auto& device = render_device::instance();
 
         std::vector<std::wstring> macros(defines.begin(), defines.end());
-
-        shader_variant_flags variant_flags = get_variant_flags();
 
         if (variant_flags & SHADER_VARIANT_OPACITY_CUTOFF)
         {
@@ -242,14 +241,17 @@ struct material_pipeline_debug : public material_raster_pipeline
 };
 } // namespace
 
-void gbuffer_pass::add(render_graph& graph, const parameter& parameter)
+void gbuffer_pass::add(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     if (parameter.main_pass)
     {
         add_clear_pass(graph, parameter);
     }
 
-    const auto& mesh_module = graph.get_context().get_module<render_scene_mesh>();
+    const auto& mesh_module = context.get_module<render_scene_mesh>();
     if (!mesh_module.get_primary_batcher().has_surface(SURFACE_TYPE_OPAQUE))
     {
         return;
@@ -262,16 +264,16 @@ void gbuffer_pass::add(render_graph& graph, const parameter& parameter)
 
         if (parameter.use_visibility_rendering)
         {
-            add_visibility_pass(graph, parameter, load_op);
+            add_visibility_pass(graph, context, parameter, load_op);
         }
         else
         {
-            add_deferred_pass(graph, parameter, load_op);
+            add_deferred_pass(graph, context, parameter, load_op);
         }
     }
     else
     {
-        add_debug_pass(graph, parameter);
+        add_debug_pass(graph, context, parameter);
     }
 }
 
@@ -317,6 +319,7 @@ void gbuffer_pass::add_clear_pass(render_graph& graph, const parameter& paramete
 
 void gbuffer_pass::add_visibility_pass(
     render_graph& graph,
+    const render_context& context,
     const parameter& parameter,
     rhi_attachment_load_op load_op)
 {
@@ -373,13 +376,13 @@ void gbuffer_pass::add_visibility_pass(
             flags);
     };
 
-    graph.add_pass<mesh_pass>(mesh_parameter);
+    add_pass<mesh_pass>(graph, context, mesh_parameter);
 
-    add_material_classify_pass(graph);
-    add_material_resolve_pass(graph, parameter);
+    add_material_classify_pass(graph, context);
+    add_material_resolve_pass(graph, context, parameter);
 }
 
-void gbuffer_pass::add_material_classify_pass(render_graph& graph)
+void gbuffer_pass::add_material_classify_pass(render_graph& graph, const render_context& context)
 {
     rdg_scope scope(graph, "Material Classify");
 
@@ -476,7 +479,7 @@ void gbuffer_pass::add_material_classify_pass(render_graph& graph)
             data.sort_dispatch_buffer =
                 pass.add_buffer_uav(sort_dispatch_buffer, RHI_PIPELINE_STAGE_COMPUTE);
         },
-        [](const build_data& data, rdg_command& command)
+        [&context](const build_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -492,16 +495,18 @@ void gbuffer_pass::add_material_classify_pass(render_graph& graph)
                     .sort_dispatch_buffer = data.sort_dispatch_buffer.get_bindless(),
                 });
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_SCENE);
+            command.set_parameter(1, context.get_scene_parameter());
 
             auto extent = data.visibility_buffer.get_extent();
             command.dispatch_2d(extent.width, extent.height, tile_size, tile_size);
         });
 
-    graph.add_pass<scan_pass>({
-        .buffer = m_material_offset_buffer,
-        .size = material_count,
-    });
+    add_pass<scan_pass>(
+        graph,
+        {
+            .buffer = m_material_offset_buffer,
+            .size = material_count,
+        });
 
     m_worklist_buffer = graph.add_buffer(
         "Worklist Buffer",
@@ -557,7 +562,10 @@ void gbuffer_pass::add_material_classify_pass(render_graph& graph)
         });
 }
 
-void gbuffer_pass::add_material_resolve_pass(render_graph& graph, const parameter& parameter)
+void gbuffer_pass::add_material_resolve_pass(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     struct pass_data
     {
@@ -570,8 +578,7 @@ void gbuffer_pass::add_material_resolve_pass(render_graph& graph, const paramete
         rdg_buffer_ref dispatch_buffer;
     };
 
-    const auto& primary_batcher =
-        graph.get_context().get_module<render_scene_mesh>().get_primary_batcher();
+    const auto& primary_batcher = context.get_module<render_scene_mesh>().get_primary_batcher();
 
     for (render_id resolve_id : primary_batcher.get_resolve_ids())
     {
@@ -599,7 +606,7 @@ void gbuffer_pass::add_material_resolve_pass(render_graph& graph, const paramete
                     RHI_PIPELINE_STAGE_DRAW_INDIRECT,
                     RHI_ACCESS_INDIRECT_COMMAND_READ);
             },
-            [resolve_id](const pass_data& data, rdg_command& command)
+            [&context, resolve_id](const pass_data& data, rdg_command& command)
             {
                 auto& device = render_device::instance();
 
@@ -621,8 +628,8 @@ void gbuffer_pass::add_material_resolve_pass(render_graph& graph, const paramete
 
                 command.set_constant(constant);
                 command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-                command.set_parameter(1, RDG_PARAMETER_SCENE);
-                command.set_parameter(2, RDG_PARAMETER_CAMERA);
+                command.set_parameter(1, context.get_scene_parameter());
+                command.set_parameter(2, context.get_camera_parameter());
                 command.dispatch_indirect(
                     data.dispatch_buffer.get_rhi(),
                     resolve_id * sizeof(shader::dispatch_command));
@@ -632,6 +639,7 @@ void gbuffer_pass::add_material_resolve_pass(render_graph& graph, const paramete
 
 void gbuffer_pass::add_deferred_pass(
     render_graph& graph,
+    const render_context& context,
     const parameter& parameter,
     rhi_attachment_load_op load_op)
 {
@@ -683,10 +691,13 @@ void gbuffer_pass::add_deferred_pass(
             flags);
     };
 
-    graph.add_pass<mesh_pass>(mesh_parameter);
+    add_pass<mesh_pass>(graph, context, mesh_parameter);
 }
 
-void gbuffer_pass::add_debug_pass(render_graph& graph, const parameter& parameter)
+void gbuffer_pass::add_debug_pass(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     rdg_scope scope(graph, "Debug Pass");
 
@@ -759,6 +770,6 @@ void gbuffer_pass::add_debug_pass(render_graph& graph, const parameter& paramete
         break;
     }
 
-    graph.add_pass<mesh_pass>(mesh_parameter);
+    add_pass<mesh_pass>(graph, context, mesh_parameter);
 }
 } // namespace violet

@@ -1,4 +1,5 @@
 add_library(violet-rhi STATIC
+    private/null/null_rhi.cpp
     private/rhi.cpp)
 add_library(violet::rhi ALIAS violet-rhi)
 
@@ -20,12 +21,10 @@ if (VIOLET_ENABLE_VULKAN)
             private/vulkan/vk_command.cpp
             private/vulkan/vk_context.cpp
             private/vulkan/vk_deletion_queue.cpp
-            private/vulkan/vk_framebuffer.cpp
             private/vulkan/vk_layout.cpp
             private/vulkan/vk_parameter.cpp
             private/vulkan/vk_pipeline.cpp
             private/vulkan/vk_query.cpp
-            private/vulkan/vk_render_pass.cpp
             private/vulkan/vk_resource.cpp
             private/vulkan/vk_rhi.cpp
             private/vulkan/vk_staging_uploader.cpp

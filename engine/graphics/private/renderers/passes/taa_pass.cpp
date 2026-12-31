@@ -24,13 +24,13 @@ struct taa_cs : public shader_cs
 };
 } // namespace
 
-void taa_pass::add(render_graph& graph, const parameter& parameter)
+void taa_pass::add(render_graph& graph, const render_context& context, const parameter& parameter)
 {
     rdg_scope scope(graph, "TAA");
 
     if (parameter.history_valid)
     {
-        resolve(graph, parameter);
+        resolve(graph, context, parameter);
     }
 
     rhi_texture_region region = {
@@ -38,15 +38,20 @@ void taa_pass::add(render_graph& graph, const parameter& parameter)
         .layer_count = 1,
     };
 
-    graph.add_pass<blit_pass>({
-        .src = parameter.current_render_target,
-        .src_region = region,
-        .dst = parameter.history_render_target,
-        .dst_region = region,
-    });
+    add_pass<blit_pass>(
+        graph,
+        {
+            .src = parameter.current_render_target,
+            .src_region = region,
+            .dst = parameter.history_render_target,
+            .dst_region = region,
+        });
 }
 
-void taa_pass::resolve(render_graph& graph, const parameter& parameter)
+void taa_pass::resolve(
+    render_graph& graph,
+    const render_context& context,
+    const parameter& parameter)
 {
     struct pass_data
     {
@@ -78,7 +83,7 @@ void taa_pass::resolve(render_graph& graph, const parameter& parameter)
                 data.motion_vector.reset();
             }
         },
-        [](const pass_data& data, rdg_command& command)
+        [&context](const pass_data& data, rdg_command& command)
         {
             auto& device = render_device::instance();
 
@@ -102,7 +107,7 @@ void taa_pass::resolve(render_graph& graph, const parameter& parameter)
             });
             command.set_constant(constant);
             command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-            command.set_parameter(1, RDG_PARAMETER_CAMERA);
+            command.set_parameter(1, context.get_camera_parameter());
 
             rhi_extent extent = data.current_render_target.get_texture()->get_extent();
             command.dispatch_2d(extent.width, extent.height);

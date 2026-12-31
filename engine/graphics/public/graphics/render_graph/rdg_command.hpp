@@ -9,18 +9,21 @@ namespace violet
 enum rdg_parameter_type : std::uint8_t
 {
     RDG_PARAMETER_BINDLESS,
-    RDG_PARAMETER_SCENE,
-    RDG_PARAMETER_CAMERA,
 };
 
 class render_context;
 class rdg_command
 {
 public:
-    rdg_command(rhi_command* command, const render_context* context);
+    rdg_command(rhi_command* command);
 
     void set_pipeline(const rdg_raster_pipeline& pipeline);
+    void set_pipeline(rhi_raster_pipeline* pipeline);
+
     void set_pipeline(const rdg_compute_pipeline& pipeline);
+    void set_pipeline(rhi_compute_pipeline* pipeline);
+
+    void set_pipeline(rhi_ray_tracing_pipeline* pipeline);
 
     void set_parameter(std::uint32_t index, rdg_parameter_type type)
     {
@@ -43,14 +46,12 @@ public:
         m_command->set_constant(data, size, offset);
     }
 
-    void set_viewport();
     void set_viewport(const rhi_viewport& viewport)
     {
         m_command->set_viewport(viewport);
     }
 
-    void set_scissor();
-    void set_scissor(std::span<const rhi_scissor_rect> rects)
+    void set_scissor(std::span<const rhi_rect> rects)
     {
         m_command->set_scissor(rects.data(), static_cast<std::uint32_t>(rects.size()));
     }
@@ -167,6 +168,16 @@ public:
         m_command->dispatch_indirect(command_buffer, command_buffer_offset);
     }
 
+    void trace_rays(
+        const rhi_device_address_region* raygen_region,
+        const rhi_device_address_region* miss_region,
+        const rhi_device_address_region* hit_region,
+        const rhi_device_address_region* callable_region,
+        const rhi_extent& extent)
+    {
+        m_command->trace_rays(raygen_region, miss_region, hit_region, callable_region, extent);
+    }
+
     void clear_texture(
         rhi_texture* texture,
         const rhi_clear_value& clear_value,
@@ -214,14 +225,11 @@ public:
     }
 
 private:
-    rhi_render_pass* m_render_pass{nullptr};
-    std::uint32_t m_subpass_index{0};
-
     rhi_command* m_command;
 
-    const render_context* m_context;
+    std::array<rhi_parameter*, 1> m_built_in_parameters;
 
-    std::array<rhi_parameter*, 3> m_built_in_parameters;
+    std::array<rhi_format, rhi_constants::max_attachments> m_attachment_formats;
 
     friend class render_graph;
 };

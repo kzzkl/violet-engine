@@ -19,11 +19,18 @@ public:
 
     void set_uniform(std::uint32_t index, const void* data, std::size_t size, std::size_t offset)
         override;
+
     void set_srv(std::uint32_t index, rhi_texture_srv* srv, std::uint32_t offset) override;
     void set_srv(std::uint32_t index, rhi_buffer_srv* srv, std::uint32_t offset) override;
     void set_uav(std::uint32_t index, rhi_texture_uav* uav, std::uint32_t offset) override;
     void set_uav(std::uint32_t index, rhi_buffer_uav* uav, std::uint32_t offset) override;
+
     void set_sampler(std::uint32_t index, rhi_sampler* sampler, std::uint32_t offset) override;
+
+    void set_acceleration_structure(
+        std::uint32_t index,
+        rhi_acceleration_structure* acceleration_structure,
+        std::uint32_t offset) override;
 
     bool sync();
 

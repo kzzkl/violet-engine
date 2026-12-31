@@ -65,13 +65,12 @@ surface_cache_manager::surface_cache_manager()
 
 render_id surface_cache_manager::add_surface_cache(
     geometry* geometry,
-    std::span<std::pair<std::uint32_t, material*>> materials)
+    std::span<material* const> materials)
 {
     surface_cache_key key = {
         .geometry = geometry,
-        .materials =
-            std::vector<std::pair<std::uint32_t, material*>>(materials.begin(), materials.end()),
     };
+    key.materials.assign(materials.begin(), materials.end());
 
     auto iter = m_surface_cache_map.find(key);
     if (iter != m_surface_cache_map.end())
@@ -192,9 +191,8 @@ render_id surface_cache_manager::add_surface_cache(
 
     m_render_queue.push_back({
         .surface_cache_id = surface_cache_id,
-        .geometry = geometry,
-        .materials =
-            std::vector<std::pair<std::uint32_t, material*>>(materials.begin(), materials.end()),
+        .geometry = key.geometry,
+        .materials = key.materials,
         .faces = faces,
     });
 

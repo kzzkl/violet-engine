@@ -8,8 +8,8 @@ struct constant_data
     uint element_buffer;
     uint morph_vertex_buffer;
     uint weight_buffer;
+    uint weight_offset;
     uint padding0;
-    uint padding1;
 };
 PushConstant(constant_data, constant);
 
@@ -42,7 +42,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
     StructuredBuffer<morph_target_header> header_buffer = ResourceDescriptorHeap[constant.header_buffer];
     StructuredBuffer<morph_element> element_buffer = ResourceDescriptorHeap[constant.element_buffer];
 
-    StructuredBuffer<float4> weight_buffer = ResourceDescriptorHeap[constant.weight_buffer];
+    StructuredBuffer<float> weight_buffer = ResourceDescriptorHeap[constant.weight_buffer];
     RWStructuredBuffer<int> morph_vertex_buffer = ResourceDescriptorHeap[constant.morph_vertex_buffer];
 
     morph_target_header header = header_buffer[morph_target_index];
@@ -55,7 +55,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
     morph_element element = element_buffer[header.element_offset + morph_element_index];
 
     float3 position = (float3)(element.position + header.position_min) * constant.precision;
-    position *= weight_buffer[morph_target_index >> 2][morph_target_index & 3];
+    position *= weight_buffer[morph_target_index + constant.weight_offset];
 
     int3 p = (int3)(element.position + header.position_min);
 

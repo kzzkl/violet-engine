@@ -17,14 +17,8 @@ using mesh_flags = std::uint32_t;
 
 struct mesh_component
 {
-    struct section
-    {
-        std::uint32_t index;
-        material* material;
-    };
-
     geometry* geometry{nullptr};
-    std::vector<section> sections;
+    std::vector<material*> materials;
 
     mesh_flags flags{MESH_NONE};
 

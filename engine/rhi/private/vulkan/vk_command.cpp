@@ -3,7 +3,6 @@
 #include "vk_layout.hpp"
 #include "vk_pipeline.hpp"
 #include "vk_query.hpp"
-#include "vk_render_pass.hpp"
 #include "vk_resource.hpp"
 #include "vk_utils.hpp"
 #include <cassert>
@@ -12,7 +11,6 @@ namespace violet::vk
 {
 vk_command::vk_command(VkCommandBuffer command_buffer, vk_context* context) noexcept
     : m_command_buffer(command_buffer),
-      m_current_render_pass(VK_NULL_HANDLE),
       m_current_pipeline_layout(VK_NULL_HANDLE),
       m_context(context)
 {
@@ -20,22 +18,79 @@ vk_command::vk_command(VkCommandBuffer command_buffer, vk_context* context) noex
 
 vk_command::~vk_command() {}
 
-void vk_command::begin_render_pass(
-    rhi_render_pass* render_pass,
-    const rhi_attachment* attachments,
-    std::uint32_t attachment_count,
-    const rhi_extent& render_area)
+void vk_command::begin_rendering(
+    const rhi_attachment* color_attachments,
+    std::uint32_t color_attachment_count,
+    const rhi_attachment* depth_attachment,
+    const rhi_rect& render_area)
 {
-    assert(m_current_render_pass == nullptr);
+    std::vector<VkRenderingAttachmentInfo> attachments(
+        color_attachment_count + (depth_attachment ? 1 : 0));
 
-    m_current_render_pass = static_cast<vk_render_pass*>(render_pass);
-    m_current_render_pass->begin(m_command_buffer, attachments, attachment_count, render_area);
+    VkRenderingInfo rendering_info = {
+        .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+        .renderArea =
+            {
+                .offset =
+                    {
+                        .x = static_cast<std::int32_t>(render_area.offset_x),
+                        .y = static_cast<std::int32_t>(render_area.offset_y),
+                    },
+                .extent =
+                    {
+                        .width = render_area.width,
+                        .height = render_area.height,
+                    },
+            },
+        .layerCount = 1,
+        .colorAttachmentCount = color_attachment_count,
+        .pColorAttachments = color_attachment_count == 0 ? nullptr : attachments.data(),
+        .pDepthAttachment = depth_attachment == nullptr ? nullptr : &attachments.back(),
+    };
+
+    for (std::uint32_t i = 0; i < color_attachment_count; ++i)
+    {
+        auto& attachment = attachments[i];
+        const auto& color_attachment = color_attachments[i];
+
+        attachment = {
+            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+            .imageView = static_cast<vk_texture_rtv*>(color_attachment.rtv)->get_image_view(),
+            .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .loadOp = vk_utils::map_load_op(color_attachment.load_op),
+            .storeOp = vk_utils::map_store_op(color_attachment.store_op),
+        };
+
+        std::memcpy(
+            attachment.clearValue.color.float32,
+            color_attachment.clear_value.color.float32,
+            4 * sizeof(float));
+    }
+
+    if (depth_attachment != nullptr)
+    {
+        auto& attachment = attachments.back();
+
+        attachment = {
+            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+            .imageView = static_cast<vk_texture_dsv*>(depth_attachment->dsv)->get_image_view(),
+            .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            .loadOp = vk_utils::map_load_op(depth_attachment->load_op),
+            .storeOp = vk_utils::map_store_op(depth_attachment->store_op),
+        };
+
+        attachment.clearValue.depthStencil.depth =
+            depth_attachment->clear_value.depth_stencil.depth;
+        attachment.clearValue.depthStencil.stencil =
+            depth_attachment->clear_value.depth_stencil.stencil;
+    }
+
+    vkCmdBeginRendering(m_command_buffer, &rendering_info);
 }
 
-void vk_command::end_render_pass()
+void vk_command::end_rendering()
 {
-    m_current_render_pass->end(m_command_buffer);
-    m_current_render_pass = nullptr;
+    vkCmdEndRendering(m_command_buffer);
 }
 
 void vk_command::set_pipeline(rhi_raster_pipeline* raster_pipeline)
@@ -66,6 +121,24 @@ void vk_command::set_pipeline(rhi_compute_pipeline* compute_pipeline)
     m_current_pipeline_layout = pipeline->get_pipeline_layout();
     m_current_pipeline = pipeline->get_pipeline();
     m_current_bind_point = VK_PIPELINE_BIND_POINT_COMPUTE;
+}
+
+void vk_command::set_pipeline(rhi_ray_tracing_pipeline* ray_tracing_pipeline)
+{
+    auto* pipeline = static_cast<vk_ray_tracing_pipeline*>(ray_tracing_pipeline);
+    if (m_current_pipeline == pipeline->get_pipeline())
+    {
+        return;
+    }
+
+    vkCmdBindPipeline(
+        m_command_buffer,
+        VK_PIPELINE_BIND_POINT_RAY_TRACING_KHR,
+        pipeline->get_pipeline());
+
+    m_current_pipeline_layout = pipeline->get_pipeline_layout();
+    m_current_pipeline = pipeline->get_pipeline();
+    m_current_bind_point = VK_PIPELINE_BIND_POINT_RAY_TRACING_KHR;
 }
 
 void vk_command::set_parameter(std::uint32_t index, rhi_parameter* parameter)
@@ -103,11 +176,12 @@ void vk_command::set_viewport(const rhi_viewport& viewport)
         .width = viewport.width,
         .height = -viewport.height,
         .minDepth = viewport.min_depth,
-        .maxDepth = viewport.max_depth};
+        .maxDepth = viewport.max_depth,
+    };
     vkCmdSetViewport(m_command_buffer, 0, 1, &vp);
 }
 
-void vk_command::set_scissor(const rhi_scissor_rect* rects, std::uint32_t rect_count)
+void vk_command::set_scissor(const rhi_rect* rects, std::uint32_t rect_count)
 {
     std::vector<VkRect2D> scissors;
     for (std::uint32_t i = 0; i < rect_count; ++i)
@@ -115,13 +189,15 @@ void vk_command::set_scissor(const rhi_scissor_rect* rects, std::uint32_t rect_c
         VkRect2D rect = {
             .offset =
                 {
-                    .x = static_cast<std::int32_t>(rects[i].min_x),
-                    .y = static_cast<std::int32_t>(rects[i].min_y),
+                    .x = static_cast<std::int32_t>(rects[i].offset_x),
+                    .y = static_cast<std::int32_t>(rects[i].offset_y),
                 },
-            .extent = {
-                .width = rects[i].max_x - rects[i].min_x,
-                .height = rects[i].max_y - rects[i].min_y,
-            }};
+            .extent =
+                {
+                    .width = rects[i].width,
+                    .height = rects[i].height,
+                },
+        };
         scissors.push_back(rect);
     }
     vkCmdSetScissor(m_command_buffer, 0, rect_count, scissors.data());
@@ -226,6 +302,62 @@ void vk_command::dispatch_indirect(rhi_buffer* command_buffer, std::size_t comma
         m_command_buffer,
         static_cast<vk_buffer*>(command_buffer)->get_buffer(),
         command_buffer_offset);
+}
+
+void vk_command::trace_rays(
+    const rhi_device_address_region* raygen_region,
+    const rhi_device_address_region* miss_region,
+    const rhi_device_address_region* hit_region,
+    const rhi_device_address_region* callable_region,
+    const rhi_extent& extent)
+{
+    std::array<VkStridedDeviceAddressRegionKHR, 4> regions;
+
+    if (raygen_region != nullptr)
+    {
+        regions[0] = {
+            .deviceAddress = raygen_region->device_address,
+            .stride = raygen_region->stride,
+            .size = raygen_region->size,
+        };
+    }
+
+    if (miss_region != nullptr)
+    {
+        regions[1] = {
+            .deviceAddress = miss_region->device_address,
+            .stride = miss_region->stride,
+            .size = miss_region->size,
+        };
+    }
+
+    if (hit_region != nullptr)
+    {
+        regions[2] = {
+            .deviceAddress = hit_region->device_address,
+            .stride = hit_region->stride,
+            .size = hit_region->size,
+        };
+    }
+
+    if (callable_region != nullptr)
+    {
+        regions[3] = {
+            .deviceAddress = callable_region->device_address,
+            .stride = callable_region->stride,
+            .size = callable_region->size,
+        };
+    }
+
+    vkCmdTraceRaysKHR(
+        m_command_buffer,
+        raygen_region == nullptr ? nullptr : regions.data(),
+        miss_region == nullptr ? nullptr : regions.data() + 1,
+        hit_region == nullptr ? nullptr : regions.data() + 2,
+        callable_region == nullptr ? nullptr : regions.data() + 3,
+        extent.width,
+        extent.height,
+        extent.depth);
 }
 
 void vk_command::set_pipeline_barrier(
@@ -522,15 +654,15 @@ void vk_command::copy_buffer_to_texture(
                 },
             .imageOffset =
                 {
-                    texture_region.offset_x,
-                    texture_region.offset_y,
-                    texture_region.offset_z,
+                    .x = texture_region.offset_x,
+                    .y = texture_region.offset_y,
+                    .z = texture_region.offset_z,
                 },
             .imageExtent =
                 {
-                    texture_region.extent.width,
-                    texture_region.extent.height,
-                    texture_region.extent.depth,
+                    .width = texture_region.extent.width,
+                    .height = texture_region.extent.height,
+                    .depth = texture_region.extent.depth,
                 },
         };
     }
@@ -559,9 +691,31 @@ void vk_command::write_timestamp(
         index);
 }
 
+void vk_command::begin_label(const char* label)
+{
+    if (m_context->enable_debug_utils())
+    {
+        VkDebugUtilsLabelEXT info = {
+            .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT,
+            .pNext = nullptr,
+            .pLabelName = label,
+            .color = {1.0f, 1.0f, 1.0f, 1.0f},
+        };
+
+        vkCmdBeginDebugUtilsLabelEXT(m_command_buffer, &info);
+    }
+}
+
+void vk_command::end_label()
+{
+    if (m_context->enable_debug_utils())
+    {
+        vkCmdEndDebugUtilsLabelEXT(m_command_buffer);
+    }
+}
+
 void vk_command::reset()
 {
-    m_current_render_pass = VK_NULL_HANDLE;
     m_current_pipeline = VK_NULL_HANDLE;
     m_current_pipeline_layout = nullptr;
     vk_check(vkResetCommandBuffer(m_command_buffer, 0));
@@ -630,7 +784,7 @@ vk_command* vk_graphics_queue::allocate_command()
     return command;
 }
 
-void vk_graphics_queue::execute(rhi_command_batch* batches, std::uint32_t batch_count)
+void vk_graphics_queue::execute(const rhi_command_batch* batches, std::uint32_t batch_count)
 {
     std::vector<VkSubmitInfo2> submit_infos(batch_count);
     std::vector<VkCommandBufferSubmitInfo> commands;

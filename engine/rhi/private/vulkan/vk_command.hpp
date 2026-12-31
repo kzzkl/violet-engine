@@ -20,20 +20,22 @@ public:
         return m_command_buffer;
     }
 
-    void begin_render_pass(
-        rhi_render_pass* render_pass,
-        const rhi_attachment* attachments,
-        std::uint32_t attachment_count,
-        const rhi_extent& render_area) override;
-    void end_render_pass() override;
+    void begin_rendering(
+        const rhi_attachment* color_attachments,
+        std::uint32_t color_attachment_count,
+        const rhi_attachment* depth_attachment,
+        const rhi_rect& render_area) override;
+    void end_rendering() override;
 
     void set_pipeline(rhi_raster_pipeline* raster_pipeline) override;
     void set_pipeline(rhi_compute_pipeline* compute_pipeline) override;
+    void set_pipeline(rhi_ray_tracing_pipeline* ray_tracing_pipeline) override;
+
     void set_parameter(std::uint32_t index, rhi_parameter* parameter) override;
     void set_constant(const void* data, std::size_t size, std::size_t offset) override;
 
     void set_viewport(const rhi_viewport& viewport) override;
-    void set_scissor(const rhi_scissor_rect* rects, std::uint32_t rect_count) override;
+    void set_scissor(const rhi_rect* rects, std::uint32_t rect_count) override;
 
     void set_vertex_buffers(rhi_buffer* const* vertex_buffers, std::uint32_t vertex_buffer_count)
         override;
@@ -65,6 +67,13 @@ public:
 
     void dispatch(std::uint32_t x, std::uint32_t y, std::uint32_t z) override;
     void dispatch_indirect(rhi_buffer* command_buffer, std::size_t command_buffer_offset) override;
+
+    void trace_rays(
+        const rhi_device_address_region* raygen_region,
+        const rhi_device_address_region* miss_region,
+        const rhi_device_address_region* hit_region,
+        const rhi_device_address_region* callable_region,
+        const rhi_extent& extent) override;
 
     void set_pipeline_barrier(
         const rhi_buffer_barrier* buffer_barriers,
@@ -108,34 +117,19 @@ public:
         const rhi_texture_region* dst_regions,
         std::size_t region_count) override;
 
-    void begin_label(const char* label) const
-    {
-        VkDebugUtilsLabelEXT info = {
-            .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT,
-            .pNext = nullptr,
-            .pLabelName = label,
-            .color = {1.0f, 1.0f, 1.0f, 1.0f},
-        };
-
-        vkCmdBeginDebugUtilsLabelEXT(m_command_buffer, &info);
-    }
-
-    void end_label() const
-    {
-        vkCmdEndDebugUtilsLabelEXT(m_command_buffer);
-    }
-
     void write_timestamp(
         rhi_query_pool* query_pool,
         std::uint32_t index,
         rhi_pipeline_stage_flag stage) override;
+
+    void begin_label(const char* label) override;
+    void end_label() override;
 
     void reset();
 
 private:
     VkCommandBuffer m_command_buffer;
 
-    vk_render_pass* m_current_render_pass;
     vk_pipeline_layout* m_current_pipeline_layout;
     VkPipeline m_current_pipeline;
     VkPipelineBindPoint m_current_bind_point;
@@ -151,7 +145,7 @@ public:
 
     vk_command* allocate_command();
 
-    void execute(rhi_command_batch* batches, std::uint32_t batch_count);
+    void execute(const rhi_command_batch* batches, std::uint32_t batch_count);
     void execute_sync(rhi_command* command);
 
     void begin_frame();

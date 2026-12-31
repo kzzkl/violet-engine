@@ -2,11 +2,28 @@
 
 #include "graphics/gpu_array.hpp"
 #include "graphics/render_scene/render_scene_module.hpp"
-#include "math/sphere.hpp"
 #include <array>
 
 namespace violet
 {
+struct vsm_resource
+{
+    rhi_buffer* vsm_buffer;
+    std::uint32_t vsm_count;
+    rhi_texture* vsm_hzb;
+
+    rhi_buffer* virtual_page_table;
+    rhi_buffer* physical_page_table;
+    rhi_texture* physical_shadow_map;
+
+    rhi_buffer* lru_state;
+    rhi_buffer* lru_buffer;
+    std::uint32_t curr_lru_index;
+    std::uint32_t prev_lru_index;
+
+    bool render_coarse_page;
+};
+
 class vsm_manager;
 class render_scene_shadow : public render_scene_module
 {
@@ -37,29 +54,9 @@ public:
         return m_clipmaps.get_buffer();
     }
 
-    rhi_buffer* get_vsm_buffer() const noexcept;
-
-    std::uint32_t get_vsm_count() const noexcept;
-
-    rhi_texture* get_hzb() const noexcept;
-
-    rhi_buffer* get_virtual_page_table() const noexcept;
-
-    rhi_buffer* get_physical_page_table() const noexcept;
-
-    rhi_texture* get_physical_shadow_map() const noexcept;
-
-    rhi_buffer* get_invalidation_regions_buffer() const noexcept
-    {
-        return m_invalidation_regions.get_buffer();
-    }
-
-    std::uint32_t get_invalidation_region_count() const noexcept
-    {
-        return m_invalidation_regions.get_size();
-    }
-
     render_id get_vsm_id(render_id light_id, render_id camera_id = INVALID_RENDER_ID) const;
+
+    vsm_resource acquire_vsm_resource() const noexcept;
 
     rhi_parameter* get_shadow_render_parameter() const noexcept;
 
@@ -131,22 +128,6 @@ private:
 
     std::vector<render_id> m_added_lights;
     std::vector<render_id> m_removed_lights;
-
-    struct invalidation_region
-    {
-        struct field
-        {
-            static constexpr rhi_pipeline_stage_flags stages = RHI_PIPELINE_STAGE_COMPUTE;
-            static constexpr rhi_access_flags access = RHI_ACCESS_SHADER_READ;
-
-            vec4f data;
-        };
-
-        using fields = gpu_element_fields<field>;
-
-        sphere3f sphere;
-    };
-    gpu_append_array<invalidation_region> m_invalidation_regions;
 
     vsm_manager* m_vsm_manager;
 };

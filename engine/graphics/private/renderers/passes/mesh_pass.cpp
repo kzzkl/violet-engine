@@ -3,7 +3,7 @@
 
 namespace violet
 {
-void mesh_pass::add(render_graph& graph, const parameter& parameter)
+void mesh_pass::add(render_graph& graph, const render_context& context, const parameter& parameter)
 {
     struct pass_data
     {
@@ -16,8 +16,7 @@ void mesh_pass::add(render_graph& graph, const parameter& parameter)
         rdg_buffer_ref draw_counts;
     };
 
-    const auto& primary_batcher =
-        graph.get_context().get_module<render_scene_mesh>().get_primary_batcher();
+    const auto& primary_batcher = context.get_module<render_scene_mesh>().get_primary_batcher();
 
     graph.add_pass<pass_data>(
         "Mesh Pass",
@@ -71,14 +70,14 @@ void mesh_pass::add(render_graph& graph, const parameter& parameter)
                     pass.add_buffer_srv(parameter.cluster_draw_infos, RHI_PIPELINE_STAGE_VERTEX);
             }
         },
-        [&primary_batcher,
-         pipeline_selector =
-             parameter.pipeline_selector](const pass_data& data, rdg_command& command)
+        [&context, &primary_batcher, pipeline_selector = parameter.pipeline_selector](
+            const pass_data& data,
+            rdg_command& command)
         {
             bool first_batch = true;
 
-            command.set_viewport();
-            command.set_scissor();
+            command.set_viewport(context.get_viewport());
+            command.set_scissor(context.get_scissor_rects());
 
             for (const auto& pipeline_batch : primary_batcher.get_pipeline_batches())
             {
@@ -112,8 +111,8 @@ void mesh_pass::add(render_graph& graph, const parameter& parameter)
                 if (first_batch)
                 {
                     command.set_parameter(0, RDG_PARAMETER_BINDLESS);
-                    command.set_parameter(1, RDG_PARAMETER_SCENE);
-                    command.set_parameter(2, RDG_PARAMETER_CAMERA);
+                    command.set_parameter(1, context.get_scene_parameter());
+                    command.set_parameter(2, context.get_camera_parameter());
                     first_batch = false;
                 }
 

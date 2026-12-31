@@ -22,6 +22,12 @@ bool skinning_system::initialize(const dictionary& config)
     world.register_component<skeleton_component>();
     world.register_component<morph_component>();
 
+    auto& device = render_device::instance();
+    if (m_morph_weights.size() < device.get_frame_resource_count())
+    {
+        m_morph_weights.resize(device.get_frame_resource_count());
+    }
+
     return true;
 }
 
@@ -131,15 +137,16 @@ void skinning_system::update_skin()
                     auto& mesh_module = mesh_meta.scene->get_module<render_scene_mesh>();
 
                     mesh_module.set_mesh_geometry(
-                        mesh_meta.mesh,
+                        mesh_meta.mesh_id,
                         skinned_meta.skinned_geometry.get());
 
-                    for (std::uint32_t section_index = 0; section_index < mesh.sections.size();
+                    for (std::uint32_t section_index = 0;
+                         section_index < mesh.geometry->get_section_count();
                          ++section_index)
                     {
                         mesh_module.set_instance_geometry(
-                            mesh_meta.instances[section_index],
-                            mesh.sections[section_index].index);
+                            mesh_meta.instance_ids[section_index],
+                            section_index);
                     }
                 }
             },
@@ -252,13 +259,15 @@ void skinning_system::update_morph()
 
     m_morphing_queue.clear();
 
+    std::uint32_t weight_offset = 0;
+
     world.get_view().write<skinned_component_meta>().read<morph_component>().each(
-        [this](skinned_component_meta& skinned_meta, const morph_component& morph)
+        [&](skinned_component_meta& skinned_meta, const morph_component& morph)
         {
             morph_target_buffer* morph_target_buffer =
                 skinned_meta.original_geometry->get_morph()->get_morph_target_buffer();
 
-            if (morph_target_buffer == nullptr)
+            if (morph_target_buffer == nullptr || morph.weights.empty())
             {
                 return;
             }
@@ -267,10 +276,13 @@ void skinning_system::update_morph()
                 .morph_target_buffer = morph_target_buffer,
                 .weights = morph.weights.data(),
                 .weight_count = static_cast<std::uint32_t>(morph.weights.size()),
+                .weight_offset = weight_offset,
                 .morph_vertex_buffer =
                     skinned_meta.skinned_geometry->get_additional_buffer("morph"),
             };
             m_morphing_queue.push_back(data);
+
+            weight_offset += data.weight_count;
         });
 }
 
@@ -281,24 +293,51 @@ void skinning_system::morphing(render_graph& graph)
         return;
     }
 
+    std::uint32_t morph_weight_count =
+        m_morphing_queue.back().weight_offset + m_morphing_queue.back().weight_count;
+
+    auto& device = render_device::instance();
+    auto& morph_weight_buffer = m_morph_weights[device.get_frame_resource_index()];
+
+    if (morph_weight_buffer == nullptr ||
+        morph_weight_buffer->get_size() < morph_weight_count * sizeof(float))
+    {
+        morph_weight_buffer = device.create_buffer(
+            "Morph Weights",
+            {
+                .size = math::next_power_of_two(
+                    morph_weight_count * static_cast<std::uint32_t>(sizeof(float))),
+                .flags = RHI_BUFFER_STORAGE | RHI_BUFFER_HOST_VISIBLE,
+            });
+    }
+
+    auto* morph_weight_ptr = static_cast<float*>(morph_weight_buffer->get_buffer_pointer());
+    for (const auto& morphing_data : m_morphing_queue)
+    {
+        std::memcpy(
+            morph_weight_ptr + morphing_data.weight_offset,
+            morphing_data.weights,
+            morphing_data.weight_count * sizeof(float));
+    }
+
     graph.add_pass(
         "Morphing",
-        RDG_PASS_COMPUTE,
-        [&](rdg_command& command)
+        [this, morph_weight = morph_weight_buffer.get()](rdg_command& command)
         {
             auto& device = render_device::instance();
 
             command.set_pipeline({
                 .compute_shader = device.get_shader<morphing_cs>(),
             });
-            command.set_parameter(0, device.get_bindless_parameter());
+            command.set_parameter(0, RDG_PARAMETER_BINDLESS);
 
             for (const auto& morphing_data : m_morphing_queue)
             {
                 morphing_data.morph_target_buffer->update_morph(
                     command.get_rhi(),
                     morphing_data.morph_vertex_buffer,
-                    std::span(morphing_data.weights, morphing_data.weight_count));
+                    morph_weight,
+                    morphing_data.weight_offset);
             }
         });
 }
@@ -312,7 +351,6 @@ void skinning_system::skinning(render_graph& graph)
 
     graph.add_pass(
         "Skinning",
-        RDG_PASS_COMPUTE,
         [&](rdg_command& command)
         {
             // auto& device = render_device::instance();

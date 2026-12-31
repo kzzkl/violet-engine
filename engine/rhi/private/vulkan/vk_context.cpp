@@ -3,7 +3,6 @@
 #include "rhi/vulkan/rhi_vulkan.hpp"
 #include "vk_bindless.hpp"
 #include "vk_command.hpp"
-#include "vk_framebuffer.hpp"
 #include "vk_layout.hpp"
 #include "vk_parameter.hpp"
 #include "vk_staging_uploader.hpp"
@@ -53,7 +52,6 @@ vk_context::~vk_context()
     m_layout_manager = nullptr;
     m_parameter_manager = nullptr;
     m_bindless_manager = nullptr;
-    m_framebuffer_manager = nullptr;
     m_staging_uploader = nullptr;
     m_deletion_queue = nullptr;
 
@@ -90,14 +88,13 @@ bool vk_context::initialize(const rhi_desc& desc)
 
     initialize_device(registry);
     initialize_vma(registry);
-    initialize_descriptor_pool(true);
+    initialize_descriptor_pool(true, registry);
 
     m_deletion_queue = std::make_unique<vk_deletion_queue>(this);
 
     m_layout_manager = std::make_unique<vk_layout_manager>(this);
     m_parameter_manager = std::make_unique<vk_parameter_manager>(this);
     m_bindless_manager = std::make_unique<vk_bindless_manager>(this);
-    m_framebuffer_manager = std::make_unique<vk_framebuffer_manager>(this);
 
     m_staging_uploader = std::make_unique<vk_staging_uploader>(10 * 1024 * 1024, this);
 
@@ -412,7 +409,7 @@ bool vk_context::initialize_physical_device(
     return m_physical_device != VK_NULL_HANDLE;
 }
 
-void vk_context::initialize_device(vk_extension_registry& registry)
+void vk_context::initialize_device(const vk_extension_registry& registry)
 {
     std::uint32_t queue_family_count = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(m_physical_device, &queue_family_count, nullptr);
@@ -471,7 +468,7 @@ void vk_context::initialize_device(vk_extension_registry& registry)
     m_graphics_queue = std::make_unique<vk_graphics_queue>(graphics_queue_family_index, this);
 }
 
-void vk_context::initialize_vma(vk_extension_registry& registry)
+void vk_context::initialize_vma(const vk_extension_registry& registry)
 {
     VmaVulkanFunctions vulkan_functions = {};
     vulkan_functions.vkGetInstanceProcAddr = vkGetInstanceProcAddr;
@@ -525,7 +522,7 @@ void vk_context::initialize_vma(vk_extension_registry& registry)
     vk_check(vmaCreateAllocator(&allocator_info, &m_vma_allocator));
 }
 
-void vk_context::initialize_descriptor_pool(bool bindless)
+void vk_context::initialize_descriptor_pool(bool bindless, const vk_extension_registry& registry)
 {
     std::vector<VkDescriptorPoolSize> pool_size = {
         {.type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, .descriptorCount = 1024},
@@ -535,6 +532,17 @@ void vk_context::initialize_descriptor_pool(bool bindless)
         {.type = VK_DESCRIPTOR_TYPE_SAMPLER, .descriptorCount = 1024},
         {.type = VK_DESCRIPTOR_TYPE_MUTABLE_EXT, .descriptorCount = 65536},
     };
+
+    const auto* ray_tracing_pipeline_features =
+        registry.m_requested_features.get<VkPhysicalDeviceRayTracingPipelineFeaturesKHR>();
+    if (ray_tracing_pipeline_features != nullptr &&
+        ray_tracing_pipeline_features->rayTracingPipeline)
+    {
+        pool_size.push_back({
+            .type = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
+            .descriptorCount = 128,
+        });
+    }
 
     VkDescriptorPoolCreateInfo pool_info = {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,

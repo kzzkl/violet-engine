@@ -109,7 +109,7 @@ void material_manager::release_resolve(render_id resolve_id)
     m_resolve_map.erase(key);
 
     std::erase_if(
-        m_material_resolve_pipelines,
+        m_resolve_pipelines,
         [resolve_id](const auto& pipeline)
         {
             return pipeline.first.shader_id == resolve_id;
@@ -134,9 +134,9 @@ render_id material_manager::acquire_shader(render_id resolve_id, const material_
     }
 
     shader_info entry = {
-        .resolve_id = resolve_id,
-        .reference_count = 0,
         .shader = shader,
+        .reference_count = 0,
+        .resolve_id = resolve_id,
     };
 
     render_id shader_id = m_shader_allocator.allocate();
@@ -152,6 +152,8 @@ render_id material_manager::acquire_shader(render_id resolve_id, const material_
     m_shader_map.emplace(key, shader_id);
 
     ++m_resolves[resolve_id].reference_count;
+
+    m_ray_tracing_dirty = true;
 
     return shader_id;
 }
@@ -175,7 +177,7 @@ void material_manager::release_shader(render_id shader_id)
     m_shader_map.erase(key);
 
     std::erase_if(
-        m_material_raster_pipelines,
+        m_raster_pipelines,
         [shader_id](const auto& pipeline)
         {
             return pipeline.first.shader_id == shader_id;
@@ -184,6 +186,8 @@ void material_manager::release_shader(render_id shader_id)
     shader_entry = {};
 
     m_shader_allocator.free(shader_id);
+
+    m_ray_tracing_dirty = true;
 
     release_resolve(key.resolve_id);
 }
@@ -276,28 +280,43 @@ shading_model* material_manager::get_shading_model(render_id shading_model_id) c
 
 void material_manager::upload(gpu_buffer_uploader& uploader)
 {
-    if (m_dirty_materials.empty())
+    if (!m_dirty_materials.empty())
     {
-        return;
+        for (auto& [material_id, dirty_flags] : m_dirty_materials[0])
+        {
+            auto* material = m_materials[material_id].material;
+            if (material != nullptr)
+            {
+                dirty_flags = material->get_dirty_flags();
+                material->update();
+            }
+        }
+
+        std::swap(m_dirty_materials[0], m_dirty_materials[1]);
+        m_dirty_materials[0].clear();
+
+        m_material_buffer->upload(
+            uploader,
+            RHI_PIPELINE_STAGE_VERTEX | RHI_PIPELINE_STAGE_FRAGMENT | RHI_PIPELINE_STAGE_COMPUTE,
+            RHI_ACCESS_SHADER_READ);
     }
 
-    for (auto& [material_id, dirty_flags] : m_dirty_materials[0])
+    if (m_ray_tracing_dirty)
     {
-        auto* material = m_materials[material_id].material;
-        if (material != nullptr)
+        m_ray_tracing_pipelines.clear();
+        m_ray_tracing_dirty = false;
+
+        // Ray tracing pipelines put the ray generation and miss shaders in groups 0 and 1.
+        std::uint32_t group_offset = 2;
+        for (auto& shader : m_shaders)
         {
-            dirty_flags = material->get_dirty_flags();
-            material->update();
+            if (shader.reference_count != 0)
+            {
+                shader.ray_tracing_group_index = group_offset;
+                ++group_offset;
+            }
         }
     }
-
-    std::swap(m_dirty_materials[0], m_dirty_materials[1]);
-    m_dirty_materials[0].clear();
-
-    m_material_buffer->upload(
-        uploader,
-        RHI_PIPELINE_STAGE_VERTEX | RHI_PIPELINE_STAGE_FRAGMENT | RHI_PIPELINE_STAGE_COMPUTE,
-        RHI_ACCESS_SHADER_READ);
 }
 
 void material_manager::update_constant(material_id material_id, const void* data, std::size_t size)

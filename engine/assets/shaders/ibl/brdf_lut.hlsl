@@ -32,14 +32,14 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
         float2 xi = hammersley(i, sample_count);
         float3 H = importance_sample_ggx(xi, N, roughness);
         float3 L = reflect(-V, H);
-        
+
         float NdotL = saturate(L.z);
         float NdotH = saturate(H.z);
         float VdotH = saturate(dot(V, H));
 
         if (NdotL > 0.0)
         {
-            float g = g_smith(N, V, L, roughness);
+            float g = g_smith(NdotV, NdotL, roughness);
             float g_vis = (g * VdotH) / (NdotH * NdotV);
             float fc = pow(1.0 - VdotH, 5.0);
 

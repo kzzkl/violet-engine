@@ -42,7 +42,7 @@ public:
         rdg_texture* debug_output{nullptr};
     };
 
-    void add(render_graph& graph, const parameter& parameter);
+    void add(render_graph& graph, const render_context& context, const parameter& parameter);
 
 private:
     static constexpr std::uint32_t tile_size = 16;
@@ -58,12 +58,14 @@ private:
     void add_tile_classify_pass(render_graph& graph, const parameter& parameter);
     void add_tile_shading_pass(
         render_graph& graph,
+        const render_context& context,
         const parameter& parameter,
         lighting_stage stage,
         std::uint32_t shadow_light_index = 0) const;
 
     void add_shadow_mask_pass(
         render_graph& graph,
+        const render_context& context,
         const parameter& parameter,
         std::uint32_t shadow_light_index);
 
