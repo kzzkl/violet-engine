@@ -185,6 +185,18 @@ public:
         return m_archetype->is_updated<T>(m_chunk_index, system_version);
     }
 
+    template <typename... Components>
+    [[nodiscard]] bool all_updated(std::uint32_t system_version) const
+    {
+        return (is_updated<Components>(system_version) && ...);
+    }
+
+    template <typename... Components>
+    [[nodiscard]] bool any_updated(std::uint32_t system_version) const
+    {
+        return (is_updated<Components>(system_version) || ...);
+    }
+
 private:
     archetype* m_archetype{nullptr};
     std::size_t m_chunk_index{0};

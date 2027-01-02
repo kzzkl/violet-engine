@@ -1,10 +1,10 @@
 #include "material.hlsli"
 
-float3 get_smooth_normal(mesh_vertex vertex, float3 smooth_normal)
+float3 get_smooth_normal(float3 normal, float4 tangent, float3 smooth_normal)
 {
-    float3 n = normalize(vertex.normal);
-    float3 t = normalize(vertex.tangent.xyz);
-    float3 b = normalize(cross(n, t) * vertex.tangent.w);
+    float3 n = normalize(normal);
+    float3 t = normalize(tangent.xyz);
+    float3 b = normalize(cross(n, t) * tangent.w);
     float3x3 tbn = transpose(float3x3(t, b, n));
 
     return normalize(mul(tbn, smooth_normal));
@@ -25,9 +25,9 @@ struct mmd_outline_material
     varying evaluate_varying(material_context context, mesh mesh)
     {
         float4 smooth_normal_and_outline = mesh.fetch_attribute<float4>(GEOMETRY_ATTRIBUTE_CUSTOM0);
-        float3 smooth_normal_ws = mul((float3x3)mesh.get_model_matrix(), get_smooth_normal(mesh.vertex, smooth_normal_and_outline.xyz));
+        float3 smooth_normal_ws = mul((float3x3)mesh.get_model_matrix(), get_smooth_normal(mesh.get_normal(), mesh.get_tangent(), smooth_normal_and_outline.xyz));
 
-        float4 position_ws = mul(mesh.get_model_matrix(), float4(mesh.vertex.position, 1.0));
+        float4 position_ws = mul(mesh.get_model_matrix(), float4(mesh.get_position(), 1.0));
         float4 position_vs = mul(context.camera.matrix_v, position_ws);
 
         // https://github.com/ColinLeung-NiloCat/UnityURPToonLitShaderExample/blob/master/NiloOutlineUtil.hlsl

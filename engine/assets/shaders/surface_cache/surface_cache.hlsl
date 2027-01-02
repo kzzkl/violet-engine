@@ -36,51 +36,18 @@ vs_output vs_main(uint vertex_id : SV_VertexID, uint cluster_id : SV_InstanceID)
     output.material_address = constant.material_address;
 
     mesh mesh;
-
-    mesh.data.matrix_m = float3x4(
+    mesh.matrix_m = float3x4(
         1, 0, 0, 0,
         0, 1, 0, 0,
         0, 0, 1, 0);
-
     mesh.material_address = constant.material_address;
 
 #ifdef SHADER_VARIANT_CLUSTER
     StructuredBuffer<cluster_data> clusters = ResourceDescriptorHeap[constant.cluster_buffer];
-    cluster_data cluster = clusters[cluster_id];
-
-    ByteAddressBuffer cluster_stream = ResourceDescriptorHeap[constant.cluster_stream];
-    cluster_stream_header cluster_header = cluster_stream.Load<cluster_stream_header>(cluster.stream_offset);
-
-    if (vertex_id >= cluster_header.index_count)
-    {
-        output.varying.position_cs = float4(0.0, 0.0, 0.0, 1.0);
-        return output;
-    }
-
-    [unroll]
-    for (uint i = 0; i < GEOMETRY_ATTRIBUTE_COUNT; ++i)
-    {
-        uint attribute_offset = cluster_header.get_attribute_offset((geometry_attribute)i);
-
-        mesh.attribute_offsets[i] = attribute_offset + cluster.stream_offset;
-        mesh.attribute_buffers[i] = attribute_offset == 0xFFFF ? 0xFFFFFFFF : constant.cluster_stream;
-    }
-
-    mesh.vertex_id = cluster_stream.Load<uint>(
-        cluster_header.get_index_offset() + cluster.stream_offset + vertex_id * sizeof(uint));
+    mesh.initialize_cluster(vertex_id, clusters[cluster_id].stream_offset, constant.cluster_stream);
 #else
     StructuredBuffer<section_data> sections = ResourceDescriptorHeap[constant.section_buffer];
-    section_data section = sections[constant.section_id];
-
-    [unroll]
-    for (uint i = 0; i < GEOMETRY_ATTRIBUTE_COUNT; ++i)
-    {
-        mesh.attribute_offsets[i] = section.get_attribute_offset(i);
-        mesh.attribute_buffers[i] =
-            section.is_attribute_valid(i) ? section.get_attribute_buffer(i) : 0xFFFFFFFF;
-    }
-
-    mesh.vertex_id = vertex_id;
+    mesh.initialize_section(vertex_id, sections[constant.section_id]);
 #endif
 
     material_data material = load_material<material_data>(constant.material_buffer, constant.material_address);

@@ -12,10 +12,13 @@ void rchit_main(inout hit_payload payload, in BuiltInTriangleIntersectionAttribu
     uint instance_id = InstanceID() + GeometryIndex();
     rt_instance instance = instances[instance_id];
 
-    StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];    
-    StructuredBuffer<section_data> sections = ResourceDescriptorHeap[scene.section_buffer];
-
-    mesh mesh = load_mesh(instance, attributes.barycentrics, PrimitiveIndex(), meshes, sections);
+    mesh mesh = mesh::load_ray_trace(
+        instance.mesh_id,
+        instance.section_id,
+        instance.material_address,
+        PrimitiveIndex(),
+        attributes.barycentrics,
+        scene);
 
     material_context context;
     context.camera = camera;
@@ -50,10 +53,13 @@ void rahit_main(inout hit_payload payload, in BuiltInTriangleIntersectionAttribu
         return;
     }
 
-    StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];    
-    StructuredBuffer<section_data> sections = ResourceDescriptorHeap[scene.section_buffer];
-
-    mesh mesh = load_mesh(instance, attributes.barycentrics, PrimitiveIndex(), meshes, sections);
+    mesh mesh = mesh::load_ray_trace(
+        instance.mesh_id,
+        instance.section_id,
+        instance.material_address,
+        PrimitiveIndex(),
+        attributes.barycentrics,
+        scene);
 
     material_context context;
     context.camera = camera;

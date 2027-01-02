@@ -118,7 +118,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
             trace_color = lerp(sky, scene, hit.is_hit ? 1.0 : 0.0);
         }
 
-        color += trace_color;
+        color += clamp(trace_color, 0.0, 5.0);
     }
 
     color /= constant.sample_count;

@@ -10,7 +10,7 @@ public:
     float min_ev{-8.0f};
     float max_ev{4.0f};
 
-    float exposure_bias{0.0f};
+    float exposure_bias{0.5f};
     float center_weight{0.8f};
 
     float low_percent{0.1f};

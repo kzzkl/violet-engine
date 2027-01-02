@@ -19,7 +19,7 @@ struct debug_drawer
 
         float4x4 matrix_m = mesh.get_model_matrix();
 
-        float3 position = mesh.fetch_attribute<float3>(GEOMETRY_ATTRIBUTE_POSITION);
+        float3 position = mesh.get_position();
         varying.position_ws = mul(matrix_m, float4(position, 1.0)).xyz;
         varying.position_cs = mul(context.camera.matrix_vp, float4(varying.position_ws, 1.0));
         varying.normal_ws = float3(0.0, 0.0, 1.0);

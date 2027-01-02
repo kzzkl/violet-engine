@@ -77,34 +77,24 @@ enum geometry_attribute
 
 struct section_data
 {
-    uint attributes[GEOMETRY_ATTRIBUTE_COUNT];
+    uint attribute_offsets[GEOMETRY_ATTRIBUTE_COUNT];
     uint index_offset;
     uint index_count;
     uint cluster_root;
     uint vertex_buffer;
     float3 bounds_center;
-    uint source_buffer;
-    float3 bounds_extent;
     uint index_buffer;
+    float3 bounds_extent;
+    uint vertex_offset;
 
     bool is_attribute_valid(uint attribute)
     {
-        return attributes[attribute] != 0xFFFFFFFF;
-    }
-
-    bool is_attribute_shared(uint attribute)
-    {
-        return attributes[attribute] & 1;
+        return attribute_offsets[attribute] != 0xFFFFFFFF;
     }
 
     uint get_attribute_offset(uint attribute)
     {
-        return attributes[attribute] >> 1;
-    }
-
-    uint get_attribute_buffer(uint attribute)
-    {
-        return is_attribute_shared(attribute) ? source_buffer : vertex_buffer;
+        return attribute_offsets[attribute];
     }
 
     bool is_clustered()
@@ -123,7 +113,7 @@ struct mesh_data
     float scale;
     uint flags;
     uint prev_matrix_m;
-    uint padding0;
+    uint deform_id;
 
     float4 transform_position(float3 position)
     {
@@ -169,6 +159,7 @@ struct scene_data
     uint section_buffer;
     uint cluster_buffer;
     uint cluster_stream;
+    uint deform_buffer;
 };
 
 static const uint CAMERA_PERSPECTIVE = 0;
@@ -207,6 +198,14 @@ struct camera_data
     float texel_size_inv;
     uint padding0;
     uint padding1;
+};
+
+struct deform_data
+{
+    uint attribute_offsets[GEOMETRY_ATTRIBUTE_COUNT];
+    uint attribute_mask;
+    uint vertex_buffer;
+    uint prev_position_offset;
 };
 
 SamplerState get_point_repeat_sampler()

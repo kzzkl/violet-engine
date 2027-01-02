@@ -1,10 +1,10 @@
-#include "graphics/morph_target.hpp"
+#include "graphics/morph_deformer.hpp"
 #include "math/math.hpp"
 #include <limits>
 
 namespace violet
 {
-morph_target_buffer::morph_target::morph_target(const std::vector<morph_element>& elements)
+morph_deformer::morph_target::morph_target(const std::vector<morph_element>& elements)
     : m_elements(elements)
 {
     m_position_min = std::numeric_limits<float>::max();
@@ -16,13 +16,13 @@ morph_target_buffer::morph_target::morph_target(const std::vector<morph_element>
     }
 }
 
-void morph_target_buffer::add_morph_target(const std::vector<morph_element>& elements)
+void morph_deformer::add_morph_target(const std::vector<morph_element>& elements)
 {
     m_morph_targets.emplace_back(elements);
     m_dirty = true;
 }
 
-void morph_target_buffer::update_morph(
+void morph_deformer::update_morph(
     rhi_command* command,
     rhi_buffer* morph_vertex_buffer,
     rhi_buffer* weight_buffer,
@@ -75,7 +75,7 @@ void morph_target_buffer::update_morph(
     command->set_pipeline_barrier(&barrier, 1, nullptr, 0);
 }
 
-void morph_target_buffer::update_morph_data()
+void morph_deformer::update_morph_data()
 {
     if (!m_dirty || m_morph_targets.empty())
     {

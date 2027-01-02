@@ -5,6 +5,7 @@
 #include "graphics/render_scene/render_scene.hpp"
 #include "graphics/render_scene/render_scene_mesh.hpp"
 #include "graphics/render_scene/render_scene_sdf.hpp"
+#include "render_scene/render_scene_deform.hpp"
 
 namespace violet
 {
@@ -14,6 +15,7 @@ public:
     mesh_component_meta() = default;
 
     mesh_component_meta(const mesh_component_meta&) = delete;
+
     mesh_component_meta(mesh_component_meta&& other) noexcept
         : scene(other.scene),
           mesh_id(other.mesh_id)
@@ -39,6 +41,11 @@ public:
         if (sdf_mesh_id != INVALID_RENDER_ID)
         {
             scene->get_module<render_scene_sdf>().remove_mesh(sdf_mesh_id);
+        }
+
+        if (deform_id != INVALID_RENDER_ID)
+        {
+            scene->get_module<render_scene_deform>().remove_deform(deform_id);
         }
     }
 
@@ -78,6 +85,8 @@ public:
 
     render_id rt_mesh_id{INVALID_RENDER_ID};
     render_id sdf_mesh_id{INVALID_RENDER_ID};
+
+    render_id deform_id{INVALID_RENDER_ID};
 };
 
 template <>

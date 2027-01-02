@@ -105,6 +105,7 @@ struct shader
         std::uint32_t section_buffer;
         std::uint32_t cluster_buffer;
         std::uint32_t cluster_stream;
+        std::uint32_t deform_buffer;
 
         bool operator==(const scene_data& other) const = default;
     };

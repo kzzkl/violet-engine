@@ -32,12 +32,14 @@ gf2_varying gf2_evaluate_varying(material_context context, mesh mesh)
 
     float4x4 matrix_m = mesh.get_model_matrix();
 
-    varying.position_ws = mul(matrix_m, float4(mesh.vertex.position, 1.0)).xyz;
+    varying.position_ws = mul(matrix_m, float4(mesh.get_position(), 1.0)).xyz;
     varying.position_cs = mul(context.camera.matrix_vp, float4(varying.position_ws, 1.0));
-    varying.normal_ws = mul((float3x3)matrix_m, mesh.vertex.normal);
-    varying.tangent_ws = mul(matrix_m, mesh.vertex.tangent);
-    varying.bitangent_ws = normalize(cross(varying.normal_ws, varying.tangent_ws.xyz) * mesh.vertex.tangent.w);
-    varying.uv = mesh.vertex.uv;
+    varying.normal_ws = mul((float3x3)matrix_m, mesh.get_normal());
+
+    float4 tangent = mesh.get_tangent();
+    varying.tangent_ws = mul(matrix_m, tangent);
+    varying.bitangent_ws = normalize(cross(varying.normal_ws, varying.tangent_ws.xyz) * tangent.w);
+    varying.uv = mesh.get_uv();
     varying.uv2 = mesh.fetch_attribute<float4>(GEOMETRY_ATTRIBUTE_CUSTOM1);
 
     return varying;

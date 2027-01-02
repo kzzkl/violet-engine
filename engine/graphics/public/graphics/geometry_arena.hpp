@@ -3,6 +3,7 @@
 #include "common/allocator.hpp"
 #include "common/utility.hpp"
 #include "graphics/render_device.hpp"
+#include "math/math.hpp"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -203,8 +204,17 @@ private:
 
 struct geometry_arena_allocation
 {
-    std::uint32_t allocation{UINT32_MAX}; // bits 0-6: arena index, bits 7-31: allocation index
-    std::uint32_t offset;
+    static constexpr std::uint32_t dedicated_arena = 0x7F;
+
+    // bits 0-6: arena index (0x7F = dedicated), bits 7-31: allocation index
+    std::uint32_t allocation{UINT32_MAX};
+    std::uint32_t offset{0};
+
+    bool is_dedicated() const noexcept
+    {
+        assert(*this);
+        return (allocation & 0x7F) == dedicated_arena;
+    }
 
     void reset() noexcept
     {
@@ -239,11 +249,13 @@ public:
         std::uint32_t arena_size,
         std::uint32_t arena_alignment,
         std::uint32_t max_arena_count,
-        rhi_buffer_flags buffer_flags = 0)
+        rhi_buffer_flags buffer_flags = 0,
+        bool allow_dedicated = false)
         : m_arena_size(arena_size),
           m_arena_alignment(arena_alignment),
           m_max_arena_count(max_arena_count),
-          m_buffer_flags(buffer_flags)
+          m_buffer_flags(buffer_flags),
+          m_allow_dedicated(allow_dedicated)
     {
         // geometry_allocation stores the arena index in 7 bits.
         assert(max_arena_count <= (1u << 7));
@@ -255,7 +267,12 @@ public:
     {
         if (size > m_max_allocation_size)
         {
-            return std::nullopt;
+            if (!m_allow_dedicated)
+            {
+                return std::nullopt;
+            }
+
+            return allocate_dedicated(size);
         }
 
         std::optional<allocation> allocation = std::nullopt;
@@ -329,6 +346,12 @@ public:
 
     void free(const geometry_arena_allocation& allocation)
     {
+        if (allocation.is_dedicated())
+        {
+            free_dedicated(allocation);
+            return;
+        }
+
         std::uint32_t arena = allocation.get_arena();
         std::uint32_t allocation_index = allocation.get_allocation_index();
 
@@ -340,10 +363,41 @@ public:
         m_free_allocations.push_back(allocation_index);
     }
 
-    rhi_buffer* get_arena_buffer(std::uint32_t arena) const
+    rhi_buffer* get_buffer(const geometry_arena_allocation& allocation) const
+    {
+        assert(allocation);
+
+        if (allocation.is_dedicated())
+        {
+            return m_dedicated_arenas[allocation.get_allocation_index()].get();
+        }
+
+        return get_buffer(allocation.get_arena());
+    }
+
+    rhi_buffer* get_buffer(std::uint32_t arena) const
     {
         assert(arena < m_buffers.size());
         return m_buffers[arena].get();
+    }
+
+    template <typename F>
+    void each_buffer(F&& fn)
+    {
+        for (auto& buffer : m_buffers)
+        {
+            fn(buffer.get());
+        }
+
+        for (auto& buffer : m_dedicated_arenas)
+        {
+            fn(buffer.get());
+        }
+    }
+
+    std::size_t get_buffer_count() const noexcept
+    {
+        return m_buffers.size() + m_dedicated_arenas.size();
     }
 
     bool is_empty() const noexcept
@@ -354,6 +408,34 @@ public:
 private:
     using allocator = Allocator;
     using allocation = Allocator::allocation;
+
+    geometry_arena_allocation allocate_dedicated(std::uint32_t size)
+    {
+        std::uint32_t index = m_dedicated_arena_allocator.allocate();
+        if (m_dedicated_arenas.size() <= index)
+        {
+            m_dedicated_arenas.resize(math::next_power_of_two(index));
+        }
+
+        m_dedicated_arenas[index] = render_device::instance().create_buffer(
+            m_name + " Dedicated " + std::to_string(index),
+            {
+                .size = size,
+                .flags = m_buffer_flags,
+            });
+
+        return geometry_arena_allocation{
+            .allocation = geometry_arena_allocation::dedicated_arena | index,
+        };
+    }
+
+    void free_dedicated(const geometry_arena_allocation& allocation)
+    {
+        std::uint32_t index = allocation.get_allocation_index();
+
+        m_dedicated_arenas[index] = nullptr;
+        m_dedicated_arena_allocator.free(index);
+    }
 
     std::vector<Allocator> m_allocators;
     std::vector<rhi_ptr<rhi_buffer>> m_buffers;
@@ -367,6 +449,11 @@ private:
     std::uint32_t m_max_allocation_size{0};
 
     rhi_buffer_flags m_buffer_flags{0};
+
+    std::vector<rhi_ptr<rhi_buffer>> m_dedicated_arenas;
+    index_allocator m_dedicated_arena_allocator;
+
+    bool m_allow_dedicated{false};
 
     std::string m_name{"Geometry"};
 };

@@ -103,10 +103,7 @@ private:
     struct geometry_info
     {
         geometry* geometry{nullptr};
-        geometry_id src_geometry_id{INVALID_RENDER_ID};
-
         std::array<geometry_arena_allocation, GEOMETRY_BUFFER_COUNT> arenas;
-        std::array<rhi_ptr<rhi_buffer>, GEOMETRY_BUFFER_COUNT> buffers;
     };
 
     struct section_data
@@ -119,16 +116,16 @@ private:
 
             static constexpr std::string_view name = "Section Buffer";
 
-            std::array<std::uint32_t, 8> attributes; // bit 0: shared flag, bits 1-32: offset
+            std::array<std::uint32_t, 8> attribute_offsets;
 
             std::uint32_t index_offset;
             std::uint32_t index_count;
             std::uint32_t cluster_root;
             std::uint32_t vertex_buffer;
             vec3f bounds_center;
-            std::uint32_t source_buffer;
-            vec3f bounds_extent;
             std::uint32_t index_buffer;
+            vec3f bounds_extent;
+            std::uint32_t padding;
         };
 
         using fields = gpu_element_fields<field>;

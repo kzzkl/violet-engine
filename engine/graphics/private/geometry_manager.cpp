@@ -25,21 +25,24 @@ geometry_manager::geometry_manager()
         128 * 1024 * 1024,
         16,
         64,
-        m_buffer_flags[GEOMETRY_BUFFER_MESH_VERTEX]);
+        m_buffer_flags[GEOMETRY_BUFFER_MESH_VERTEX],
+        true);
 
     m_mesh_index_pool = std::make_unique<geometry_arena_pool<slab_allocator>>(
         "Mesh Index",
         32 * 1024 * 1024,
         4,
         64,
-        m_buffer_flags[GEOMETRY_BUFFER_MESH_INDEX]);
+        m_buffer_flags[GEOMETRY_BUFFER_MESH_INDEX],
+        true);
 
     m_cluster_stream = std::make_unique<geometry_arena_pool<page_allocator>>(
         "Cluster Stream",
         1024 * 1024 * 1024,
         16,
         1,
-        m_buffer_flags[GEOMETRY_BUFFER_CLUSTER_STREAM]);
+        m_buffer_flags[GEOMETRY_BUFFER_CLUSTER_STREAM],
+        false);
 
     m_upload_stages = RHI_PIPELINE_STAGE_COMPUTE | RHI_PIPELINE_STAGE_VERTEX;
 
@@ -160,15 +163,6 @@ void geometry_manager::add_attribute(
     {
         geometry.arenas[type] = *allocation;
     }
-    else
-    {
-        geometry.buffers[type] = render_device::instance().create_buffer(
-            "Geometry Dedicated Buffer",
-            {
-                .size = size,
-                .flags = m_buffer_flags[type],
-            });
-    }
 }
 
 void geometry_manager::set_attribute(
@@ -194,14 +188,7 @@ rhi_buffer* geometry_manager::get_vertex_buffer(geometry_id geometry_id) const
 
     assert(!geometry.geometry->is_clustered());
 
-    if (geometry.buffers[GEOMETRY_BUFFER_MESH_VERTEX] != nullptr)
-    {
-        return geometry.buffers[GEOMETRY_BUFFER_MESH_VERTEX].get();
-    }
-
-    std::uint32_t arena = geometry.arenas[GEOMETRY_BUFFER_MESH_VERTEX].get_arena();
-
-    return m_mesh_vertex_pool->get_arena_buffer(arena);
+    return m_mesh_vertex_pool->get_buffer(geometry.arenas[GEOMETRY_BUFFER_MESH_VERTEX]);
 }
 
 rhi_buffer* geometry_manager::get_index_buffer(geometry_id geometry_id) const
@@ -210,14 +197,7 @@ rhi_buffer* geometry_manager::get_index_buffer(geometry_id geometry_id) const
 
     assert(!geometry.geometry->is_clustered());
 
-    if (geometry.buffers[GEOMETRY_BUFFER_MESH_INDEX] != nullptr)
-    {
-        return geometry.buffers[GEOMETRY_BUFFER_MESH_INDEX].get();
-    }
-
-    std::uint32_t arena = geometry.arenas[GEOMETRY_BUFFER_MESH_INDEX].get_arena();
-
-    return m_mesh_index_pool->get_arena_buffer(arena);
+    return m_mesh_index_pool->get_buffer(geometry.arenas[GEOMETRY_BUFFER_MESH_INDEX]);
 }
 
 std::uint32_t geometry_manager::get_vertex_buffer_offset(geometry_id geometry_id) const
@@ -225,11 +205,6 @@ std::uint32_t geometry_manager::get_vertex_buffer_offset(geometry_id geometry_id
     const auto& geometry = m_geometries[geometry_id.get_index()];
 
     assert(!geometry.geometry->is_clustered());
-
-    if (geometry.buffers[GEOMETRY_BUFFER_MESH_VERTEX] != nullptr)
-    {
-        return 0;
-    }
 
     return geometry.arenas[GEOMETRY_BUFFER_MESH_VERTEX].offset;
 }
@@ -239,11 +214,6 @@ std::uint32_t geometry_manager::get_index_buffer_offset(geometry_id geometry_id)
     const auto& geometry = m_geometries[geometry_id.get_index()];
 
     assert(!geometry.geometry->is_clustered());
-
-    if (geometry.buffers[GEOMETRY_BUFFER_MESH_INDEX] != nullptr)
-    {
-        return 0;
-    }
 
     return geometry.arenas[GEOMETRY_BUFFER_MESH_INDEX].offset;
 }
@@ -255,7 +225,7 @@ rhi_buffer* geometry_manager::get_cluster_stream() const
         return nullptr;
     }
 
-    return m_cluster_stream->get_arena_buffer(0);
+    return m_cluster_stream->get_buffer(0);
 }
 
 std::uint32_t geometry_manager::get_cluster_stream_offset(geometry_id geometry_id) const
@@ -359,45 +329,17 @@ void geometry_manager::upload(gpu_buffer_uploader& uploader)
 
                 field.vertex_buffer =
                     get_vertex_buffer(geometry->get_geometry_id())->get_srv()->get_bindless();
-                field.source_buffer =
-                    geometry->get_source() == nullptr ?
-                        0 :
-                        get_vertex_buffer(geometry->get_source()->get_geometry_id())
-                            ->get_srv()
-                            ->get_bindless();
                 field.index_buffer =
                     get_index_buffer(geometry->get_geometry_id())->get_srv()->get_bindless();
 
-                for (std::uint32_t i = 0; i < field.attributes.size(); ++i)
+                for (std::uint32_t i = 0; i < field.attribute_offsets.size(); ++i)
                 {
                     auto type = static_cast<geometry_attribute_type>(i);
 
-                    if (geometry->has_attribute(type))
-                    {
-                        std::uint32_t attribute_offset = 0;
-                        std::uint32_t shared = 0;
-
-                        if (geometry->is_attribute_shared(type))
-                        {
-                            attribute_offset = get_vertex_attribute_offset(
-                                geometry->get_source(),
-                                data.section_index,
-                                type);
-
-                            shared = 1;
-                        }
-                        else
-                        {
-                            attribute_offset =
-                                get_vertex_attribute_offset(geometry, data.section_index, type);
-                        }
-
-                        field.attributes[i] = (attribute_offset << 1) | shared;
-                    }
-                    else
-                    {
-                        field.attributes[i] = 0xFFFFFFFF;
-                    }
+                    field.attribute_offsets[i] =
+                        geometry->has_attribute(type) ?
+                            get_vertex_attribute_offset(geometry, data.section_index, type) :
+                            0xFFFFFFFF;
                 }
 
                 field.cluster_root = 0xFFFFFFFF;
@@ -558,7 +500,5 @@ void geometry_manager::remove_buffer(geometry_id geometry_id, geometry_buffer_ty
     }
 
     arena.reset();
-
-    geometry.buffers[type] = nullptr;
 }
 } // namespace violet

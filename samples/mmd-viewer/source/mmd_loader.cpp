@@ -11,10 +11,12 @@
 #include "components/skeleton_component.hpp"
 #include "components/skinned_component.hpp"
 #include "components/transform_component.hpp"
+#include "graphics/morph_deformer.hpp"
 #include "graphics/resources/ramp_texture.hpp"
 #include "math/matrix.hpp"
 #include "math/vector.hpp"
 #include "mmd_material.hpp"
+#include "mmd_skin_deformer.hpp"
 #include "tools/geometry_tool.hpp"
 #include "tools/texture_tool.hpp"
 #include "vmd.hpp"
@@ -24,11 +26,6 @@
 
 namespace violet
 {
-struct mmd_skinning_cs : public skinning_cs
-{
-    static constexpr std::string_view path = "assets/shaders/mmd_skinning.hlsl";
-};
-
 mmd_loader::mmd_loader(const std::vector<texture_2d*>& internal_toons)
     : m_internal_toons(internal_toons)
 {
@@ -102,11 +99,8 @@ std::optional<mmd_loader::scene_data> mmd_loader::load(
 
 void mmd_loader::load_mesh(scene_data& scene, world& world)
 {
-    auto tangents = geometry_tool::generate_tangents(
-        m_pmx.position,
-        m_pmx.normal,
-        m_pmx.uv,
-        m_pmx.indexes);
+    auto tangents =
+        geometry_tool::generate_tangents(m_pmx.position, m_pmx.normal, m_pmx.uv, m_pmx.indexes);
     assert(!tangents.empty());
 
     auto smooth_normals = geometry_tool::generate_smooth_normals(
@@ -125,38 +119,30 @@ void mmd_loader::load_mesh(scene_data& scene, world& world)
         smooth_normal_and_outline[i].w = m_pmx.outline[i];
     }
 
-    auto mesh_geometry = std::make_unique<geometry>();
-    mesh_geometry->set_positions(m_pmx.position);
-    mesh_geometry->set_normals(m_pmx.normal);
-    mesh_geometry->set_tangents(tangents);
-    mesh_geometry->set_uvs(m_pmx.uv);
-    mesh_geometry->set_custom(0, smooth_normal_and_outline);
+    geometry_builder geometry_builder;
+    geometry_builder.set_positions(m_pmx.position)
+        .set_normals(m_pmx.normal)
+        .set_tangents(tangents)
+        .set_uvs(m_pmx.uv)
+        .set_custom(0, smooth_normal_and_outline)
+        .set_indexes(m_pmx.indexes);
+
     for (std::size_t i = 0; i < m_pmx.add_uv.size(); ++i)
     {
-        mesh_geometry->set_custom(i + 1, m_pmx.add_uv[i]);
+        geometry_builder.set_custom(i + 1, m_pmx.add_uv[i]);
     }
 
-    mesh_geometry->set_additional_buffer(
-        "skin",
-        m_pmx.skin.data(),
-        m_pmx.skin.size() * sizeof(vec2u),
-        RHI_BUFFER_STORAGE);
-    mesh_geometry->set_additional_buffer(
-        "bdef",
-        m_pmx.bdef.data(),
-        m_pmx.bdef.size() * sizeof(pmx::bdef_data),
-        RHI_BUFFER_STORAGE);
-    if (!m_pmx.sdef.empty())
+    for (const auto& section : m_pmx.sections)
     {
-        mesh_geometry->set_additional_buffer(
-            "sdef",
-            m_pmx.sdef.data(),
-            m_pmx.sdef.size() * sizeof(pmx::sdef_data),
-            RHI_BUFFER_STORAGE);
+        geometry_builder.add_section({
+            .vertex_offset = 0,
+            .index_offset = static_cast<std::uint32_t>(section.index_offset),
+            .index_count = static_cast<std::uint32_t>(section.index_count),
+        });
     }
-    mesh_geometry->set_indexes(m_pmx.indexes);
 
-    scene.geometries.push_back(std::move(mesh_geometry));
+    auto mmd_geometry = std::make_unique<geometry>();
+    mmd_geometry->initialize(geometry_builder);
 
     for (const auto& texture : m_pmx.textures)
     {
@@ -172,7 +158,7 @@ void mmd_loader::load_mesh(scene_data& scene, world& world)
         {
             texture_data data_mipmap;
             texture_tool::generate_mipmaps(data, data_mipmap);
-            scene.textures.push_back(std::make_unique<texture_2d>(data_mipmap));
+            scene.textures.push_back(std::make_unique<texture_2d>("PMX Texture", data_mipmap));
         }
     }
 
@@ -231,36 +217,34 @@ void mmd_loader::load_mesh(scene_data& scene, world& world)
 
     // TODO: Update skinning mesh bounding box.
     root_mesh.flags = MESH_SKIP_FRUSTUM_CULL | MESH_SKIP_OCCLUSION_CULL;
-    root_mesh.geometry = scene.geometries[0].get();
+    root_mesh.geometry = mmd_geometry.get();
+
     for (const auto& section : m_pmx.sections)
     {
-        std::uint32_t section_index = root_mesh.geometry->add_section(
-            0,
-            static_cast<std::uint32_t>(section.index_offset),
-            static_cast<std::uint32_t>(section.index_count));
-
-        root_mesh.sections.push_back({
-            .index = section_index,
-            .material = scene.materials[section.material_index].get(),
-        });
+        root_mesh.materials.push_back(scene.materials[section.material_index].get());
     }
 
     for (std::uint32_t section_index = 0; section_index < m_pmx.sections.size(); ++section_index)
     {
         const auto& section = m_pmx.sections[section_index];
 
-        if (scene.outline_materials[section.material_index] != nullptr)
-        {
-            root_mesh.sections.push_back({
-                .index = section_index,
-                .material = scene.outline_materials[section.material_index].get(),
-            });
-        }
+        // if (scene.outline_materials[section.material_index] != nullptr)
+        // {
+        //     root_mesh.sections.push_back({
+        //         .index = section_index,
+        //         .material = scene.outline_materials[section.material_index].get(),
+        //     });
+        // }
     }
 
+    auto skin_deformer = std::make_unique<mmd_skin_deformer>(m_pmx);
+
     auto& root_skinned = world.get_component<skinned_component>(m_root);
-    root_skinned.inputs = {"skin", "bdef", "sdef", "morph"};
-    root_skinned.shader = render_device::instance().get_shader<mmd_skinning_cs>();
+    root_skinned.skeleton = m_root;
+    root_skinned.skin_deformer = skin_deformer.get();
+
+    scene.geometries.push_back(std::move(mmd_geometry));
+    scene.skin_deformers.push_back(std::move(skin_deformer));
 }
 
 void mmd_loader::load_bone(world& world)
@@ -346,9 +330,8 @@ void mmd_loader::load_bone(world& world)
     mmd_skeleton.sorted_bones.resize(m_bones.size());
     std::iota(mmd_skeleton.sorted_bones.begin(), mmd_skeleton.sorted_bones.end(), 0);
 
-    std::stable_sort(
-        mmd_skeleton.sorted_bones.begin(),
-        mmd_skeleton.sorted_bones.end(),
+    std::ranges::stable_sort(
+        mmd_skeleton.sorted_bones,
         [&](std::size_t a, std::size_t b) -> bool
         {
             return m_pmx.bones[a].layer < m_pmx.bones[b].layer;
@@ -410,7 +393,7 @@ void mmd_loader::load_morph(world& world)
 
         if (!morph_elements.empty())
         {
-            mesh.geometry->add_morph_target(pmx_morph.name_jp, morph_elements);
+            // mesh.geometry->get_morph()->add_morph_target(pmx_morph.name_jp, morph_elements);
         }
     }
 }
@@ -646,9 +629,8 @@ void mmd_loader::load_animation(world& world)
 
     for (auto& motion : mmd_animator.motions)
     {
-        std::sort(
-            motion.animation_keys.begin(),
-            motion.animation_keys.end(),
+        std::ranges::sort(
+            motion.animation_keys,
             [](const mmd_animation_key& a, const mmd_animation_key& b)
             {
                 return a.frame < b.frame;

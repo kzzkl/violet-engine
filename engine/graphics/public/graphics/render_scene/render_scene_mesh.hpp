@@ -17,6 +17,7 @@ public:
     void set_mesh_flags(render_id mesh_id, std::uint32_t flags);
     void set_mesh_matrix(render_id mesh_id, const mat4f& matrix_m, const vec3f& scale);
     void set_mesh_geometry(render_id mesh_id, geometry* geometry);
+    void set_mesh_deform(render_id mesh_id, std::uint32_t deform_id);
 
     render_id add_instance(render_id mesh_id);
     void remove_instance(render_id instance_id);
@@ -70,7 +71,7 @@ private:
             float scale;
             std::uint32_t flags;
             std::uint32_t prev_matrix_m;
-            std::uint32_t padding1;
+            std::uint32_t deform_id;
         };
 
         using fields = gpu_element_fields<field>;
@@ -79,6 +80,7 @@ private:
         float scale;
         std::uint32_t flags;
         std::uint32_t prev_matrix_m;
+        std::uint32_t deform_id{0xFFFFFFFF};
 
         std::vector<render_id> instances;
 

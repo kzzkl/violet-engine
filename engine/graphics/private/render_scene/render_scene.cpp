@@ -10,6 +10,7 @@
 #include "graphics/render_scene/render_scene_ray_tracing.hpp"
 #include "graphics/render_scene/render_scene_sdf.hpp"
 #include "graphics/render_scene/render_scene_shadow.hpp"
+#include "render_scene/render_scene_deform.hpp"
 
 namespace violet
 {
@@ -19,6 +20,7 @@ render_scene::render_scene(vsm_manager* vsm_manager)
 
     m_scene_parameter = device.create_parameter(shader::scene);
 
+    m_context.add_module<render_scene_deform>();
     m_context.add_module<render_scene_camera>();
     m_context.add_module<render_scene_mesh>();
     m_context.add_module<render_scene_light>();

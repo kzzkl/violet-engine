@@ -1,11 +1,13 @@
 #include "skinning_system.hpp"
-#include "components/mesh_component.hpp"
 #include "components/mesh_component_meta.hpp"
 #include "components/morph_component.hpp"
 #include "components/skeleton_component.hpp"
+#include "components/skeleton_component_meta.hpp"
 #include "components/skinned_component.hpp"
 #include "components/skinned_component_meta.hpp"
 #include "components/transform_component.hpp"
+#include "graphics/render_scene/render_scene_mesh.hpp"
+#include "render_scene/render_scene_deform.hpp"
 
 namespace violet
 {
@@ -20,6 +22,7 @@ bool skinning_system::initialize(const dictionary& config)
     world.register_component<skinned_component>();
     world.register_component<skinned_component_meta>();
     world.register_component<skeleton_component>();
+    world.register_component<skeleton_component_meta>();
     world.register_component<morph_component>();
 
     auto& device = render_device::instance();
@@ -31,165 +34,13 @@ bool skinning_system::initialize(const dictionary& config)
     return true;
 }
 
-void skinning_system::pre_update()
-{
-    auto& world = get_world();
-
-    world.get_view()
-        .read<mesh_component>()
-        .read<mesh_component_meta>()
-        .read<skinned_component>()
-        .write<skinned_component_meta>()
-        .each(
-            [](const mesh_component& mesh,
-               const mesh_component_meta& mesh_meta,
-               const skinned_component& skinned,
-               skinned_component_meta& skinned_meta)
-            {
-                // if (skinned_meta.skinned_geometry == nullptr)
-                // {
-                //     skinned_meta.skinned_geometry = std::make_unique<geometry>();
-                // }
-
-                // if (mesh.geometry != skinned_meta.original_geometry)
-                // {
-                //     skinned_meta.original_geometry = mesh.geometry;
-
-                //     geometry* original_geometry = skinned_meta.original_geometry;
-                //     geometry* skinned_geometry = skinned_meta.skinned_geometry.get();
-
-                //     skinned_geometry->set_positions(original_geometry->get_positions());
-                //     skinned_geometry->set_normals(original_geometry->get_normals());
-                //     skinned_geometry->set_tangents(original_geometry->get_tangents());
-                //     skinned_geometry->set_uvs_shared(original_geometry);
-
-                //     for (std::size_t i = 0; i < geometry::max_custom_attribute; ++i)
-                //     {
-                //         skinned_geometry->set_custom_shared(i, original_geometry);
-                //     }
-
-                //     skinned_geometry->set_indexes_shared(original_geometry);
-
-                //     if (original_geometry->get_morph()->get_morph_target_count() != 0)
-                //     {
-                //         skinned_geometry->set_additional_buffer(
-                //             "morph",
-                //             nullptr,
-                //             original_geometry->get_vertex_count() * sizeof(vec3f),
-                //             RHI_BUFFER_STORAGE | RHI_BUFFER_TRANSFER_DST);
-                //     }
-
-                //     skinned_geometry->clear_sections();
-                //     for (const auto& section : original_geometry->get_sections())
-                //     {
-                //         skinned_geometry->add_section(
-                //             section.vertex_offset,
-                //             section.index_offset,
-                //             section.index_count);
-                //     }
-                // }
-            },
-            [this](auto& view)
-            {
-                return view.template is_updated<skinned_component>(m_system_version);
-            });
-}
-
 void skinning_system::update()
 {
-    update_skin();
     update_skeleton();
+    update_skin();
     update_morph();
 
     m_system_version = get_world().get_version();
-}
-
-void skinning_system::record(render_graph& graph)
-{
-    if (m_morphing_queue.empty() && m_skinning_queue.empty())
-    {
-        return;
-    }
-
-    rdg_scope scope(graph, "skinning");
-
-    morphing(graph);
-    skinning(graph);
-}
-
-void skinning_system::update_skin()
-{
-    auto& world = get_world();
-
-    world.get_view()
-        .read<mesh_component>()
-        .read<mesh_component_meta>()
-        .read<skinned_component>()
-        .write<skinned_component_meta>()
-        .each(
-            [](const mesh_component& mesh,
-               const mesh_component_meta& mesh_meta,
-               const skinned_component& skinned,
-               skinned_component_meta& skinned_meta)
-            {
-                if (mesh_meta.scene != nullptr)
-                {
-                    auto& mesh_module = mesh_meta.scene->get_module<render_scene_mesh>();
-
-                    mesh_module.set_mesh_geometry(
-                        mesh_meta.mesh_id,
-                        skinned_meta.skinned_geometry.get());
-
-                    for (std::uint32_t section_index = 0;
-                         section_index < mesh.geometry->get_section_count();
-                         ++section_index)
-                    {
-                        mesh_module.set_instance_geometry(
-                            mesh_meta.instance_ids[section_index],
-                            section_index);
-                    }
-                }
-            },
-            [this](auto& view)
-            {
-                return view.template is_updated<skinned_component>(m_system_version);
-            });
-
-    m_skinning_queue.clear();
-
-    world.get_view().read<skinned_component>().read<skinned_component_meta>().each(
-        [this](const skinned_component& skinned, const skinned_component_meta& skinned_meta)
-        {
-            if (skinned_meta.bone_buffers.empty())
-            {
-                return;
-            }
-
-            skinning_data data = {
-                .shader = skinned.shader,
-                .vertex_count = skinned_meta.skinned_geometry->get_vertex_count(),
-                .skeleton = skinned_meta.bone_buffers[skinned_meta.current_index].get(),
-                .original_geometry = skinned_meta.original_geometry,
-                .skinned_geometry = skinned_meta.skinned_geometry.get(),
-            };
-
-            data.additional_buffers.reserve(skinned.inputs.size());
-            for (const auto& input : skinned.inputs)
-            {
-                if (input == "morph")
-                {
-                    data.additional_buffers.push_back(
-                        skinned_meta.skinned_geometry->get_additional_buffer(input));
-                }
-                else
-                {
-                    data.additional_buffers.push_back(
-                        skinned_meta.original_geometry->get_additional_buffer(input));
-                }
-            }
-
-            m_skinning_queue.push_back(data);
-        });
 }
 
 void skinning_system::update_skeleton()
@@ -199,44 +50,38 @@ void skinning_system::update_skeleton()
     world.get_view()
         .read<transform_world_component>()
         .read<skeleton_component>()
-        .write<skinned_component_meta>()
+        .write<mesh_component_meta>()
+        .write<skeleton_component_meta>()
         .each(
             [&world](
                 const transform_world_component& transform,
                 const skeleton_component& skeleton,
-                skinned_component_meta& skinned_meta)
+                mesh_component_meta& mesh_meta,
+                skeleton_component_meta& skeleton_meta)
             {
                 if (skeleton.bones.empty())
                 {
                     return;
                 }
 
-                if (skinned_meta.bone_buffers.empty())
+                auto& deform_module = mesh_meta.scene->get_module<render_scene_deform>();
+
+                if (skeleton_meta.skeleton_id == INVALID_RENDER_ID)
                 {
-                    auto& device = render_device::instance();
-
-                    std::size_t frame_resource_count = device.get_frame_resource_count();
-                    for (std::size_t i = 0; i < frame_resource_count; ++i)
-                    {
-                        skinned_meta.bone_buffers.emplace_back(
-                            std::make_unique<structured_buffer>(
-                                "Bone Buffer",
-                                sizeof(mat4f) * skeleton.bones.size(),
-                                RHI_BUFFER_STORAGE | RHI_BUFFER_HOST_VISIBLE));
-                    }
-
-                    skinned_meta.current_index = 0;
+                    skeleton_meta.skeleton_id = deform_module.add_skeleton();
                 }
-                else
+
+                if (skeleton.bones.size() != skeleton_meta.bone_count)
                 {
-                    skinned_meta.current_index =
-                        (skinned_meta.current_index + 1) % skinned_meta.bone_buffers.size();
+                    skeleton_meta.bone_count = static_cast<std::uint32_t>(skeleton.bones.size());
+                    deform_module.set_skeleton_bone_count(
+                        skeleton_meta.skeleton_id,
+                        skeleton_meta.bone_count);
                 }
 
                 mat4f_simd root_transform_inv = matrix::inverse(math::load(transform.matrix));
 
-                auto* buffer = static_cast<mat4f*>(
-                    skinned_meta.bone_buffers[skinned_meta.current_index]->get_buffer_pointer());
+                mat4f* bone_ptr = deform_module.get_skeleton_bones(skeleton_meta.skeleton_id);
                 for (const auto& bone : skeleton.bones)
                 {
                     const auto& bone_transform =
@@ -246,44 +91,101 @@ void skinning_system::update_skeleton()
                         matrix::mul(math::load(bone_transform.matrix), root_transform_inv);
                     bone_matrix = matrix::mul(math::load(bone.binding_pose_inv), bone_matrix);
 
-                    math::store(bone_matrix, *buffer);
-
-                    ++buffer;
+                    math::store(bone_matrix, *bone_ptr);
+                    ++bone_ptr;
                 }
             });
 }
 
-void skinning_system::update_morph()
+void skinning_system::update_skin()
 {
     auto& world = get_world();
 
-    m_morphing_queue.clear();
+    world.get_view()
+        .read<mesh_component>()
+        .read<skinned_component>()
+        .write<mesh_component_meta>()
+        .each(
+            [&](const mesh_component& mesh,
+                const skinned_component& skinned,
+                mesh_component_meta& mesh_meta)
+            {
+                if (mesh_meta.scene == nullptr || skinned.skin_deformer == nullptr ||
+                    skinned.skeleton == INVALID_ENTITY)
+                {
+                    return;
+                }
 
-    std::uint32_t weight_offset = 0;
+                auto& deform_module = mesh_meta.scene->get_module<render_scene_deform>();
 
-    world.get_view().write<skinned_component_meta>().read<morph_component>().each(
-        [&](skinned_component_meta& skinned_meta, const morph_component& morph)
+                if (mesh_meta.deform_id == INVALID_RENDER_ID)
+                {
+                    mesh_meta.deform_id = deform_module.add_deform(mesh_meta.mesh_id);
+                }
+
+                deform_module.set_deform_geometry(mesh_meta.deform_id, mesh.geometry);
+
+                const auto& skeleton_meta =
+                    world.get_component<const skeleton_component_meta>(skinned.skeleton);
+
+                deform_module.set_deform_skeleton(mesh_meta.deform_id, skeleton_meta.skeleton_id);
+
+                deform_module.set_skin_deformer(mesh_meta.deform_id, skinned.skin_deformer);
+
+                auto& mesh_module = mesh_meta.scene->get_module<render_scene_mesh>();
+                mesh_module.set_mesh_deform(mesh_meta.mesh_id, mesh_meta.deform_id);
+            },
+            [this](auto& view)
+            {
+                return view.template any_updated<mesh_component, skinned_component>(
+                    m_system_version);
+            });
+
+    world.get_view().read<skinned_component>().read<mesh_component_meta>().each(
+        [&](const skinned_component& skinned, const mesh_component_meta& mesh_meta)
         {
-            morph_target_buffer* morph_target_buffer =
-                skinned_meta.original_geometry->get_morph()->get_morph_target_buffer();
-
-            if (morph_target_buffer == nullptr || morph.weights.empty())
+            if (mesh_meta.scene == nullptr || skinned.skin_deformer == nullptr ||
+                skinned.skeleton == INVALID_ENTITY)
             {
                 return;
             }
 
-            morphing_data data = {
-                .morph_target_buffer = morph_target_buffer,
-                .weights = morph.weights.data(),
-                .weight_count = static_cast<std::uint32_t>(morph.weights.size()),
-                .weight_offset = weight_offset,
-                .morph_vertex_buffer =
-                    skinned_meta.skinned_geometry->get_additional_buffer("morph"),
-            };
-            m_morphing_queue.push_back(data);
-
-            weight_offset += data.weight_count;
+            auto& deform_module = mesh_meta.scene->get_module<render_scene_deform>();
+            deform_module.add_skinning_task(mesh_meta.deform_id, skinned.reset_history);
         });
+}
+
+void skinning_system::update_morph()
+{
+    // auto& world = get_world();
+
+    // m_morphing_queue.clear();
+
+    // std::uint32_t weight_offset = 0;
+
+    // world.get_view().write<skinned_component_meta>().read<morph_component>().each(
+    //     [&](skinned_component_meta& skinned_meta, const morph_component& morph)
+    //     {
+    //         morph_target_buffer* morph_target_buffer =
+    //             skinned_meta.original_geometry->get_morph()->get_morph_target_buffer();
+
+    //         if (morph_target_buffer == nullptr || morph.weights.empty())
+    //         {
+    //             return;
+    //         }
+
+    //         morphing_data data = {
+    //             .morph_target_buffer = morph_target_buffer,
+    //             .weights = morph.weights.data(),
+    //             .weight_count = static_cast<std::uint32_t>(morph.weights.size()),
+    //             .weight_offset = weight_offset,
+    //             .morph_vertex_buffer =
+    //                 skinned_meta.skinned_geometry->get_additional_buffer("morph"),
+    //         };
+    //         m_morphing_queue.push_back(data);
+
+    //         weight_offset += data.weight_count;
+    //     });
 }
 
 void skinning_system::morphing(render_graph& graph)
@@ -333,7 +235,7 @@ void skinning_system::morphing(render_graph& graph)
 
             for (const auto& morphing_data : m_morphing_queue)
             {
-                morphing_data.morph_target_buffer->update_morph(
+                morphing_data.morph_deformer->update_morph(
                     command.get_rhi(),
                     morphing_data.morph_vertex_buffer,
                     morph_weight,

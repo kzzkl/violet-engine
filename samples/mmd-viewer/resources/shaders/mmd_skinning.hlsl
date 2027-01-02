@@ -2,14 +2,16 @@
 
 struct constant_data
 {
-    uint position_input_address;
-    uint normal_input_address;
-    uint tangent_input_address;
-    uint position_output_address;
-    uint normal_output_address;
-    uint tangent_output_address;
-    uint vertex_buffer;
-    uint skeleton;
+    uint src_buffer;
+    uint src_position_offset;
+    uint src_normal_offset;
+    uint src_tangent_offset;
+    uint dst_buffer;
+    uint dst_position_offset;
+    uint dst_normal_offset;
+    uint dst_tangent_offset;
+    uint bone_buffer;
+    uint bone_offset;
     uint skin;
     uint bdef;
     uint sdef;
@@ -122,19 +124,20 @@ float4 matrix_to_quaternion(float4x4 m)
     return q * 0.5f / sqrt(t);
 }
 
+[shader("compute")]
 [numthreads(64, 1, 1)]
 void cs_main(uint3 dtid : SV_DispatchThreadID)
 {
-    RWByteAddressBuffer vertex_buffer = ResourceDescriptorHeap[constant.vertex_buffer];
+    ByteAddressBuffer src_buffer = ResourceDescriptorHeap[constant.src_buffer];
 
     StructuredBuffer<uint2> skin = ResourceDescriptorHeap[constant.skin];
-    StructuredBuffer<float4x4> skeleton = ResourceDescriptorHeap[constant.skeleton];
+    StructuredBuffer<float4x4> bones = ResourceDescriptorHeap[constant.bone_buffer];
 
     uint vertex_index = dtid.x;
 
-    float3 position = vertex_buffer.Load<float3>(constant.position_input_address + vertex_index * sizeof(float3));
-    float3 normal = vertex_buffer.Load<float3>(constant.normal_input_address + vertex_index * sizeof(float3));
-    float4 tangent = vertex_buffer.Load<float4>(constant.tangent_input_address + vertex_index * sizeof(float4));
+    float3 position = src_buffer.Load<float3>(constant.src_position_offset + vertex_index * sizeof(float3));
+    float3 normal = src_buffer.Load<float3>(constant.src_normal_offset + vertex_index * sizeof(float3));
+    float4 tangent = src_buffer.Load<float4>(constant.src_tangent_offset + vertex_index * sizeof(float4));
 
     if (constant.morph != 0)
     {
@@ -151,7 +154,7 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
         float4x4 m = 0.0;
         for (int i = 0; i < 4; ++i)
         {
-            m += bdef[skin_index].weight[i] * skeleton[bdef[skin_index].index[i]];
+            m += bdef[skin_index].weight[i] * bones[bdef[skin_index].index[i] + constant.bone_offset];
         }
 
         position = mul(m, float4(position, 1.0)).xyz;
@@ -162,8 +165,8 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
     {
         StructuredBuffer<sdef_data> sdef = ResourceDescriptorHeap[constant.sdef];
 
-        float4x4 m0 = skeleton[sdef[skin_index].index[0]];
-        float4x4 m1 = skeleton[sdef[skin_index].index[1]];
+        float4x4 m0 = bones[sdef[skin_index].index[0] + constant.bone_offset];
+        float4x4 m1 = bones[sdef[skin_index].index[1] + constant.bone_offset];
         float4 q0 = matrix_to_quaternion(m0);
         float4 q1 = matrix_to_quaternion(m1);
 
@@ -181,7 +184,8 @@ void cs_main(uint3 dtid : SV_DispatchThreadID)
         tangent.xyz = mul((float3x3)rotate_m, tangent.xyz);
     }
 
-    vertex_buffer.Store<float3>(constant.position_output_address + vertex_index * sizeof(float3), position);
-    vertex_buffer.Store<float3>(constant.normal_output_address + vertex_index * sizeof(float3), normal);
-    vertex_buffer.Store<float4>(constant.tangent_output_address + vertex_index * sizeof(float4), tangent);
+    RWByteAddressBuffer dst_buffer = ResourceDescriptorHeap[constant.dst_buffer];
+    dst_buffer.Store<float3>(constant.dst_position_offset + vertex_index * sizeof(float3), position);
+    dst_buffer.Store<float3>(constant.dst_normal_offset + vertex_index * sizeof(float3), normal);
+    dst_buffer.Store<float4>(constant.dst_tangent_offset + vertex_index * sizeof(float4), tangent);
 }

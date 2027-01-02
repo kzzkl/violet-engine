@@ -148,6 +148,14 @@ void render_scene_mesh::set_mesh_geometry(render_id mesh_id, geometry* geometry)
     }
 }
 
+void render_scene_mesh::set_mesh_deform(render_id mesh_id, std::uint32_t deform_id)
+{
+    auto& mesh = m_meshes[mesh_id];
+    mesh.deform_id = deform_id;
+
+    mark_batch_dirty(mesh_id);
+}
+
 render_id render_scene_mesh::add_instance(render_id mesh_id)
 {
     render_id instance_id = m_instances.add();
@@ -359,6 +367,7 @@ void render_scene_mesh::update_meshes(render_scene_context& context, gpu_buffer_
                 .scale = data.scale,
                 .flags = data.flags,
                 .prev_matrix_m = data.prev_matrix_m,
+                .deform_id = data.deform_id,
             });
         });
 

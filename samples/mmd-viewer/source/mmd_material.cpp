@@ -7,7 +7,7 @@ mmd_material::mmd_material()
     : material_instance("mmd_material", "assets/shaders/mmd_material.hlsl")
 {
     set_cull_mode(RHI_CULL_MODE_BACK);
-    set_surface_type(SURFACE_TYPE_OPAQUE);
+    set_surface(SURFACE_TYPE_OPAQUE);
     set_shading_model<toon_shading_model>();
 }
 
@@ -57,7 +57,7 @@ mmd_outline_material::mmd_outline_material()
     : material_instance("mmd_outline_material", "assets/shaders/mmd_outline.hlsl")
 {
     set_cull_mode(RHI_CULL_MODE_FRONT);
-    set_surface_type(SURFACE_TYPE_OPAQUE);
+    set_surface(SURFACE_TYPE_OPAQUE);
     set_shading_model<unlit_shading_model>();
 
     get_constant() = {

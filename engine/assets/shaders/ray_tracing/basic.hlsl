@@ -1,6 +1,5 @@
-#include "common.hlsli"
-#include "utils.hlsli"
 #include "ray_tracing/path_tracing_common.hlsli"
+#include "utils.hlsli"
 #include "materials/pbr_material.hlsli"
 #include "shading_models/pbr_shading_model.hlsli"
 #include "atmosphere/atmosphere.hlsli"
@@ -50,8 +49,6 @@ bool is_shadowed(RaytracingAccelerationStructure tlas, float3 position, float3 n
         0xFF,
         ray);
 
-    StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];    
-    StructuredBuffer<section_data> sections = ResourceDescriptorHeap[scene.section_buffer];
     SamplerState linear_repeat_sampler = get_linear_repeat_sampler();
 
     while (query.Proceed())
@@ -61,9 +58,13 @@ bool is_shadowed(RaytracingAccelerationStructure tlas, float3 position, float3 n
             uint instance_id = query.CandidateInstanceID() + query.CandidateGeometryIndex();
             rt_instance instance = instances[instance_id];
 
-            float2 barycentrics = query.CandidateTriangleBarycentrics();
-            
-            mesh mesh = load_mesh(instance, barycentrics, query.CandidatePrimitiveIndex(), meshes, sections);
+            mesh mesh = mesh::load_ray_trace(
+                instance.mesh_id,
+                instance.section_id,
+                instance.material_address,
+                query.CandidatePrimitiveIndex(),
+                query.CandidateTriangleBarycentrics(),
+                scene);
             material_common material = load_material<material_common>(scene.material_buffer, instance.material_address);
 
             if (material.get_opacity_mask() != 0)

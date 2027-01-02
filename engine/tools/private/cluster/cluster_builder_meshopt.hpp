@@ -19,6 +19,7 @@ struct cluster_builder_meshopt_options
     std::uint32_t partition_size{16};
 
     float simplify_ratio{0.5f};
+    float simplify_threshold{0.85f};
 
     bool cluster_spatial{false};
     float cluster_split_factor{2.0f};

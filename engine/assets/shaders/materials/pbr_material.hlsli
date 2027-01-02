@@ -29,17 +29,17 @@ struct pbr_material
 
         float4x4 matrix_m = mesh.get_model_matrix();
 
-        float3 position = mesh.fetch_attribute<float3>(GEOMETRY_ATTRIBUTE_POSITION);
+        float3 position = mesh.get_position();
         varying.position_ws = mul(matrix_m, float4(position, 1.0)).xyz;
         varying.position_cs = mul(context.camera.matrix_vp, float4(varying.position_ws, 1.0));
 
-        float3 normal = mesh.fetch_attribute<float3>(GEOMETRY_ATTRIBUTE_NORMAL);
+        float3 normal = mesh.get_normal();
         varying.normal_ws = mul((float3x3)matrix_m, normal);
 
-        float4 tangent = mesh.fetch_attribute<float4>(GEOMETRY_ATTRIBUTE_TANGENT);
+        float4 tangent = mesh.get_tangent();
         varying.tangent_ws = float4(mul((float3x3)matrix_m, tangent.xyz), tangent.w);
 
-        varying.uv = mesh.fetch_attribute<float2>(GEOMETRY_ATTRIBUTE_UV);
+        varying.uv = mesh.get_uv();
 
         return varying;
     }

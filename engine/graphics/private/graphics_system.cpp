@@ -208,8 +208,6 @@ void graphics_system::end_frame()
     device.get_material_manager()->upload(*m_global_uploader);
     device.get_geometry_manager()->upload(*m_global_uploader);
     device.get_distance_field_manager()->upload(*m_global_uploader);
-
-    get_system<skinning_system>().pre_update();
     device.get_geometry_manager()->upload(*m_global_uploader);
 
     get_system<mesh_system>().update(*m_scene_manager);
@@ -284,7 +282,6 @@ void graphics_system::update_global_data(std::vector<execute_batch>& batches)
 {
     render_graph graph("Prepare");
 
-    get_system<skinning_system>().record(graph);
     get_system<environment_system>().record(graph);
 
     auto& device = render_device::instance();

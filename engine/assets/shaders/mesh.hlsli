@@ -31,10 +31,15 @@ float3 interpolate_with_deriv(barycentric_deriv deriv, float v0, float v1, float
 
 struct mesh
 {
-    mesh_data data;
+    row_major float3x4 matrix_m;
 
     uint attribute_offsets[GEOMETRY_ATTRIBUTE_COUNT];
-    uint attribute_buffers[GEOMETRY_ATTRIBUTE_COUNT];
+    uint attribute_buffer;
+
+    uint deform_buffer;
+    uint deform_attribute_mask;
+
+    uint flags;
 
     uint material_address;
 
@@ -50,6 +55,198 @@ struct mesh
     float3 barycentrics;
 #endif
 
+#if RENDER_PATH == RENDER_PATH_RASTER
+    template <typename T>
+    static mesh load(T draw_info, uint vertex_id, scene_data scene)
+    {
+        mesh mesh;
+        mesh.deform_buffer = 0xFFFFFFFF;
+        mesh.deform_attribute_mask = 0;
+
+        StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
+        mesh_data data = meshes[draw_info.mesh_id];
+
+        mesh.matrix_m = data.matrix_m;
+        mesh.flags = data.flags;
+        mesh.material_address = draw_info.material_address;
+
+        StructuredBuffer<section_data> sections = ResourceDescriptorHeap[scene.section_buffer];
+        mesh.initialize_section(vertex_id, sections[draw_info.section_id]);
+
+        if (data.deform_id != 0xFFFFFFFF)
+        {
+            StructuredBuffer<deform_data> deforms = ResourceDescriptorHeap[scene.deform_buffer];
+            mesh.initialize_deform(deforms[data.deform_id]);
+        }
+
+        return mesh;
+    }
+
+    template <typename T>
+    static mesh load_cluster(T draw_info, uint vertex_id, scene_data scene, out bool is_degenerate)
+    {
+        mesh mesh;
+        mesh.deform_buffer = 0xFFFFFFFF;
+        mesh.deform_attribute_mask = 0;
+
+        StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
+        mesh_data data = meshes[draw_info.mesh_id];
+
+        mesh.matrix_m = data.matrix_m;
+        mesh.flags = data.flags;
+        mesh.material_address = draw_info.material_address;
+
+        is_degenerate = !mesh.initialize_cluster(vertex_id, draw_info.stream_offset, scene.cluster_stream);
+
+        return mesh;
+    }
+#endif
+
+#if RENDER_PATH == RENDER_PATH_VISIBILITY_RESOLVE
+    static mesh load_visibility(uint instance_id, uint primitive_id, scene_data scene)
+    {
+        mesh mesh;
+        mesh.deform_buffer = 0xFFFFFFFF;
+        mesh.deform_attribute_mask = 0;
+
+        StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
+        instance_data instance = instances[instance_id];
+
+        StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
+        mesh_data data = meshes[instance.mesh_id];
+
+        mesh.matrix_m = data.matrix_m;
+        mesh.flags = data.flags;
+        mesh.material_address = instance.material_address;
+
+        StructuredBuffer<section_data> sections = ResourceDescriptorHeap[scene.section_buffer];
+        section_data section = sections[instance.section_id];
+
+        if (section.is_clustered())
+        {
+            uint cluster_id = primitive_id >> 8;
+            primitive_id &= 0xFF;
+
+            StructuredBuffer<cluster_data> clusters = ResourceDescriptorHeap[scene.cluster_buffer];
+            cluster_data cluster = clusters[cluster_id];
+
+            mesh.initialize_cluster(primitive_id, cluster.stream_offset, scene.cluster_stream);
+        }
+        else
+        {
+            mesh.initialize_section(primitive_id, section);
+        }
+
+        if (data.deform_id != 0xFFFFFFFF)
+        {
+            StructuredBuffer<deform_data> deforms = ResourceDescriptorHeap[scene.deform_buffer];
+            mesh.initialize_deform(deforms[data.deform_id]);
+        }
+
+        return mesh;
+    }
+#endif
+
+#if RENDER_PATH == RENDER_PATH_RAY_TRACE
+    static mesh load_ray_trace(
+        uint mesh_id,
+        uint section_id,
+        uint material_address,
+        uint primitive_id,
+        float2 barycentrics,
+        scene_data scene)
+    {
+        mesh mesh;
+        mesh.deform_buffer = 0xFFFFFFFF;
+        mesh.deform_attribute_mask = 0;
+
+        StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
+        mesh_data data = meshes[mesh_id];
+
+        mesh.matrix_m = data.matrix_m;
+        mesh.flags = data.flags;
+        mesh.material_address = material_address;
+
+        mesh.barycentrics = float3(
+            1 - barycentrics.x - barycentrics.y,
+            barycentrics.x,
+            barycentrics.y);
+
+        StructuredBuffer<section_data> sections = ResourceDescriptorHeap[scene.section_buffer];
+        section_data section = sections[section_id];
+
+        mesh.initialize_section(primitive_id, section);
+
+        return mesh;
+    }
+#endif
+
+    void initialize_section(uint index, section_data section)
+    {
+        [unroll]
+        for (uint i = 0; i < GEOMETRY_ATTRIBUTE_COUNT; ++i)
+        {
+            attribute_offsets[i] = section.get_attribute_offset(i);
+        }
+
+        attribute_buffer = section.vertex_buffer;
+
+#if RENDER_PATH == RENDER_PATH_RASTER
+        vertex_id = index;
+#elif RENDER_PATH == RENDER_PATH_VISIBILITY_RESOLVE || RENDER_PATH == RENDER_PATH_RAY_TRACE
+        StructuredBuffer<uint> index_buffer = ResourceDescriptorHeap[section.index_buffer];
+
+        uint index_offset = section.index_offset + index * 3;
+        triangle_indexes = uint3(
+            index_buffer[index_offset],
+            index_buffer[index_offset + 1],
+            index_buffer[index_offset + 2]);
+#endif
+    }
+
+    bool initialize_cluster(uint index, uint stream_offset, uint stream_buffer)
+    {
+        ByteAddressBuffer cluster_stream = ResourceDescriptorHeap[stream_buffer];
+        cluster_stream_header cluster_header = cluster_stream.Load<cluster_stream_header>(stream_offset);
+
+        if (index >= cluster_header.index_count)
+        {
+            return false;
+        }
+
+        [unroll]
+        for (uint i = 0; i < GEOMETRY_ATTRIBUTE_COUNT; ++i)
+        {
+            uint attribute_offset = cluster_header.get_attribute_offset((geometry_attribute)i);
+            attribute_offsets[i] = attribute_offset == 0xFFFF ? 0xFFFFFFFF : attribute_offset + stream_offset;
+        }
+
+        attribute_buffer = stream_buffer;
+
+#if RENDER_PATH == RENDER_PATH_RASTER
+        vertex_id = cluster_stream.Load<uint>(cluster_header.get_index_offset() + stream_offset + index * sizeof(uint));
+#elif RENDER_PATH == RENDER_PATH_VISIBILITY_RESOLVE
+        triangle_indexes = cluster_stream.Load<uint3>(cluster_header.get_index_offset() + stream_offset + index * sizeof(uint3));
+#endif
+
+        return true;
+    }
+
+    void initialize_deform(deform_data deform)
+    {
+        deform_buffer = deform.vertex_buffer;
+        deform_attribute_mask = deform.attribute_mask;
+
+        [unroll]
+        for (uint i = 0; i < GEOMETRY_ATTRIBUTE_COUNT; ++i)
+        {
+            if (deform.attribute_mask & (1u << i))
+            {
+                attribute_offsets[i] = deform.attribute_offsets[i];
+            }
+        }
+    }
+
     float3 get_position()
     {
 #if RENDER_PATH == RENDER_PATH_VISIBILITY_RESOLVE
@@ -61,7 +258,7 @@ struct mesh
 
     float4 get_position_ws()
     {
-        return data.transform_position(get_position());
+        return float4(mul(matrix_m, float4(get_position(), 1.0)), 1.0);
     }
 
     float3 get_normal()
@@ -124,17 +321,12 @@ struct mesh
 
     float4x4 get_model_matrix()
     {
-        return data.get_matrix_m();
+        return float4x4(matrix_m, float4(0.0, 0.0, 0.0, 1.0));
     }
 
     bool is_attribute_valid(geometry_attribute attribute)
     {
-        return attribute_buffers[attribute] != 0xFFFFFFFF;
-    }
-
-    uint get_attribute_buffer(geometry_attribute attribute)
-    {
-        return attribute_buffers[attribute];
+        return attribute_offsets[attribute] != 0xFFFFFFFF;
     }
 
     uint get_attribute_offset(geometry_attribute attribute)
@@ -142,9 +334,14 @@ struct mesh
         return attribute_offsets[attribute];
     }
 
+    uint get_attribute_buffer(geometry_attribute attribute)
+    {
+        return (deform_attribute_mask & (1u << attribute)) != 0 ? deform_buffer : attribute_buffer;
+    }
+
     bool is_static()
     {
-        return data.flags & MESH_STATIC;
+        return flags & MESH_STATIC;
     }
 };
 
@@ -183,62 +380,6 @@ float4 mesh::interpolate<float4>(float4 p0, float4 p1, float4 p2)
     result.z = interpolate_with_deriv(deriv, p0.z, p1.z, p2.z).x;
     result.w = interpolate_with_deriv(deriv, p0.w, p1.w, p2.w).x;
     return result;
-}
-#endif
-
-#if RENDER_PATH == RENDER_PATH_RASTER
-
-template <typename T>
-mesh load_mesh(T draw_info, uint vertex_id, uint mesh_buffer, uint section_buffer)
-{
-    mesh mesh;
-
-    mesh.material_address = draw_info.material_address;
-
-    StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[mesh_buffer];
-    mesh.data = meshes[draw_info.mesh_id];
-
-    StructuredBuffer<section_data> sections = ResourceDescriptorHeap[section_buffer];
-    section_data section = sections[draw_info.section_id];
-
-    [unroll]
-    for (uint i = 0; i < GEOMETRY_ATTRIBUTE_COUNT; ++i)
-    {
-        mesh.attribute_offsets[i] = section.get_attribute_offset(i);
-        mesh.attribute_buffers[i] = section.is_attribute_valid(i) ? section.get_attribute_buffer(i) : 0xFFFFFFFF;
-    }
-
-    mesh.vertex_id = vertex_id;
-
-    return mesh;
-}
-
-template <typename T>
-mesh load_cluster(T draw_info, uint vertex_id, uint mesh_buffer, uint cluster_stream_buffer, out bool is_degenerate)
-{
-    mesh mesh;
-
-    mesh.material_address = draw_info.material_address;
-
-    StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[mesh_buffer];
-    mesh.data = meshes[draw_info.mesh_id];
-
-    ByteAddressBuffer cluster_stream = ResourceDescriptorHeap[cluster_stream_buffer];
-    cluster_stream_header cluster_header = cluster_stream.Load<cluster_stream_header>(draw_info.stream_offset);
-
-    [unroll]
-    for (uint i = 0; i < GEOMETRY_ATTRIBUTE_COUNT; ++i)
-    {
-        uint attribute_offset = cluster_header.get_attribute_offset((geometry_attribute)i);
-        mesh.attribute_offsets[i] = attribute_offset + draw_info.stream_offset;
-        mesh.attribute_buffers[i] = attribute_offset == 0xFFFF ? 0xFFFFFFFF : cluster_stream_buffer;
-    }
-
-    mesh.vertex_id = cluster_stream.Load<uint>(cluster_header.get_index_offset() + draw_info.stream_offset + vertex_id * sizeof(uint));
-
-    is_degenerate = vertex_id >= cluster_header.index_count;
-
-    return mesh;
 }
 #endif
 

@@ -11,7 +11,7 @@ gf2_material_base::gf2_material_base()
 
     set_cull_mode(RHI_CULL_MODE_BACK);
     set_shading_model<toon_shading_model>();
-    set_surface_type(SURFACE_TYPE_OPAQUE);
+    set_surface(SURFACE_TYPE_OPAQUE);
 
     get_constant().brdf_lut = device.get_texture<brdf_lut>()->get_srv()->get_bindless();
 }
@@ -43,7 +43,7 @@ gf2_material_face::gf2_material_face()
 
     set_cull_mode(RHI_CULL_MODE_BACK);
     set_shading_model<toon_shading_model>();
-    set_surface_type(SURFACE_TYPE_OPAQUE);
+    set_surface(SURFACE_TYPE_OPAQUE);
 
     get_constant().brdf_lut = device.get_texture<brdf_lut>()->get_srv()->get_bindless();
 }
@@ -76,7 +76,7 @@ gf2_material_eye::gf2_material_eye()
 
     set_cull_mode(RHI_CULL_MODE_BACK);
     set_shading_model<toon_shading_model>();
-    set_surface_type(SURFACE_TYPE_OPAQUE);
+    set_surface(SURFACE_TYPE_OPAQUE);
 }
 
 void gf2_material_eye::set_diffuse(const texture_2d* texture)
@@ -90,33 +90,33 @@ gf2_material_eye_blend::gf2_material_eye_blend(bool is_add)
 
     set_cull_mode(RHI_CULL_MODE_BACK);
 
-    const rhi_blend_state* default_blend_state = nullptr;
-    if (is_add)
-    {
-        default_blend_state = device.get_blend_state<blend_state::attachment<
-            true,
-            RHI_BLEND_FACTOR_ONE_MINUS_DST_COLOR,
-            RHI_BLEND_FACTOR_ONE,
-            RHI_BLEND_OP_ADD,
-            RHI_BLEND_FACTOR_ONE_MINUS_DST_COLOR,
-            RHI_BLEND_FACTOR_ONE,
-            RHI_BLEND_OP_ADD>>();
-    }
-    else
-    {
-        default_blend_state = device.get_blend_state<blend_state::attachment<
-            true,
-            RHI_BLEND_FACTOR_ONE_MINUS_DST_COLOR,
-            RHI_BLEND_FACTOR_ONE,
-            RHI_BLEND_OP_MULTIPLY,
-            RHI_BLEND_FACTOR_ONE_MINUS_DST_COLOR,
-            RHI_BLEND_FACTOR_ONE,
-            RHI_BLEND_OP_MULTIPLY>>();
-    }
+    // const rhi_blend_state* default_blend_state = nullptr;
+    // if (is_add)
+    // {
+    //     default_blend_state = device.get_blend_state<blend_state::attachment<
+    //         true,
+    //         RHI_BLEND_FACTOR_ONE_MINUS_DST_COLOR,
+    //         RHI_BLEND_FACTOR_ONE,
+    //         RHI_BLEND_OP_ADD,
+    //         RHI_BLEND_FACTOR_ONE_MINUS_DST_COLOR,
+    //         RHI_BLEND_FACTOR_ONE,
+    //         RHI_BLEND_OP_ADD>>();
+    // }
+    // else
+    // {
+    //     default_blend_state = device.get_blend_state<blend_state::attachment<
+    //         true,
+    //         RHI_BLEND_FACTOR_ONE_MINUS_DST_COLOR,
+    //         RHI_BLEND_FACTOR_ONE,
+    //         RHI_BLEND_OP_MULTIPLY,
+    //         RHI_BLEND_FACTOR_ONE_MINUS_DST_COLOR,
+    //         RHI_BLEND_FACTOR_ONE,
+    //         RHI_BLEND_OP_MULTIPLY>>();
+    // }
 
-    set_blend_state(default_blend_state);
+    // set_blend_state(default_blend_state);
 
-    set_surface_type(SURFACE_TYPE_TRANSPARENT);
+    set_surface(SURFACE_TYPE_TRANSPARENT);
 }
 
 void gf2_material_eye_blend::set_blend(const texture_2d* texture)
@@ -131,7 +131,7 @@ gf2_material_hair::gf2_material_hair()
 
     set_cull_mode(RHI_CULL_MODE_BACK);
     set_shading_model<toon_shading_model>();
-    set_surface_type(SURFACE_TYPE_OPAQUE);
+    set_surface(SURFACE_TYPE_OPAQUE);
 
     get_constant().brdf_lut = device.get_texture<brdf_lut>()->get_srv()->get_bindless();
 }
@@ -158,7 +158,7 @@ gf2_material_plush::gf2_material_plush()
 
     set_cull_mode(RHI_CULL_MODE_BACK);
     set_shading_model<toon_shading_model>();
-    set_surface_type(SURFACE_TYPE_OPAQUE);
+    set_surface(SURFACE_TYPE_OPAQUE);
 
     get_constant().brdf_lut = device.get_texture<brdf_lut>()->get_srv()->get_bindless();
 }

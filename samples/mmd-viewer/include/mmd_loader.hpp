@@ -5,6 +5,7 @@
 #include "graphics/geometry.hpp"
 #include "graphics/material.hpp"
 #include "graphics/resources/texture.hpp"
+#include "graphics/skin_deformer.hpp"
 #include "pmx.hpp"
 #include "vmd.hpp"
 #include <memory>
@@ -24,6 +25,8 @@ public:
         std::vector<std::unique_ptr<material>> outline_materials;
 
         std::unique_ptr<texture_2d> ramp_texture;
+
+        std::vector<std::unique_ptr<skin_deformer>> skin_deformers;
 
         entity root;
     };

@@ -6,6 +6,7 @@ add_executable(mmd-viewer
     source/mmd_animation.cpp
     source/mmd_loader.cpp
     source/mmd_material.cpp
+    source/mmd_skin_deformer.cpp
     source/mmd_viewer.cpp
     source/pmx.cpp
     source/vmd.cpp)

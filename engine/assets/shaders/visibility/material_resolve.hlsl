@@ -71,7 +71,6 @@ barycentric_deriv calculate_full_bary(float4 pt0, float4 pt1, float4 pt2, float2
 
 void initialize_interpolation(
     inout mesh mesh,
-    uint3 primitive_indexes,
     float2 coord,
     float2 extent,
     float4x4 matrix_vp,
@@ -79,20 +78,19 @@ void initialize_interpolation(
     out float2 ddy,
     out bool is_front_face)
 {
-    mesh.triangle_indexes = primitive_indexes;
-
     float4x4 matrix_m = mesh.get_model_matrix();
 
     ByteAddressBuffer position_buffer = ResourceDescriptorHeap[mesh.get_attribute_buffer(GEOMETRY_ATTRIBUTE_POSITION)];
+
     uint position_offset = mesh.get_attribute_offset(GEOMETRY_ATTRIBUTE_POSITION);
 
-    float3 p0 = position_buffer.Load<float3>(position_offset + primitive_indexes.x * sizeof(float3));
+    float3 p0 = position_buffer.Load<float3>(position_offset + mesh.triangle_indexes.x * sizeof(float3));
     float4 p0_cs = mul(matrix_vp, mul(matrix_m, float4(p0, 1.0)));
 
-    float3 p1 = position_buffer.Load<float3>(position_offset + primitive_indexes.y * sizeof(float3));
+    float3 p1 = position_buffer.Load<float3>(position_offset + mesh.triangle_indexes.y * sizeof(float3));
     float4 p1_cs = mul(matrix_vp, mul(matrix_m, float4(p1, 1.0)));
 
-    float3 p2 = position_buffer.Load<float3>(position_offset + primitive_indexes.z * sizeof(float3));
+    float3 p2 = position_buffer.Load<float3>(position_offset + mesh.triangle_indexes.z * sizeof(float3));
     float4 p2_cs = mul(matrix_vp, mul(matrix_m, float4(p2, 1.0)));
 
     float2 pixel_ndc = (coord + 0.5) / extent * float2(2.0, -2.0) + float2(-1.0, 1.0);
@@ -105,9 +103,9 @@ void initialize_interpolation(
         ByteAddressBuffer uv_buffer = ResourceDescriptorHeap[mesh.get_attribute_buffer(GEOMETRY_ATTRIBUTE_UV)];
         uint uv_offset = mesh.get_attribute_offset(GEOMETRY_ATTRIBUTE_UV);
 
-        float2 p0_uv = uv_buffer.Load<float2>(uv_offset + primitive_indexes.x * sizeof(float2));
-        float2 p1_uv = uv_buffer.Load<float2>(uv_offset + primitive_indexes.y * sizeof(float2));
-        float2 p2_uv = uv_buffer.Load<float2>(uv_offset + primitive_indexes.z * sizeof(float2));
+        float2 p0_uv = uv_buffer.Load<float2>(uv_offset + mesh.triangle_indexes.x * sizeof(float2));
+        float2 p1_uv = uv_buffer.Load<float2>(uv_offset + mesh.triangle_indexes.y * sizeof(float2));
+        float2 p2_uv = uv_buffer.Load<float2>(uv_offset + mesh.triangle_indexes.z * sizeof(float2));
 
         float3 interpolate_x = interpolate_with_deriv(mesh.deriv, p0_uv.x, p1_uv.x, p2_uv.x);
         float3 interpolate_y = interpolate_with_deriv(mesh.deriv, p0_uv.y, p1_uv.y, p2_uv.y);
@@ -155,65 +153,14 @@ void cs_main(uint3 gtid : SV_GroupThreadID, uint3 gid : SV_GroupID)
         return;
     }
 
-    StructuredBuffer<mesh_data> meshes = ResourceDescriptorHeap[scene.mesh_buffer];
-
-    StructuredBuffer<instance_data> instances = ResourceDescriptorHeap[scene.instance_buffer];
-    instance_data instance = instances[instance_id];
-
     material_context context;
     context.camera = camera;
     context.scene = scene;
 
-    mesh mesh;
-    mesh.data = meshes[instance.mesh_id];
-    mesh.material_address = instance.material_address;
-
-    StructuredBuffer<section_data> sections = ResourceDescriptorHeap[scene.section_buffer];
-    section_data section = sections[instance.section_id];
-
-    uint3 triangle_indexes;
-
-    if (section.is_clustered())
-    {
-        uint cluster_id = primitive_id >> 8;
-        primitive_id &= 0xFF;
-
-        StructuredBuffer<cluster_data> clusters = ResourceDescriptorHeap[scene.cluster_buffer];
-        cluster_data cluster = clusters[cluster_id];
-
-        ByteAddressBuffer cluster_stream = ResourceDescriptorHeap[scene.cluster_stream];
-        cluster_stream_header cluster_header = cluster_stream.Load<cluster_stream_header>(cluster.stream_offset);
-
-        [unroll]
-        for (uint i = 0; i < GEOMETRY_ATTRIBUTE_COUNT; ++i)
-        {
-            uint attribute_offset = cluster_header.get_attribute_offset((geometry_attribute)i);
-            mesh.attribute_offsets[i] = attribute_offset + cluster.stream_offset;
-            mesh.attribute_buffers[i] = attribute_offset == 0xFFFF ? 0xFFFFFFFF : scene.cluster_stream;
-        }
-
-        triangle_indexes = cluster_stream.Load<uint3>(cluster_header.get_index_offset() + cluster.stream_offset + primitive_id * sizeof(uint3));
-    }
-    else
-    {
-        [unroll]
-        for (uint i = 0; i < GEOMETRY_ATTRIBUTE_COUNT; ++i)
-        {
-            mesh.attribute_offsets[i] = section.get_attribute_offset(i);
-            mesh.attribute_buffers[i] = section.is_attribute_valid(i) ? section.get_attribute_buffer(i) : 0xFFFFFFFF;
-        }
-
-        StructuredBuffer<uint> index_buffer = ResourceDescriptorHeap[section.index_buffer];
-
-        uint index_offset = section.index_offset + primitive_id * 3;
-        triangle_indexes = uint3(
-            index_buffer[index_offset],
-            index_buffer[index_offset + 1],
-            index_buffer[index_offset + 2]);
-    }
+    mesh mesh = mesh::load_visibility(instance_id, primitive_id, scene);
 
     bool is_front_face;
-    initialize_interpolation(mesh, triangle_indexes, float2(coord), float2(width, height), camera.matrix_vp, context.ddx, context.ddy, is_front_face);
+    initialize_interpolation(mesh, float2(coord), float2(width, height), camera.matrix_vp, context.ddx, context.ddy, is_front_face);
 
     material_data material = load_material<material_data>(scene.material_buffer, mesh.get_material_address());
     if (material.common.get_resolve_id() != resolve_id)

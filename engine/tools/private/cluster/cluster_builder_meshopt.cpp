@@ -128,7 +128,28 @@ void cluster_builder_meshopt::build(const cluster_builder_meshopt_options& optio
         for (std::size_t i = 0; i < m_positions.size(); ++i)
         {
             std::uint32_t r = remap[i];
-            if (r != i && m_uvs[i] != m_uvs[r])
+            if (r == i)
+            {
+                continue;
+            }
+
+            bool discontinuity = false;
+            if (!m_normals.empty() && m_normals[i] != m_normals[r])
+            {
+                discontinuity = true;
+            }
+
+            if (!m_tangents.empty() && m_tangents[i] != m_tangents[r])
+            {
+                discontinuity = true;
+            }
+
+            if (!m_uvs.empty() && m_uvs[i] != m_uvs[r])
+            {
+                discontinuity = true;
+            }
+
+            if (discontinuity)
             {
                 locks[i] |= meshopt_SimplifyVertex_Protect;
             }
@@ -178,6 +199,15 @@ void cluster_builder_meshopt::build(const cluster_builder_meshopt_options& optio
             cluster_group simplified = merge_cluster_bounds(clusters, group);
 
             simplify_result simplified_result = simplify(merged, locks, target_index_count);
+
+            if (simplified_result.indexes.size() >
+                static_cast<std::size_t>(
+                    static_cast<float>(merged.size()) * m_options.simplify_threshold))
+            {
+                simplified.max_parent_lod_error = std::numeric_limits<float>::infinity();
+                output_group(clusters, group, simplified, lod);
+                continue;
+            }
 
             simplified.max_parent_lod_error =
                 std::max(simplified.min_lod_error, simplified_result.error);
@@ -519,6 +549,32 @@ cluster_builder_meshopt::simplify_result cluster_builder_meshopt::simplify(
         attribute_weights.insert(attribute_weights.end(), {0.5f, 0.5f, 0.5f});
     }
 
+    if (!m_tangents.empty())
+    {
+        attribute_weights.insert(attribute_weights.end(), {0.0625f, 0.0625f, 0.0625f, 0.5f});
+    }
+
+    if (!m_uvs.empty())
+    {
+        float uv_area = 0.0f;
+
+        for (std::size_t i = 0; i + 2 < indexes.size(); i += 3)
+        {
+            const vec2f& uv0 = m_uvs[indexes[i + 0]];
+            const vec2f& uv1 = m_uvs[indexes[i + 1]];
+            const vec2f& uv2 = m_uvs[indexes[i + 2]];
+
+            const vec2f edge01 = uv1 - uv0;
+            const vec2f edge02 = uv2 - uv0;
+            uv_area += std::abs(0.5f * vector::cross(edge01, edge02));
+        }
+
+        const float triangle_count = static_cast<float>(indexes.size()) / 3.0f;
+        const float triangle_uv_size = std::max(std::sqrt(uv_area / triangle_count), 1.0e-5f);
+        const float uv_weight = 1.0f / (128.0f * triangle_uv_size);
+        attribute_weights.insert(attribute_weights.end(), {uv_weight, uv_weight});
+    }
+
     std::unordered_map<std::uint32_t, std::uint32_t> vertex_remap;
     std::vector<vec3f> positions;
     std::vector<float> attributes;
@@ -588,7 +644,7 @@ cluster_builder_meshopt::simplify_result cluster_builder_meshopt::simplify(
         simplify_options,
         &error));
 
-    if (lod.size() >= indexes.size() && target_index_count < indexes.size())
+    if (lod.size() > target_index_count && target_index_count < indexes.size())
     {
         std::vector<sloppy_vertex> subset(indexes.size());
         std::vector<std::uint8_t> subset_locks(indexes.size());
@@ -621,41 +677,23 @@ cluster_builder_meshopt::simplify_result cluster_builder_meshopt::simplify(
             FLT_MAX,
             &error));
 
-        if (lod.size() >= indexes.size())
-        {
-            lod.resize(indexes.size());
-            std::iota(lod.begin(), lod.end(), 0);
-
-            lod.resize(meshopt_simplifySloppy(
-                lod.data(),
-                lod.data(),
-                lod.size(),
-                &subset[0].x,
-                subset.size(),
-                sizeof(sloppy_vertex),
-                nullptr,
-                target_index_count,
-                FLT_MAX,
-                &error));
-        }
-
         error *= meshopt_simplifyScale(&subset[0].x, subset.size(), sizeof(sloppy_vertex));
         error *= SIMPLIFY_ERROR_FACTOR_SLOPPY;
+
+        if (lod.empty())
+        {
+            return {
+                .indexes = indexes,
+                .error = std::numeric_limits<float>::infinity(),
+            };
+        }
 
         for (std::uint32_t& index : lod)
         {
             index = subset[index].id;
         }
 
-        if (lod.size() < indexes.size())
-        {
-            return {.indexes = std::move(lod), .error = error};
-        }
-
-        std::vector<std::uint32_t> forced(
-            indexes.begin(),
-            indexes.begin() + static_cast<std::uint32_t>(target_index_count));
-        return {.indexes = std::move(forced), .error = error};
+        return {.indexes = std::move(lod), .error = error};
     }
 
     std::vector<std::uint32_t> compact_remap(

@@ -41,13 +41,13 @@ vs_output vs_main(uint vertex_id : SV_VertexID, uint draw_id : SV_InstanceID)
     StructuredBuffer<vsm_mesh_draw_info> mesh_draw_infos = ResourceDescriptorHeap[constant.draw_infos];
     vsm_mesh_draw_info draw_info = mesh_draw_infos[draw_id];
 
-    mesh mesh = load_mesh(draw_info, vertex_id, scene.mesh_buffer, scene.section_buffer);
+    mesh mesh = mesh::load(draw_info, vertex_id, scene);
 #else
     StructuredBuffer<vsm_cluster_draw_info> cluster_draw_infos = ResourceDescriptorHeap[constant.draw_infos];
     vsm_cluster_draw_info draw_info = cluster_draw_infos[draw_id];
 
     bool is_degenerate;
-    mesh mesh = load_cluster(draw_info, vertex_id, scene.mesh_buffer, scene.cluster_stream, is_degenerate);
+    mesh mesh = mesh::load_cluster(draw_info, vertex_id, scene, is_degenerate);
 
     if (is_degenerate)
     {

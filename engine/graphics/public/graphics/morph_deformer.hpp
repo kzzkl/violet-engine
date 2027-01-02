@@ -23,7 +23,7 @@ struct morphing_cs : public shader_cs
     };
 
     static constexpr parameter_layout parameters = {
-        {0, bindless},
+        {.space = 0, .desc = bindless},
     };
 };
 
@@ -55,7 +55,7 @@ struct morph_element
     std::uint32_t vertex_index;
 };
 
-class morph_target_buffer
+class morph_deformer
 {
 public:
     void add_morph_target(const std::vector<morph_element>& elements);

@@ -37,13 +37,7 @@ struct cluster_data
         float3 center = mul(camera.matrix_v, mesh.transform_position(lod_bounds.xyz)).xyz;
         float radius = lod_bounds.w * mesh.scale;
 
-        float near = length(center) - radius;
-    
-        // if camera inside lod sphere, use lod 0.
-        if (near < camera.near)
-        {
-            return lod_error == -1.0;
-        }
+        float near = max(length(center) - radius, camera.near);
 
         float error = get_projected_error(camera, lod_error * mesh.scale, near);
         return error <= threshold;
@@ -74,13 +68,8 @@ struct cluster_node_data
 
         float d = length(center);
 
-        float near = d - radius;
+        float near = max(d - radius, camera.near);
         float far = d + radius;
-
-        if (near < camera.near)
-        {
-            return true;
-        }
 
         float min_error = get_projected_error(camera, min_lod_error * mesh.scale, far);
         float max_error = get_projected_error(camera, max_parent_lod_error * mesh.scale, near);

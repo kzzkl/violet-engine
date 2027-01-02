@@ -38,8 +38,6 @@ void geometry::initialize(const geometry_builder& builder, const geometry_builde
 
     m_geometry_id = geometry_manager->add_geometry(this);
 
-    m_source = builder.m_source;
-
     if (proxy_builder)
     {
         assert(builder.m_sections.size() == proxy_builder.m_sections.size());
@@ -110,11 +108,6 @@ void geometry::initialize(const geometry_builder& builder, const geometry_builde
         m_blas = std::make_unique<geometry_blas>();
         mark_dirty(DIRTY_FLAG_BLAS);
     }
-
-    if (m_flags & GEOMETRY_FLAG_MORPH)
-    {
-        m_morph = std::make_unique<geometry_morph>();
-    }
 }
 
 void geometry::set_positions(std::span<const vec3f> positions)
@@ -165,31 +158,6 @@ void geometry::set_indexes(std::span<const std::uint32_t> indexes)
 std::span<const std::uint32_t> geometry::get_indexes() const noexcept
 {
     return get_attribute<std::uint32_t>(GEOMETRY_ATTRIBUTE_INDEX);
-}
-
-void geometry::set_additional_buffer(
-    std::string_view name,
-    const void* data,
-    std::size_t size,
-    rhi_buffer_flags flags)
-{
-    std::string str(name);
-
-    m_additional_buffers.insert_or_assign(
-        str,
-        render_device::instance().create_buffer(
-            "Geometry " + str,
-            {
-                .data = data,
-                .size = size,
-                .flags = flags,
-            }));
-}
-
-rhi_buffer* geometry::get_additional_buffer(std::string_view name) const
-{
-    auto iter = m_additional_buffers.find(name);
-    return iter == m_additional_buffers.end() ? nullptr : iter->second.get();
 }
 
 void geometry::update()
@@ -306,28 +274,17 @@ void geometry::initialize_mesh(const geometry_builder& builder)
             m_index_size = align_up(m_index_size, 4);
         }
 
-        if (!builder.m_attributes[i].shared)
+        assert(attribute_size != 0);
+
+        m_attributes[i].data.resize(attribute_size);
+        mark_dirty(DIRTY_FLAG_BUFFER);
+
+        if (builder.m_attributes[i].data != nullptr)
         {
-            assert(attribute_size != 0);
-
-            m_attributes[i].data.resize(attribute_size);
-            mark_dirty(DIRTY_FLAG_BUFFER);
-
-            if (builder.m_attributes[i].data != nullptr)
-            {
-                std::memcpy(
-                    m_attributes[i].data.data(),
-                    builder.m_attributes[i].data,
-                    attribute_size);
-            }
-
-            m_attributes[i].shared = false;
-            m_attribute_dirty_flags[i] = true;
+            std::memcpy(m_attributes[i].data.data(), builder.m_attributes[i].data, attribute_size);
         }
-        else
-        {
-            m_attributes[i].shared = true;
-        }
+
+        m_attribute_dirty_flags[i] = true;
     }
 }
 
@@ -398,15 +355,12 @@ void geometry::update_buffer()
                     is_clustered() ? GEOMETRY_BUFFER_CLUSTER_STREAM : GEOMETRY_BUFFER_MESH_VERTEX;
             }
 
-            if (m_source == nullptr)
-            {
-                geometry_manager->set_attribute(
-                    m_geometry_id,
-                    buffer_type,
-                    attribute.data.data(),
-                    static_cast<std::uint32_t>(attribute.data.size()),
-                    get_attribute_buffer_offset(attribute_type));
-            }
+            geometry_manager->set_attribute(
+                m_geometry_id,
+                buffer_type,
+                attribute.data.data(),
+                static_cast<std::uint32_t>(attribute.data.size()),
+                get_attribute_buffer_offset(attribute_type));
 
             m_attribute_dirty_flags[i] = false;
         }

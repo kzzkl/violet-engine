@@ -28,8 +28,8 @@ struct gf2_material_eye_blend
 
         float4x4 matrix_m = mesh.get_model_matrix();
 
-        varying.position_cs = mul(context.camera.matrix_vp, mul(matrix_m, float4(mesh.vertex.position, 1.0)));
-        varying.uv = mesh.vertex.uv;
+        varying.position_cs = mul(context.camera.matrix_vp, mul(matrix_m, float4(mesh.get_position(), 1.0)));
+        varying.uv = mesh.get_uv();
 
         return varying;
     }

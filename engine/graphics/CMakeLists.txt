@@ -14,6 +14,7 @@ add_library(violet-graphics STATIC
     private/render_graph/render_graph.cpp
     private/render_scene/render_batcher.cpp
     private/render_scene/render_scene_camera.cpp
+    private/render_scene/render_scene_deform.cpp
     private/render_scene/render_scene_environment.cpp
     private/render_scene/render_scene_light.cpp
     private/render_scene/render_scene_manager.cpp
@@ -75,7 +76,7 @@ add_library(violet-graphics STATIC
     private/material_manager.cpp
     private/material.cpp
     private/mesh_system.cpp
-    private/morph_target.cpp
+    private/morph_deformer.cpp
     private/render_device.cpp
     private/renderer.cpp
     private/shader_compiler.cpp

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/engine.hpp"
-#include "graphics/morph_target.hpp"
+#include "graphics/morph_deformer.hpp"
 #include "graphics/render_graph/render_graph.hpp"
 
 namespace violet
@@ -14,16 +14,12 @@ public:
 
     bool initialize(const dictionary& config) override;
 
-    void pre_update();
-
     void update();
-
-    void record(render_graph& graph);
 
 private:
     struct morphing_data
     {
-        morph_target_buffer* morph_target_buffer;
+        morph_deformer* morph_deformer;
         const float* weights;
 
         std::uint32_t weight_count;
@@ -45,8 +41,8 @@ private:
         std::vector<rhi_buffer*> additional_buffers;
     };
 
-    void update_skin();
     void update_skeleton();
+    void update_skin();
     void update_morph();
 
     void morphing(render_graph& graph);

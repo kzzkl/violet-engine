@@ -1,15 +1,11 @@
 #include "mmd_viewer.hpp"
 #include "common/utility.hpp"
-#include "components/atmosphere_component.hpp"
 #include "components/camera_component.hpp"
-#include "components/first_person_control_component.hpp"
 #include "components/light_component.hpp"
 #include "components/mesh_component.hpp"
 #include "components/mmd_skeleton_component.hpp"
 #include "components/morph_component.hpp"
-#include "components/scene_component.hpp"
 #include "components/transform_component.hpp"
-#include "control/control_system.hpp"
 #include "gf2/gf2_material.hpp"
 #include "graphics/graphics_system.hpp"
 #include "graphics/renderers/features/gtao_feature.hpp"
@@ -18,17 +14,15 @@
 #include "mmd_animation.hpp"
 #include "mmd_material.hpp"
 #include "physics/physics_system.hpp"
-#include "sample/imgui_system.hpp"
 #include "scene/transform_system.hpp"
 #include "tools/texture_tool.hpp"
-#include "window/window_system.hpp"
+#include <algorithm>
 #include <imgui.h>
-
 
 namespace violet
 {
 mmd_viewer::mmd_viewer()
-    : system("mmd_viewer")
+    : sample_system("mmd_viewer")
 {
 }
 
@@ -36,74 +30,44 @@ mmd_viewer::~mmd_viewer() {}
 
 void mmd_viewer::install_required(application& app)
 {
-    app.install<window_system>();
-    app.install<graphics_system>();
+    sample_system::install_required(app);
     app.install<physics_system>();
-    app.install<control_system>();
-    app.install<imgui_system>();
     app.install<mmd_animation>();
-
-    m_app = &app;
 }
 
 bool mmd_viewer::initialize(const dictionary& config)
 {
+    if (!sample_system::initialize(config))
+    {
+        return false;
+    }
+
     auto& world = get_world();
     world.register_component<mmd_skeleton_component>();
 
-    auto& window = get_system<window_system>();
-    window.on_resize().add_task().set_execute(
-        [this]()
-        {
-            resize();
-        });
-    window.on_destroy().add_task().set_execute(
-        [this]()
-        {
-            m_app->exit();
-        });
-
-    auto& task_graph = get_task_graph();
-    auto& update = task_graph.get_group("Update");
-
-    task_graph.add_task()
-        .set_name("MMD Tick")
-        .set_group(update)
-        .set_options(TASK_OPTION_MAIN_THREAD)
-        .set_execute(
-            [this]()
-            {
-                update_sdf();
-                draw_imgui();
-            });
+    auto& main_camera = world.get_component<camera_component>(get_camera());
+    main_camera.renderer->set_profiling(true);
 
     initialize_render();
 
     std::filesystem::path pmx_path = string_to_wstring(config["pmx"]);
     std::filesystem::path vmd_path =
-        config.find("vmd") == config.end() ? L"" : string_to_wstring(config["vmd"]);
+        !config.contains("vmd") ? L"" : string_to_wstring(config["vmd"]);
     std::filesystem::path skybox_path =
-        config.find("skybox") == config.end() ? L"" : string_to_wstring(config["skybox"]);
+        !config.contains("skybox") ? L"" : string_to_wstring(config["skybox"]);
     initialize_scene(pmx_path, vmd_path, skybox_path);
 
     std::filesystem::path name = pmx_path.filename().replace_extension();
-    if (config.find(name) != config.end())
+    if (config.contains(name))
     {
         override_material(config[name], pmx_path.parent_path().string());
     }
-
-    resize();
 
     return true;
 }
 
 void mmd_viewer::initialize_render()
 {
-    m_swapchain = render_device::instance().create_swapchain({
-        .flags = RHI_TEXTURE_TRANSFER_DST | RHI_TEXTURE_RENDER_TARGET,
-        .window_handle = get_system<window_system>().get_handle(),
-    });
-
     for (std::uint32_t i = 1; i <= 10; ++i)
     {
         texture_data data = {
@@ -111,7 +75,7 @@ void mmd_viewer::initialize_render()
         };
 
         texture_tool::load(std::format("assets/mmd/toon{:02}.bmp", i), data);
-        m_internal_toons.push_back(std::make_unique<texture_2d>(data));
+        m_internal_toons.push_back(std::make_unique<texture_2d>("MMD Toon", data));
     }
 }
 
@@ -132,38 +96,9 @@ void mmd_viewer::initialize_scene(
     //     world.get_component<skybox_component>(scene_skybox); skybox.skybox = m_skybox.get();
     // }
 
-    m_camera = world.create();
-    world.add_component<
-        transform_component,
-        camera_component,
-        first_person_control_component,
-        scene_component>(m_camera);
-
-    auto& camera_transform = world.get_component<transform_component>(m_camera);
-    camera_transform.set_position({0.0f, 0.0f, -40.0f});
-
-    auto& camera = world.get_component<camera_component>(m_camera);
-    camera.render_target = m_swapchain.get();
-    camera.renderer = std::make_unique<deferred_renderer_imgui>();
-    camera.background = BACKGROUND_TYPE_ATMOSPHERE;
-
-    m_light = world.create();
-    world
-        .add_component<light_component, transform_component, scene_component, atmosphere_component>(
-            m_light);
-
-    auto& light_transform = world.get_component<transform_component>(m_light);
-    light_transform.lookat({-1.0f, -1.0f, 1.0f});
-
-    auto& light = world.get_component<light_component>(m_light);
-    light.type = LIGHT_DIRECTIONAL;
-    light.color = {3.0f, 3.0f, 3.0f};
-    light.cast_shadow = true;
-
     std::vector<texture_2d*> internal_toons(m_internal_toons.size());
-    std::transform(
-        m_internal_toons.begin(),
-        m_internal_toons.end(),
+    std::ranges::transform(
+        m_internal_toons,
         internal_toons.begin(),
         [](auto& texture)
         {
@@ -189,7 +124,7 @@ void mmd_viewer::override_material(const dictionary& info, const std::filesystem
         }
 
         // Get face bone for updating SDF direction.
-        if (info.find("face_bone_index") != info.end())
+        if (info.contains("face_bone_index"))
         {
             auto& skeleton = get_world().get_component<mmd_skeleton_component>(m_model.root);
             m_face = skeleton.bones[info["face_bone_index"]].entity;
@@ -200,10 +135,10 @@ void mmd_viewer::override_material(const dictionary& info, const std::filesystem
     for (std::size_t i = 0; i < info["section_material"].size(); ++i)
     {
         std::size_t material_index = info["section_material"][i];
-        mesh.sections[i].material = m_model.materials[material_index + material_offset].get();
+        mesh.materials[i] = m_model.materials[material_index + material_offset].get();
     }
 
-    if (info.find("outline") != info.end())
+    if (info.contains("outline"))
     {
         auto outline_width = info["outline"].find("width");
         if (outline_width != info["outline"].end())
@@ -243,7 +178,7 @@ void mmd_viewer::load_gf2_material(const dictionary& info, const std::filesystem
         data.format = srgb ? RHI_FORMAT_R8G8B8A8_SRGB : RHI_FORMAT_R8G8B8A8_UNORM;
         texture_tool::load(path.string(), data);
 
-        m_model.textures.push_back(std::make_unique<texture_2d>(data));
+        m_model.textures.push_back(std::make_unique<texture_2d>("GF2 Texture", data));
         return m_model.textures.back().get();
     };
 
@@ -321,6 +256,23 @@ void mmd_viewer::draw_imgui()
 {
     auto& world = get_world();
 
+    ImGui::Begin("MMD Viewer");
+
+    const auto& stats = get_frame_stats().get_snapshot();
+    if (stats.sample_count > 0)
+    {
+        ImGui::Text("FPS: %.1f (%.2f ms)", stats.fps, stats.frame_time_ms);
+        ImGui::TextDisabled(
+            "Avg: %.1f | 1%% Low: %.1f | 0.1%% Low: %.1f",
+            stats.avg_fps,
+            stats.low_1_percent_fps,
+            stats.low_0_1_percent_fps);
+    }
+    else
+    {
+        ImGui::TextDisabled("FPS: --");
+    }
+
     if (ImGui::CollapsingHeader("Light"))
     {
         bool dirty = false;
@@ -331,7 +283,7 @@ void mmd_viewer::draw_imgui()
 
         if (dirty)
         {
-            auto& transform = world.get_component<transform_component>(m_light);
+            auto& transform = world.get_component<transform_component>(get_sky());
 
             vec4f_simd q = quaternion::from_euler(math::load(rotation));
             transform.set_rotation(q);
@@ -342,13 +294,13 @@ void mmd_viewer::draw_imgui()
 
         if (ImGui::ColorEdit3("Color", &color.x))
         {
-            auto& light = world.get_component<light_component>(m_light);
+            auto& light = world.get_component<light_component>(get_sky());
             light.color = color * strength;
         }
 
         if (ImGui::SliderFloat("Strength", &strength, 0.0f, 10.0f))
         {
-            auto& light = world.get_component<light_component>(m_light);
+            auto& light = world.get_component<light_component>(get_sky());
             light.color = color * strength;
         }
     }
@@ -421,7 +373,7 @@ void mmd_viewer::draw_imgui()
 
     if (ImGui::CollapsingHeader("TAA"))
     {
-        auto& main_camera = get_world().get_component<camera_component>(m_camera);
+        auto& main_camera = get_world().get_component<camera_component>(get_camera());
         auto* taa = main_camera.renderer->get_feature<taa_feature>();
 
         static bool enable_taa = taa->is_enable();
@@ -440,7 +392,7 @@ void mmd_viewer::draw_imgui()
 
     if (ImGui::CollapsingHeader("GTAO"))
     {
-        auto& main_camera = world.get_component<camera_component>(m_camera);
+        auto& main_camera = world.get_component<camera_component>(get_camera());
         auto* gtao = main_camera.renderer->get_feature<gtao_feature>();
 
         static bool enable_gtao = gtao->is_enable();
@@ -464,10 +416,18 @@ void mmd_viewer::draw_imgui()
             ImGui::SliderFloat("Falloff", &gtao->falloff, 0.1f, 1.0f);
         }
     }
-}
 
-void mmd_viewer::resize()
-{
-    m_swapchain->resize();
+    if (ImGui::CollapsingHeader("Profiling"))
+    {
+        auto& main_camera = world.get_component<camera_component>(get_camera());
+        if (auto* profiling = main_camera.renderer->get_profiling())
+        {
+            imgui_profiling(profiling);
+        }
+    }
+
+    ImGui::End();
+
+    imgui_frame_stats(&m_show_frame_stats);
 }
 } // namespace violet

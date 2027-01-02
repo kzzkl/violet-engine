@@ -74,39 +74,4 @@ void build_onb(float3 N, out float3 T, out float3 B)
     B = cross(N, T);
 }
 
-mesh load_mesh(
-    rt_instance instance,
-    float2 barycentrics,
-    uint primitive_index,
-    StructuredBuffer<mesh_data> meshes,
-    StructuredBuffer<section_data> sections)
-{
-    section_data section = sections[instance.section_id];
-
-    mesh mesh;
-    mesh.data = meshes[instance.mesh_id];
-    mesh.material_address = instance.material_address;
-    mesh.barycentrics = float3(
-        1 - barycentrics.x - barycentrics.y,
-        barycentrics.x,
-        barycentrics.y);
-
-    [unroll]
-    for (uint i = 0; i < GEOMETRY_ATTRIBUTE_COUNT; ++i)
-    {
-        mesh.attribute_offsets[i] = section.get_attribute_offset(i);
-        mesh.attribute_buffers[i] = section.is_attribute_valid(i) ? section.get_attribute_buffer(i) : 0xFFFFFFFF;
-    }
-
-    StructuredBuffer<uint> index_buffer = ResourceDescriptorHeap[section.index_buffer];
-
-    uint index_offset = section.index_offset + primitive_index * 3;
-    mesh.triangle_indexes = uint3(
-        index_buffer[index_offset],
-        index_buffer[index_offset + 1],
-        index_buffer[index_offset + 2]);
-
-    return mesh;
-}
-
 #endif
